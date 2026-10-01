@@ -1,0 +1,27 @@
+# Architecture Decision Records
+
+Significant decisions are recorded here (AGENTS.md §11). One file per decision, numbered, never deleted:
+a reversed decision gets a new ADR that supersedes the old one.
+
+**Statuses:** `Proposed` (written, awaiting human confirmation) · `Accepted` · `Superseded by ADR-NNNN`.
+Agents write ADRs as `Proposed`; an ADR becomes `Accepted` only when the project owner confirms it.
+Later changes to an accepted ADR are recorded in a dated `Amendments` section, never by silent edits.
+
+**Format:** Status · Context · Decision · Consequences · Alternatives considered.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-modular-monolith-with-worker.md) | Modular monolith with API and worker processes | Accepted |
+| [0002](0002-fact-state-model-and-append-only-history.md) | Fact state model and append-only history | Accepted (amended 2026-10-01) |
+| [0003](0003-ai-output-trust-boundary.md) | AI output trust boundary: application-located evidence | Accepted (amended 2026-10-01) |
+| [0004](0004-postgres-backed-job-queue.md) | Postgres-backed job queue via `processing_run` | Accepted |
+| [0005](0005-unassigned-documents-and-subject-assignment.md) | Unassigned documents and subject assignment | Accepted |
+| [0006](0006-backend-python-and-fastapi.md) | Backend in Python with FastAPI | Proposed |
+| [0007](0007-database-access-psycopg-plain-sql.md) | Database access with psycopg and plain SQL | Proposed |
+| [0008](0008-sql-migrations-with-yoyo.md) | SQL-file migrations applied by yoyo-migrations | Proposed |
+| [0009](0009-frontend-react-typescript-vite.md) | Frontend with React, TypeScript, Vite | Proposed |
+| [0010](0010-code-first-openapi-contract.md) | Code-first OpenAPI contract with generated types | Proposed |
+| [0011](0011-local-development-and-repository-layout.md) | Monorepo layout and project-local PostgreSQL | Proposed |
+
+ADR-0006 to ADR-0011 are the technology decisions made in M1. They are `Proposed` until the project
+owner confirms them.

@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+
+# Local environment and data (never commit)
+.env
+.env.*
+!.env.example
+.local/
+
+# Backend (Python)
+backend/.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+
+# Logs
+*.log

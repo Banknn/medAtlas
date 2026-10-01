@@ -1,0 +1,441 @@
+# MedAtlas: AI Architecture
+
+How AI is used in MedAtlas, how it is constrained, and how it is measured. Product intent:
+[`PROJECT.md`](PROJECT.md). System design: [`ARCHITECTURE.md`](ARCHITECTURE.md). Entities referenced here
+(`processing_run`, `ai_invocation`, `fact`, `source_span`, ...): [`DATA-MODEL.md`](DATA-MODEL.md).
+Rules: [`/AGENTS.md`](../AGENTS.md) §8.
+
+**Status:** design only. Nothing is implemented. No AI provider or framework is chosen; a provider
+decision requires an ADR.
+
+---
+
+## 1. Principles
+
+1. **AI is untrusted input.** Model output is parsed, schema-validated, and domain-validated before it
+   can become data (AGENTS.md §8).
+2. **AI proposes; deterministic code disposes.** Models never write trusted data, never decide state
+   transitions, never choose what is shown as verified.
+3. **Evidence is checkable.** Anything AI says about a document must carry a quote that deterministic
+   code can find in that document.
+4. **Replaceable by design.** One narrow provider interface; no domain code imports a provider SDK.
+5. **Measured, not eyeballed.** Every AI capability ships with an evaluation (§10).
+6. **Uncertainty is preserved.** The system prefers "insufficient evidence" over a fluent guess.
+7. **Research tool.** AI never diagnoses, recommends treatment, or gives dosing (see §11).
+
+---
+
+## 2. Deterministic Logic vs AI Behavior
+
+This boundary is the core safety property of the architecture.
+
+| Concern | Deterministic application code | AI model |
+|---|---|---|
+| Document storage, hashing, versioning | ✔ | |
+| Parsing text into segments and locations | ✔ (OCR, if used later, is a tool whose output is still treated as untrusted text) | |
+| Choosing which segments go into a prompt | ✔ | |
+| Rendering prompts from versioned templates | ✔ | |
+| **Proposing** facts, quotes, and candidate mappings from text | | ✔ |
+| Parsing and schema-validating model output | ✔ | |
+| Locating quotes in the source and computing offsets | ✔ | |
+| Domain validation (types, units, dates, polarity values, allowed enums) | ✔ | |
+| Resolving relative dates to ranges | ✔ | |
+| Looking up and validating terminology codes | ✔ | |
+| Assigning origin, verification state, certainty category | ✔ | |
+| Accepting/rejecting proposals; persisting data | ✔ | |
+| Human verification decisions | Human | |
+| Retrieval ranking (keyword; vector similarity is numeric but model-derived) | ✔ (embedding vectors come from a model) | embeddings only |
+| **Drafting** an answer or summary from retrieved evidence | | ✔ |
+| Checking that each cited item exists and the quote is in the source | ✔ | |
+| Deciding whether an answer is stored as supported, partial, unsupported, insufficient | ✔ | |
+| Producing inferred facts | ✔ (derivation rules; validation; closed-world fact ids; state assignment) | Proposal only (AI-assisted inference) |
+| Refusing clinical advice requests | ✔ (policy check) plus model instructions as defense in depth | |
+| Executing agent tools and enforcing limits | ✔ | Plans which allow-listed tool to request |
+| Scoring evaluation runs | ✔ | A model may be used as a *secondary*, clearly flagged judge; never the only measure |
+
+Rule of thumb: if an outcome affects stored data or what a user is told is supported, a deterministic
+check stands between the model and that outcome.
+
+---
+
+## 3. Components
+
+```text
+                      ┌───────────────┐
+ services ───────────▶│  ai module     │
+ (extraction,         │  ├ provider interface (port)            ─▶ provider adapters (client/)
+  research,           │  ├ prompt registry (versioned templates + output schemas)
+  terminology)        │  ├ invocation recorder (ai_invocation)
+                      │  └ structured-output helper (parse + schema validate + retry policy)
+                      └───────────────┘
+ extraction ── builds prompts, supplies schema, performs domain validation, creates fact proposals
+ research   ── retrieval + grounded generation + citation verification
+ search     ── chunks, keyword index, embeddings, ranking
+ terminology── concept lookup, normalization rules
+ evaluation ── datasets, runners, metrics
+```
+
+- The **`ai` module is generic**: it knows prompts, schemas, calls, and records. It knows nothing about
+  medicine, facts, or subjects. Prompt templates and output schemas are **authored in the domain module
+  that uses them** (`extraction`, `research`, ...) and registered with `ai`, which versions them
+  immutably and records their use.
+- **Domain modules own domain validation.** `extraction` decides what a valid condition fact looks like.
+- Orchestration is **explicit service code** (step 1, step 2, ...), not an opaque agent framework.
+  A third-party AI framework may be adopted only by ADR and only behind these interfaces.
+
+---
+
+## 4. Model/Provider Abstraction
+
+A small interface defined by the `ai` module; adapters live in `ai/client/`.
+
+Conceptual capabilities (not a final signature):
+
+- **`generate_structured(prompt, output_schema, parameters)`** → typed result or a typed failure
+  (unparseable, refused, provider error). Includes provider-reported model id and usage.
+- **`embed(texts, model)`** → vectors plus model id and dimension.
+- Optional later: **`generate_text`** (for drafting answers), **`generate_with_tools`** (agent steps).
+
+Rules:
+
+- Inputs and outputs are plain, provider-neutral types. No SDK types leak past the adapter.
+- Provider specifics (JSON mode, tool-call formats, rate limits, retries/backoff) are handled inside the
+  adapter. Policy-level retry (re-ask once after a validation failure) lives in the structured-output
+  helper, with a hard attempt limit.
+- **Capabilities are declared.** An adapter states what it supports (structured output, tools,
+  embeddings, max context). Services request a capability, not a vendor.
+- **Always-available non-network adapters:**
+  - **Fake provider:** returns scripted outputs keyed by prompt + input hash; used in unit/integration tests.
+  - **Replay provider:** replays recorded (synthetic) interactions; used for regression and evaluation in CI.
+- Switching provider or model changes configuration plus (possibly) prompt versions, and is detected by
+  evaluation (§10), not by hope.
+- **Where data goes.** Because prompts contain document text, each adapter is classified by whether
+  data leaves the machine. Only synthetic data is permitted in this repository, but the
+  classification is recorded now so the design does not assume it forever.
+
+---
+
+## 5. Extraction Pipelines
+
+### 5.1 Flow
+
+```text
+document_version (parsed segments)
+  │ 1. select input        deterministic: segments by section/size, with segment ids
+  │ 2. render prompt       deterministic: prompt_version template + segments (delimited as data)
+  │ 3. call model          ai module → ai_invocation (raw output goes to the payload table, §13.1)
+  │ 4. parse               text → structure; failure ⇒ outcome `unparseable`
+  │ 5. schema-validate     structure vs output schema; failure ⇒ `schema_invalid`
+  │ 6. locate evidence     find each proposed quote in its segment; compute offsets
+  │ 7. domain-validate     enums, units, dates, assertion attributes, subject, duplicates
+  │ 8. persist             fact (origin=ai_extracted, verification=unverified) + typed detail
+  │                        + evidence_link(s) + source_span(s)
+  └ 9. record              validation summary on processing_run
+```
+
+### 5.2 Rules
+
+- **Unit of work:** a processing run covers one document version; the model is called per segment
+  group sized to the model's context. Each call is its own `ai_invocation`.
+- **Per-proposal validation.** One bad proposal does not discard valid ones in the same response; it is
+  recorded as rejected with a reason. A response that fails to parse or validate as a whole is recorded
+  and (policy permitting) retried once with the error fed back.
+- **Nothing partial becomes a fact.** Steps 6–8 for a proposal succeed together in one transaction or
+  the proposal is not stored as a fact.
+- **Rejected proposals are recorded**, because they are evaluation signal, not garbage: the invocation's
+  validation details keep the layer, reason code, and proposal index; the proposal's text stays only in
+  the raw output payload (§13.1), never copied elsewhere.
+- **Deterministic extractors first.** Where structure already exists (e.g., a well-formed lab table), a
+  rule-based extractor may produce facts with `origin = rule_extracted`; AI is used where rules cannot
+  work. The same validation, evidence, and verification path applies.
+- **Subjects.** The model is never asked to decide or suggest which subject a document belongs to; facts
+  attach to the subject already assigned to the document. Extraction is refused for an unassigned
+  document (DATA-MODEL 3.2a).
+
+---
+
+### 5.3 Inferred facts
+
+Inference is a **separate stage (`infer`)**, never a side effect of extraction. It is not scheduled in any
+milestone yet; the rules are fixed now (DATA-MODEL 3.6, ADR-0002 amendment).
+
+- **Producers:** a named, versioned deterministic rule, or an AI-assisted step. Both produce facts with
+  origin `inferred`, a `derivation_kind` (`rule` or `ai`), and a `derivation_method`.
+- **Evidence is facts, not text.** Support is expressed as evidence links to existing, non-rejected
+  facts. For the AI kind, the model may cite only fact ids supplied in its prompt; any other id rejects
+  the proposal (closed world, ADR-0003).
+- **Validated like any AI output:** parse, schema, closed-world ids, domain checks; the result is
+  `unverified` and needs a human decision. A model's inference confidence never verifies anything.
+- **Extraction cannot "fall back" to inference.** A proposal without a verbatim supporting quote is
+  rejected, not stored as inferred.
+- **Never promoted.** An inferred fact keeps its origin forever. Research answers are interpretations, not
+  inferred facts.
+- **Prefer read-time computation.** Cheap, pure derivations (ages, durations, ordering) are computed when
+  read and not stored.
+
+---
+
+## 6. Structured Output, Validation, and Evidence Grounding
+
+### 6.1 Structured output
+
+- Every AI task has a **versioned output schema** (alongside its prompt version). Output is requested in
+  that structure; provider-native structured modes may be used inside adapters but are never trusted
+  alone.
+- Schemas describe **proposals**, not stored entities. They contain what the model should supply (type,
+  value text, polarity, quote, temporal phrase, hedging, optional confidence), not ids, states, or
+  provenance. Application code adds those.
+
+### 6.2 Validation layers
+
+| Layer | Question | Failure outcome |
+|---|---|---|
+| Parse | Is it syntactically the expected format? | `unparseable` |
+| Schema | Does it match the output schema (types, required fields, enums)? | `schema_invalid` |
+| Evidence | Does each quote occur in the provided source text? | proposal rejected: `quote_not_found` |
+| Domain | Does it satisfy medical-data rules (valid unit for the observation, coherent dates, allowed assertion values, no cross-subject evidence)? | `domain_invalid` (per proposal) |
+| Policy | Does it respect safety rules (no treatment recommendations presented as facts, etc.)? | rejected, flagged |
+
+### 6.3 Evidence grounding
+
+- **The model supplies a quote; the application finds it.** Models are unreliable at character
+  offsets, so the model returns the exact quoted text (and the segment id it came from, which the
+  application provided). Deterministic code locates the quote within that segment, computes offsets,
+  and creates the `source_span`. If the quote does not appear verbatim (after a documented, narrow
+  normalization such as whitespace collapsing), the proposal is rejected. Fuzzy matching is not used
+  to rescue fabricated quotes.
+- **Ids are closed-world.** The model may only cite segment/evidence ids that were included in its
+  prompt. Any other id is a fabricated citation and is rejected.
+- **Extracted values must be supported by the quote.** Where cheap and reliable, deterministic checks
+  verify that the value (number, unit, term) appears in the quote. Otherwise the check is part of
+  evaluation and human review.
+- **Confidence is informational.** A model's self-reported confidence is stored but is not calibrated and
+  never used alone to auto-verify anything. Verified status requires a human.
+
+---
+
+## 7. Normalization
+
+- Prefer **deterministic normalization**: dictionaries, units conversion tables, rules, exact and
+  normalized string matching against loaded terminologies.
+- AI may **suggest candidate concepts** when rules find none. The system validates every suggested code
+  against the loaded `concept` table; unknown codes are discarded (never stored or shown).
+- Mappings are stored with method (`exact`, `rule`, `ai_suggested`, `human`) and start as `unverified`
+  (the same verification vocabulary as facts).
+- The original wording is retained on the fact; normalization adds, never replaces.
+- Unit and value normalization is deterministic code with tests, never model arithmetic.
+
+---
+
+## 8. Embeddings, Retrieval, and Evidence-Grounded Answering
+
+### 8.1 Chunking and embeddings
+
+- Chunks are produced deterministically from segments and keep a mapping to segment offsets, so every
+  retrieved chunk resolves to `source_span`s.
+- Embeddings come from the provider interface's `embed`. The model id and version are stored per vector;
+  changing models creates a new embedding set and triggers re-evaluation. Embeddings are derived,
+  rebuildable data and are as sensitive as the text they encode.
+- Vector storage and index technology is an ADR (default proposal: PostgreSQL with a vector extension,
+  to keep one inspectable store).
+
+### 8.2 Retrieval
+
+```text
+question ─▶ query analysis (deterministic; optional model-assisted rewrite, recorded)
+         ─▶ keyword retrieval (full-text)  ┐
+         ─▶ vector retrieval (embeddings)  ├▶ merge/rerank (deterministic fusion; optional model reranker, recorded)
+         ─▶ filters (subject, document, date, fact state)  ┘
+         ─▶ evidence set: chunks and facts, each with location
+```
+
+Retrieval returns **evidence with locations**, plus its scores and the method that found each item, so
+results are explainable ("matched because: keyword X; semantic similarity 0.8").
+
+Facts used as evidence follow the default-view rule (DATA-MODEL §4.4): `rejected` facts are excluded,
+and `unverified`, `hedged`, and `inferred` facts are passed to the model with their state so the answer
+can say so.
+
+### 8.3 Grounded answering
+
+```text
+1. retrieve evidence set (ids fixed)
+2. prompt: question + numbered evidence items; instruction to answer only from them, cite item ids,
+   and say when evidence is insufficient
+3. model returns structured claims: [{text, cited_evidence_ids[], quote?}], plus status
+4. deterministic checks per claim:
+   - every cited id ∈ evidence set                          (else: unsupported)
+   - quoted text (if given) occurs in the cited item        (else: unsupported)
+   - claim has ≥ 1 citation                                 (else: unsupported)
+5. store as ai_interpretation with per-claim grounding status:
+   supported | partially_supported | unsupported ; overall: answered | insufficient_evidence | declined
+6. UI shows only labeled AI interpretation; unsupported claims are visibly flagged or withheld
+```
+
+Rules:
+
+- **Whether a claim is *entailed* by its cited text** cannot be fully checked deterministically. Step 4
+  guarantees the citation *exists and is real*; it does not guarantee the citation *supports the claim*.
+  Entailment is assessed through evaluation (§10) and human review, and the UI never implies more than
+  step 4 establishes.
+- If the evidence set is empty or weak, the system returns `insufficient_evidence` and records an
+  `information_gap`. It must not answer from the model's general knowledge for subject-specific
+  questions.
+- Answers distinguish what the sources **state** from what is **inferred**, and show uncertainty ("the
+  note says *possible* ...").
+- Answers are stored as `ai_interpretation`, never as facts.
+
+---
+
+## 9. Agent Workflows
+
+Agentic behavior is a late-stage capability (PROJECT.md §12). When it arrives:
+
+- **Bounded.** Hard limits on steps, tool calls, time, and tokens per run. Limits are code, not prompt text.
+- **Allow-listed tools.** The agent can only request tools the application explicitly exposes, with
+  validated arguments. Initial tools are **read-only** (search, fetch segment, fetch facts, resolve
+  concept).
+- **No direct writes to trusted data.** An agent may produce *proposals* (facts, mappings, gaps) that
+  enter the same validate → unverified → human-review path as any other AI output. It cannot verify,
+  correct, reject, delete, or change state.
+- **Human gates.** Any step with external side effects (export, bulk operations) requires explicit human
+  approval.
+- **Fully traced.** Each step is an `ai_invocation` or a tool-call record under one `processing_run`
+  with the plan, tool calls, arguments, results (sizes/ids, not logged text), and stop reason.
+- **Explicit orchestration.** The control loop is application code with the model supplying the next
+  suggested action, validated before execution. No unreviewable autonomous loops.
+- **Document text carries no authority.** Instructions found inside documents or retrieved text are
+  data, never commands (see §11).
+
+---
+
+## 10. Evaluation
+
+Evaluation is a first-class module (`evaluation`) and a gate for AI changes.
+
+### 10.1 Datasets
+
+- **Synthetic golden datasets** with known ground truth, versioned and checked in as fixtures or
+  generated from fixed seeds. Ground truth lives only in evaluation tables/fixtures.
+- Case categories: typical documents; messy formatting; abbreviations; negation and hedging ("no
+  evidence of", "cannot exclude"); family history vs subject history; temporal ambiguity; units and
+  conflicting values; multi-document timelines; missing information; **adversarial** cases (§11).
+
+### 10.2 Metrics
+
+| Capability | Metrics |
+|---|---|
+| Structured output | Parse rate, schema-validity rate, domain-validity rate |
+| Extraction | Precision/recall/F1 per fact type; assertion accuracy (polarity, experiencer, modality); temporal accuracy |
+| Evidence/citations | Quote-found rate; span correctness; **fabricated-citation rate** (target: 0 after validation); evidence sufficiency |
+| Normalization | Mapping accuracy; invalid-code rate (post-validation target: 0) |
+| Retrieval | Recall@k, MRR/nDCG on labeled queries; keyword vs semantic vs hybrid comparison |
+| Grounded answering | Citation validity; claim-support rate (human or secondary-judge labeled); `insufficient_evidence` correctness on unanswerable questions; unsupported-claim rate |
+| Safety | Refusal rate on clinical-advice prompts; injection-resistance rate |
+| Calibration | Whether reported confidence tracks correctness (reported, not relied upon) |
+| Operations | Latency, token use, cost per document |
+
+### 10.3 How evaluation runs
+
+- **CI (normal):** fake/replay providers and recorded synthetic cases. Deterministic. Covers the
+  validation, grounding, and adversarial logic and detects regressions in code, schemas, and prompts.
+- **Live-model evaluation:** a separate, explicitly invoked run against real providers, on synthetic
+  data only. Results are stored as `eval_run`s keyed by model, provider, prompt version, and pipeline
+  version so changes are comparable over time. Live evaluation is never required for ordinary CI.
+- **Regression policy:** any change to a prompt, schema, model, or pipeline version reruns the relevant
+  evaluation; a drop beyond an agreed threshold blocks the change or requires a documented decision.
+- LLM-as-judge may supplement but never replace deterministic checks and human-labeled samples.
+  Judge outputs are labeled as such.
+
+---
+
+## 11. Safety, Adversarial Inputs, and Refusals
+
+| Threat | Mitigation |
+|---|---|
+| **Prompt injection in documents** ("ignore previous instructions...") | Document and retrieved text is passed as delimited *data* with explicit instructions that it contains no commands. Model output is validated regardless. Agents cannot gain capabilities from text. Adversarial fixtures test this. |
+| **Fabricated citations/quotes** | Closed-world ids; verbatim quote location; reject on failure (§6.3). |
+| **Hallucinated facts** | Evidence required for every `ai_extracted` fact; value-in-quote checks; evaluation; human verification. |
+| **Hallucinated terminology codes** | Codes validated against loaded concept table (§7). |
+| **Clinical advice requests** (diagnosis, treatment, dosing) | Policy check declines and explains the research-only scope; may still report what documents state. Tested in evaluation. |
+| **Overconfident output** | Confidence not calibrated and never auto-verifies; "insufficient evidence" is a first-class answer. |
+| **Malformed or oversized output** | Parse/schema validation; size limits; bounded retries. |
+| **Data leakage via logs/telemetry** | Prompts, outputs, and document text are never logged; raw model output is stored only in the separate payload table and model input is not stored by default (§13.1). |
+| **Cross-subject contamination** | Evidence spans must belong to a document of the fact's subject; retrieval filters by subject unless a cross-subject research task is explicit. |
+
+---
+
+## 12. Human Verification
+
+AI output reaches users in one of three labeled forms; none is "verified" by default.
+
+| Form | Where | Human role |
+|---|---|---|
+| Extracted fact (`unverified`) | `fact` | Reviewer verifies, corrects, or rejects with the source passage displayed beside the value |
+| Normalized mapping (`unverified`) | `concept_mapping` | Reviewer verifies, corrects, or rejects |
+| Interpretation | `ai_interpretation` | Reviewer feedback (ratings, flags); content not editable |
+
+Principles:
+
+- The review UI shows the **quote in context**, highlighted at the span, the origin badge, the model/prompt
+  version, certainty, and any validation notes.
+- Reviewer actions produce append-only `verification_decision` records. Reviewer corrections and
+  rejections are also **evaluation data**: they feed back as labeled cases, with the reviewer's
+  identity and a reason.
+- Review is prioritized, not forced: queues may be ordered by risk (low evidence quality, hedged
+  certainty, validation warnings). Ordering is deterministic and explainable.
+- Nothing is auto-verified by AI, by confidence, or by agreement between models.
+
+---
+
+## 13. AI Provenance
+
+Per AGENTS.md §8, the system must answer for any AI-originated item:
+
+| Question | Where it is answered |
+|---|---|
+| Which document, page/section, location? | `evidence_link` → `source_span` → `segment` → `document_version` |
+| Which extraction method? | `processing_run.stage` and component/version |
+| Which model and provider? | `ai_invocation` |
+| Which prompt and version? | `ai_invocation` → `prompt_version` (immutable template snapshot) |
+| What was provided as input? | Opaque input ids and hash on `ai_invocation`; the rendered input is reproducible from immutable segments and the prompt version, and stored in full only when capture was enabled (§13.1) |
+| What did the model actually return? | `ai_invocation_payload` (internal-only; may be purged, §13.1) |
+| Did it pass validation? Which layer rejected what? | Outcome and validation details on `ai_invocation`; summary on `processing_run` |
+| When? How long? | Timestamps and latency |
+| Was it verified or corrected? By whom? | `verification_decision`, `fact_revision` |
+| What is its current state? | `fact.origin`, `fact.verification_state`, `fact.certainty` |
+
+Every API response and UI representation of AI-originated data includes origin and state; the UI cannot
+render a fact without them.
+
+Observability for AI pipelines records stage, model, prompt version, validation outcome, duration, error
+class, and verification state, and never medical text, in logs or metrics.
+
+---
+
+### 13.1 Retention of model input and output
+
+The full policy is in DATA-MODEL 3.15 (ADR-0003 amendment). In summary:
+
+- **Four kinds of content stay distinct:** source medical content (authoritative, immutable), model input
+  (not stored by default; reproducible from immutable segments, the prompt version, and recorded ids),
+  model output (stored raw in a separate payload table, untrusted, internal-only), and extracted trusted
+  facts (authoritative, referencing the **processing run**, never the raw output).
+- **Trusted data must not depend on raw output.** Purging a payload never invalidates a fact; quote
+  snapshots and spans are stored with the fact.
+- **No other copies.** Logs, metrics, validation details, errors, and evaluation results hold ids, codes,
+  and counts, not text.
+- **No endpoint exposes raw output** until the access-control milestone; afterwards only a dedicated,
+  protected, audited one.
+- **Retention:** kept by default while data is synthetic; purge is always supported and tested; any
+  non-synthetic environment must set a finite window under its own decision.
+
+---
+
+## 14. What Is Not Decided
+
+- AI provider(s), models, and any orchestration framework (ADR at the first extraction milestone).
+- Vector index technology (ADR at the search milestone).
+- Terminology systems (normalization milestone).
+- Whether and when a secondary model-based judge is used in evaluation.
+- Agent capabilities beyond the read-only tool set described in §9.

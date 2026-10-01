@@ -1,0 +1,769 @@
+# MedAtlas: Roadmap
+
+Milestone-driven plan from a minimal runnable application to the long-term platform. Product intent:
+[`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
+[`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
+
+**Status:** plan only. No milestone has started. This roadmap is a plan, not a spec: each milestone gets a
+concise implementation plan at its start (AGENTS.md §3) and a report at its end
+(`docs/milestones/<ID>.md`).
+
+---
+
+## 1. How to Use This Roadmap
+
+- Milestone IDs (`M1`, `M2`, ...) are **stable**. If a milestone is inserted or split, existing IDs
+  are not renumbered; use suffixes (`M5a`) or append new IDs, and record the change in §6.
+- Work **one milestone at a time**, in dependency order. Do not start a milestone until all its
+  dependencies are complete and their reports written.
+- "Scope" is a **ceiling, not a floor**: an agent may implement less if a simpler solution suffices, never more.
+
+### Applies to every milestone (not repeated below)
+
+- Follows the Definition of Done in AGENTS.md §3, including lint/format, passing tests, verified
+  migrations and constraints, loading/empty/error states, updated docs, and a milestone report.
+- Ends in a **runnable, demonstrable application state** with the full test suite green.
+- Uses **synthetic data only**; normal CI uses **no live LLM**.
+- Records significant decisions as ADRs; updates ARCHITECTURE / DATA-MODEL / AI-ARCHITECTURE if the
+  design changes (and flags the change in the report).
+- Does not build anything listed under that milestone's "Out of scope" or in §3.
+
+---
+
+## 2. Changes from the Suggested Sequence
+
+The suggested list was a starting point; the architecture suggests these changes.
+
+| Change | Reason |
+|---|---|
+| **AI foundation and a minimal evaluation harness (M4) come before extraction (M5).** | AI-ARCHITECTURE requires the provider interface, invocation recording, fake/replay providers, and evaluation before any AI feature ships. Extraction without them would be unmeasured. |
+| **Evidence and provenance structures are built *with* extraction (M5), not later.** | Every `ai_extracted` fact requires an evidence span and run provenance (DATA-MODEL §3.6). Retrofitting is a data migration risk. The later "Evidence & Provenance" milestone (M9) becomes the **explorer and integrity tooling** over structures that already exist. |
+| **Terminology & Normalization (M7) added.** | Core to PROJECT.md and AI-ARCHITECTURE §7; absent from the suggested list. |
+| **Synthetic data generator (M10) moves earlier** than the suggested position. | Retrieval and evaluation need volume and ground truth. Early milestones use small hand-authored synthetic fixtures. |
+| **Search split into keyword (M11) and semantic/hybrid (M12).** | Keyword retrieval is the baseline that makes semantic/hybrid measurable, and each half is independently testable. |
+| **Grounded Q&A (M13) before the knowledge graph, temporal reasoning, and agent.** | Single-shot grounded answering is the foundation the agent builds on; the agent uses graph and temporal tools, so it comes after them. |
+| **Evaluation & Red Team (M17) is an expansion**, not a first introduction. | The harness exists from M4, and each AI milestone ships its own evaluation. |
+| **Access Control & Audit (M19) added** as a gate. | Required before any non-local deployment (ARCHITECTURE §12). The current user is resolved in one place from M2, so M19 changes how the actor is determined, not every endpoint. |
+| **M5 split into M5a (conditions end to end) and M5b (observations, medications, temporal).** | The original M5 combined a new pipeline, evidence model, three fact types, temporal resolution, and a golden set. Proving the pipeline on one type first reduces risk. |
+
+---
+
+## 3. Anti-Early-Implementation Rules
+
+Enforcement matters more than the plan. These rules bind every agent.
+
+1. **Earliest-milestone table (below) is binding.** If a capability is not in the current milestone,
+   it does not appear in code, schema, API, or UI, even as a stub.
+2. **No speculative schema.** A migration may create only tables/columns/constraints that the current
+   milestone's code uses. No "for later" columns, enum values, or placeholder tables. Enumerations
+   (fact origins, fact types, run stages, relation kinds) contain only the values in use and grow by
+   migration. (DATA-MODEL describes the destination; each milestone builds only its slice.)
+3. **No placeholder modules, endpoints, routes, or navigation items** for later milestones. Empty
+   layers and "coming soon" UI are not created.
+4. **No dormant abstractions.** Interfaces are introduced when the first real second use exists, with
+   the exception of the AI provider interface (M4), which is required by design.
+5. **If a later capability is genuinely needed earlier,** do not build it silently. Write down why,
+   propose a roadmap amendment (§6), and wait for approval. If it blocks the milestone, build the
+   *smallest* version, document it as pulled forward, and record the debt.
+6. **Review check.** Before finishing, the agent inspects the diff and confirms: no table, endpoint,
+   module, route, or dependency exists that belongs to a later milestone.
+7. **Deferred ideas go in the milestone report** under "Deferred work", not into code.
+
+### Earliest milestone for each capability
+
+| Capability | Earliest milestone |
+|---|---|
+| Project skeleton, migrations tooling, health endpoint, UI shell | M1 |
+| Subjects, documents, versions, upload, blob storage, `app_user` (local) | M2 |
+| Processing runs, job queue, worker, segments, document viewer | M3 |
+| AI provider interface, fake/replay providers, prompt registry, invocation records, evaluation harness | M4 |
+| Facts (condition), source spans, evidence links, extraction pipeline, re-extraction idempotency | M5a |
+| Observation and medication facts, temporal fields and resolution | M5b |
+| Verification decisions, corrections, review UI | M6 |
+| Terminology, concept mapping, normalization | M7 |
+| Procedure and event facts, timeline | M8 |
+| Provenance explorer, integrity checks | M9 |
+| Synthetic data generator | M10 |
+| Text chunks, keyword search | M11 |
+| Embeddings, vector search, hybrid retrieval | M12 |
+| Interpretations, grounded answers, information gaps | M13 |
+| Fact relations, graph exploration | M14 |
+| Temporal relations, inconsistency flags, expanded date resolution | M15 |
+| Agent loop and tools | M16 |
+| Regression gating, red-team suite, evaluation dashboards, live-eval tooling | M17 |
+| FHIR import/export | M18 |
+| Authentication, roles, audit events | M19 |
+| Experiments / sandbox | M20 |
+
+---
+
+## 4. Milestone Map
+
+```text
+M1 Foundation
+ └─ M2 Document Ingestion
+     └─ M3 Document Parsing & Processing Runs
+         └─ M4 AI Foundation & Evaluation Harness
+             └─ M5a Extraction: Conditions ─ M5b Observations, Medications, Temporal
+                 ├─ M6 Human Verification ──┬─ M7 Terminology & Normalization
+                 │                          └─ M8 Medical Timeline ── M15 Temporal Reasoning
+                 ├─ M9 Evidence & Provenance Explorer   (needs M5a; best after M6)
+                 └─ M10 Synthetic Data Generator        (needs M4, M5)
+M10 ─ M11 Keyword Search ─ M12 Semantic & Hybrid (recommended, not required, for M13)
+M11 + M6 ─ M13 Grounded Q&A ─┐
+M6 + M7 ─ M14 Knowledge Graph ─┼─ M16 Research Agent  (also uses M8 timeline; M15 optional)
+M4..M16 ─ M17 AI Evaluation & Red Team
+M5, M7 ─ M18 FHIR / Interoperability
+M19 Access Control & Audit   (gate before any non-local deployment; may be pulled forward by amendment)
+M17 ─ M20 Research Sandbox
+```
+
+Order of implementation: M1 → M2 → … → M20 numerically, except where §6 amends it.
+
+---
+
+## 5. Milestones
+
+Format per milestone: **Objective · Value · Scope · Major areas · Database · Backend · Frontend · AI ·
+Tests · Deliverables · Out of scope · Depends on.**
+
+---
+
+### M1: Foundation
+
+*Status: complete (2026-10-01). See [`milestones/M1.md`](milestones/M1.md).*
+
+- **Objective.** A minimal, runnable, tested application skeleton with a repeatable development workflow.
+- **Value.** *Developer:* every later milestone starts from a working, linted, tested, documented base
+  with one command per task. *User:* an application that opens and reports it is healthy.
+- **Scope.** Repository layout, backend and web skeletons, PostgreSQL connectivity, migration tooling,
+  health endpoint, UI shell, CI, local development setup, first ADRs.
+- **Major areas.** `platform` module, `web/core`, `web/components`, `web/pages`, tooling, CI, docs.
+- **Database.** Migration tool and an empty baseline migration proving apply-from-empty. **No domain tables.**
+- **Backend.** Language/framework per ADR. `platform`: configuration, DB connection and transactions,
+  HTTP setup, consistent error shape, request correlation IDs, safe logging helper, OpenAPI
+  description served. `GET /api/v1/health` (including DB check). Layer layout conventions established
+  with the health endpoint only.
+- **Frontend.** Framework per ADR. Shell: routing, API client, i18n scaffolding (no hardcoded strings),
+  date/number formatting utilities, theme, accessibility baseline, shared loading/empty/error
+  components, a status page showing backend health, and the research-use-only notice.
+- **AI.** None.
+- **Tests.** Unit; migration applied from empty in CI; API/contract test for health against the OpenAPI
+  description; frontend component tests for loading/error states; accessibility lint; a test that the
+  safe logger does not emit a sentinel string.
+- **Deliverables.** Running API + web + Postgres via documented commands; `.env.example`; compose file
+  for Postgres; CI pipeline; ADRs (backend stack, frontend stack, migration tool, API contract
+  approach, repository layout); `docs/milestones/M1.md`.
+- **Out of scope.** Any domain table or module, authentication, file storage, worker/queue, AI code,
+  any medical concept in UI.
+- **Depends on.** None. **Human decision required first:** confirm the technology stack proposed in the
+  ADRs (AGENTS.md: major technology choices are surfaced).
+
+---
+
+### M2: Medical Document Ingestion
+
+- **Objective.** Store synthetic subjects and immutable, hash-addressed documents and versions.
+- **Value.** *User:* upload and browse synthetic documents per subject. *Developer:* the immutable
+  source layer all provenance later depends on.
+- **Scope.** Subjects, documents, document versions, upload, original download, local `app_user`,
+  hand-authored synthetic fixtures.
+- **Major areas.** `subject`, `document` (with its storage code), `platform`; `web/modules/subjects`,
+  `web/modules/documents`.
+- **Database.** `app_user` (seeded local user), `synthetic_batch` (minimal: label/source for fixtures),
+  `subject` (`is_synthetic` check constraint, `purpose`, optional recorded demographics with precision),
+  `document` (subject nullable; `subject_state` of `unassigned` or `assigned`), `document_subject_assignment`
+  (append-only history), `document_version` (hash, storage ref, media type, size; unique on document +
+  hash).
+- **Backend.** Subject create/list/get (always marked synthetic). Document upload (multipart, subject
+  optional), assign and reassign endpoints following DATA-MODEL 3.2a (reassignment only while no derived
+  data exists; reason required; history recorded), idempotent by content hash within a document,
+  media-type allowlist and size limit, immutable blob storage on a local directory (concrete code, no
+  interface until a second backend exists), the current user resolved in one `platform` request context
+  (always the local user for now), list/get documents and versions, and download of the original bytes.
+  Upload is synchronous; nothing is processed.
+- **Frontend.** Subjects list/create; document list per subject plus an unassigned-documents list with an
+  assign action; upload form with progress, validation and error states; version detail with metadata;
+  persistent "synthetic data only" indicator.
+- **AI.** None.
+- **Tests.** DB tests that constraints reject non-synthetic subjects, duplicate (document, hash), and an
+  `assigned` state without a subject; assignment history and reassignment rules;
+  upload validation (type, size, empty file, path-traversal filenames); idempotent upload; stored bytes
+  unchanged and hash verified on read; API contract tests; frontend empty/loading/error states.
+- **Deliverables.** Working upload/browse flow; synthetic fixture set (small, hand-authored, with a
+  README stating they are synthetic); migrations; `docs/milestones/M2.md`; DATA-MODEL updated if
+  refined.
+- **Out of scope.** Parsing, text extraction, `processing_run`, worker, segments, document-type
+  verification, subject suggestion, "move and re-derive" for wrongly assigned documents, deletion,
+  search, any AI, any facts.
+- **Depends on.** M1.
+
+---
+
+### M3: Document Parsing & Processing Runs
+
+- **Objective.** Introduce asynchronous processing and turn document versions into addressable segments.
+- **Value.** *User:* read a parsed document with its structure. *Developer:* the job/run machinery and
+  location model every pipeline stage reuses.
+- **Scope.** `processing_run` and queue, worker process, deterministic `parse` stage for plain text and
+  Markdown, segments with locations, document viewer.
+- **Major areas.** `processing`, `document`, `platform`; worker entry point; `web/modules/documents`.
+- **Database.** `processing_run` (stage, target, status, attempt, component version, timestamps,
+  sanitized error, validation summary column reserved only if used), `segment` (kind, ordinal/path,
+  text, parent, parse run). Queue claim via row locking per ADR.
+- **Backend.** Worker loop (claim, execute, record terminal state, bounded retry). Parser interface
+  with plain-text and Markdown implementations (structure: sections, paragraphs). Endpoints: start parse
+  (`202` + run), get run(s), list segments. Re-parse with a new parser version creates a new segment set
+  and keeps the old one. Text-based PDF support only if a small, ADR-approved library makes it trivial;
+  otherwise deferred.
+- **Frontend.** Document viewer showing structured segments; processing status with polling; failed-run
+  state with a safe message; parse history for a version.
+- **AI.** None.
+- **Tests.** Parser golden tests over fixtures; concurrent-worker claim test (a run is executed once);
+  retry/failure behavior with sanitized errors; re-parse retains old segments; logs contain no document
+  text (sentinel test); API and frontend states.
+- **Deliverables.** Runnable API + worker + web; parser documentation (segment kinds and path
+  conventions); migrations; `docs/milestones/M3.md`.
+- **Out of scope.** OCR and scanned documents, chunking, embeddings, any AI call, `source_span`,
+  facts, searching, document-type classification.
+- **Depends on.** M2.
+
+---
+
+### M4: AI Foundation & Evaluation Harness
+
+- **Objective.** Build the safe, replaceable AI layer and the means to measure AI behavior, before any
+  medical AI feature exists.
+- **Value.** *Developer:* a provider-neutral interface, deterministic offline providers, recorded
+  invocations, and an evaluation runner. *User:* none directly (developers inspect invocations with a command and SQL).
+- **Scope.** `ai` module and a minimal `evaluation` module, exercised by a **developer-only smoke task**
+  that contains no medical logic.
+- **Major areas.** `ai`, `ai/client`, `evaluation`, `platform`. No frontend work.
+- **Database.** `prompt_version`, `ai_invocation` (outcome, validation details without text, hashes,
+  `payload_state`), `ai_invocation_payload` (raw output, `purged_at`, optional captured input),
+  `eval_dataset`, `eval_case`, `eval_run`, `eval_result`.
+- **Backend.** Provider interface (structured generation; embeddings declared but **not** used until
+  M12); capability declaration; **fake** and **replay** providers; prompt registry with immutable
+  versions and output schemas; structured-output helper (parse → schema-validate → bounded retry);
+  invocation recorder; payload purge command and retention setting (DATA-MODEL 3.15); closed-world id
+  checking utility; evaluation runner that scores structured-output
+  validity on a toy dataset. One real provider adapter **only if** an ADR selects one; it is
+  configuration-gated, excluded from CI, and not required to complete the milestone.
+- **Frontend.** None. A developer command prints an invocation and its outcome; the user-facing
+  provenance views arrive in M5a and M9.
+- **AI.** Interface, validation, recording, and evaluation mechanics. **No extraction prompts, no
+  medical schemas.**
+- **Tests.** Provider contract tests that run against fake and replay (and live, when explicitly
+  enabled); malformed/oversized/refused model output handling; replay determinism; retry limits; prompt
+  immutability; purge clears payloads and leaves invocation metadata intact; rendered input is not stored
+  unless capture is enabled; evaluation runner reproducibility; invocation records contain what AI-ARCHITECTURE §13
+  requires.
+- **Deliverables.** Documented provider interface; example recorded (synthetic) interactions; evaluation
+  harness docs; provider ADR; migrations; `docs/milestones/M4.md`.
+- **Out of scope.** Facts, extraction, source spans, medical prompts, embeddings, retrieval, agents,
+  secondary-judge models, dashboards, regression gating.
+- **Depends on.** M3 (processing runs).
+
+---
+
+### M5a: Structured Extraction: Conditions End to End
+
+- **Objective.** Prove the full extraction pipeline on one fact type: validated, evidence-linked,
+  unverified `condition` facts.
+- **Value.** *User:* see conditions extracted from a document with the exact supporting passage and clear
+  AI labels. *Developer:* the validated pipeline, evidence structures, and first golden evaluation, built
+  on the smallest fact type before more are added.
+- **Scope.** Fact type **condition** only; the full extraction pipeline (AI-ARCHITECTURE §5); evidence and
+  provenance structures; assertion attributes (polarity, experiencer, modality) and certainty.
+- **Major areas.** `extraction`, `fact`, `ai`, `processing`; `web/modules/facts`.
+- **Database.** `fact` (type, assertion attributes, origin = `ai_extracted` only, verification state
+  defaulting to `unverified`, certainty, original wording, creating run), `condition` detail table,
+  `fact_revision` (revision 1 only), `source_span`, `evidence_link` (fact → span only). Check
+  constraints for the origin/provenance rule and every rule the database can express (DATA-MODEL §3.6).
+  Temporal columns are **not** added here (M5b).
+- **Backend.** `extract` stage: input selection, prompt rendering from versioned prompts authored in
+  `extraction`, model call via `ai`, parse, schema validation, application-side quote location and offset
+  computation, domain validation (enums, subject consistency), per-proposal accept/reject, transactional
+  persistence, validation summary on the run. **Re-extraction is idempotent** and never alters human
+  decisions (DATA-MODEL §3.6). Extraction is refused for a document with no assigned subject. List/get
+  facts API with origin/state/certainty always present.
+- **Frontend.** Per-document facts view: value, origin and verification badges, certainty, the source
+  passage highlighted in context; extraction trigger and run status; rejected-proposal counts. The shared
+  provenance component family (origin, state, certainty, "view source") is created here.
+- **AI.** Condition extraction prompt and schema (v1); all validation layers; **golden evaluation set**
+  (hand-authored synthetic documents with ground truth: negation, hedging, family history,
+  abbreviations, adversarial/injection cases) with precision/recall, assertion accuracy, quote-found
+  rate, fabricated-citation rate.
+- **Tests.** Unit tests for each validation layer; fabricated-quote and fabricated-id rejection;
+  injection-in-document test; golden evaluation via replay provider in CI; DB tests that `ai_extracted`
+  facts without evidence are rejected; idempotent re-extraction; transactional all-or-nothing
+  persistence; API and frontend tests.
+- **Deliverables.** End-to-end flow: upload → parse → extract → view conditions; initial evaluation
+  report; prompt v1; migrations; DATA-MODEL and AI-ARCHITECTURE updated for refinements;
+  `docs/milestones/M5a.md`.
+- **Out of scope.** Observation and medication facts, temporal fields and resolution, verify/correct/
+  reject, `verification_decision`, terminology, procedure and event facts, rule-based extractors,
+  inferred facts, relations, search, interpretations.
+- **Depends on.** M4.
+
+---
+
+### M5b: Structured Extraction: Observations, Medications, Temporal Context
+
+- **Objective.** Extend extraction to observations and medication statements, and add honest temporal
+  context.
+- **Value.** *User:* labs and medications alongside conditions, with dates and their uncertainty.
+  *Developer:* typed-detail pattern and deterministic date resolution proven before verification builds on them.
+- **Scope.** Fact types **observation, medication_statement**; temporal fields and deterministic
+  resolution of absolute dates and document-date-relative phrases.
+- **Major areas.** `extraction`, `fact`; `web/modules/facts`.
+- **Database.** Typed detail tables for the two types; temporal columns on `fact` (phrase, bounds,
+  precision, basis, temporal certainty); constraints for unit/value consistency where expressible.
+- **Backend.** Extraction schemas and prompts v2 (new types and temporal phrases); deterministic temporal
+  resolver (unknown stays unknown; never defaults to the document date); domain validation of units and
+  values; facts API extended.
+- **Frontend.** Facts view for the new types; temporal display using `core` formatting with precision;
+  uncertainty indicators.
+- **AI.** Prompt/schema v2; golden set extended (units, conflicting values, medication status wording,
+  relative dates); **evaluation re-run to confirm no regression on conditions**.
+- **Tests.** Resolver unit tests including precision and ambiguity edge cases; unit-handling tests;
+  extended golden evaluation via replay; DB constraint tests for the new tables.
+- **Deliverables.** Extended extraction; updated evaluation report; migrations;
+  `docs/milestones/M5b.md`.
+- **Out of scope.** Verification actions, concept mapping, procedure and event facts (M8), temporal
+  relations between facts (M15), rule-based extractors, inferred facts.
+- **Depends on.** M5a.
+
+*References to "M5" elsewhere in this document mean M5a and M5b together.*
+
+---
+
+### M6: Human Verification
+
+- **Objective.** Let a reviewer verify, correct, or reject facts, with a full audit history.
+- **Value.** *User:* a fast review workflow with source beside value. *Developer:* the only legitimate
+  path to `verified`/`corrected`, enforced by the database.
+- **Scope.** Review queue, decisions, corrections as revisions, rejection, reviewer-feedback capture.
+- **Major areas.** `verification`, `fact`; `web/modules/verification`.
+- **Database.** `verification_decision` (reviewer, decision, reason, resulting revision; target via
+  explicit foreign keys with a check, fact only for now); `fact_revision` extended to correction
+  revisions; constraints so `verified`/`corrected` require a decision and states agree with the latest
+  decision.
+- **Backend.** Queue endpoints (deterministic, explainable ordering, e.g., hedged or validation-warning
+  first); decision endpoints (idempotent, concurrency-safe); `fact` service applies state transitions
+  and writes revisions; default read paths exclude `rejected` (DATA-MODEL §4.4). Reviewer decisions
+  export as evaluation cases.
+- **Frontend.** Review workspace: queue, source passage beside extracted value, highlighted span,
+  model/prompt/version info, keyboard shortcuts, correction form, undo/reopen, clear feedback,
+  accessible and responsive; fact views updated for verification state.
+- **AI.** None new; feedback becomes evaluation data (reviewer label, reason).
+- **Tests.** State-machine tests including illegal transitions; DB tests that no path sets
+  `verified` without a decision; concurrent reviewers; revision history preserves original AI content;
+  default views exclude rejected; keyboard/accessibility tests; end-to-end review journey.
+- **Deliverables.** Working review flow; reviewer-feedback → evaluation-case export; migrations;
+  `docs/milestones/M6.md`.
+- **Out of scope.** Roles/permissions, multi-reviewer consensus, mapping review (M7), document-attribute
+  review, interpretation feedback, auto-verification of any kind, authentication.
+- **Depends on.** M5a and M5b.
+
+---
+
+### M7: Terminology & Normalization
+
+- **Objective.** Map extracted wording to standard concepts without replacing the original.
+- **Value.** *User:* normalized terms and units, reviewable. *Developer:* a validated reference-data
+  layer that blocks hallucinated codes.
+- **Scope.** Terminology loading, deterministic normalization, AI-suggested candidates validated against
+  loaded concepts, mapping review.
+- **Major areas.** `terminology`, `extraction`, `verification`; `web/modules/terminology`.
+- **Database.** `terminology_system`, `concept`, `concept_mapping`; `verification_decision` target
+  extended to mappings.
+- **Backend.** Loader for a small, license-safe terminology subset (selection and licensing by ADR);
+  `normalize` stage: exact/rule matching, deterministic unit normalization, AI-suggested candidates
+  with code validation; mapping endpoints; mapping review via M6 machinery.
+- **Frontend.** Mappings displayed beside original wording; mapping review; concept lookup.
+- **AI.** Candidate-suggestion prompt/schema; evaluation of mapping accuracy and invalid-code rate.
+- **Tests.** Unknown AI-suggested code is discarded and counted; unit conversion tables; original
+  wording retained; mapping state transitions; golden mapping evaluation via replay.
+- **Deliverables.** Loaded sample terminology and loader docs; normalization in the pipeline;
+  migrations; `docs/milestones/M7.md`.
+- **Out of scope.** Embedding-based mapping, full licensed vocabularies, mapping hierarchies/graph
+  traversal, FHIR code systems handling, terminology server integration.
+- **Depends on.** M6.
+
+---
+
+### M8: Medical Timeline
+
+- **Objective.** Show a subject's facts over time, honestly representing precision and uncertainty.
+- **Value.** *User:* a longitudinal view across documents. *Developer:* the first read-side projection
+  and the event/procedure fact types it needs.
+- **Scope.** Add `procedure` and `event` fact types; timeline query and visualization.
+- **Major areas.** `fact`, `extraction`, `timeline`; `web/modules/timeline`.
+- **Database.** Typed detail tables for `procedure` and `event`. No timeline table (a query over facts).
+- **Backend.** Extraction schema/prompt extended (v2) and re-evaluated; timeline service with filters
+  (type, origin, verification state, date range); explicit handling of undated facts and imprecise dates.
+- **Frontend.** Accessible timeline: precision-aware placement, uncertainty and state rendering,
+  "undated" lane, filters (e.g., verified only), jump to source passage; locale/timezone-aware
+  formatting from `core`.
+- **AI.** Extraction v2 prompts; evaluation re-run to confirm no regression on existing types.
+- **Tests.** Ordering and precision rules; undated handling; locale/timezone formatting; golden
+  evaluation including new types; accessibility of the visualization (keyboard navigation, text
+  alternatives).
+- **Deliverables.** Timeline page; updated golden set; migrations; `docs/milestones/M8.md`.
+- **Out of scope.** Temporal relations between facts, inconsistency detection, causal or clinical
+  interpretation of ordering, cross-subject timelines, forecasting.
+- **Depends on.** M6 (M7 recommended, not required).
+
+---
+
+### M9: Evidence & Provenance Explorer
+
+- **Objective.** Make the evidence and provenance structures inspectable and verifiably intact.
+- **Value.** *User:* see a fact's complete history in seconds (the success criterion in PROJECT.md §12).
+  *Developer:* tooling that detects data-integrity violations.
+- **Scope.** Read-side provenance views and integrity checks. No new fact-producing behavior.
+- **Major areas.** `fact`, `document`, `processing`, `ai`; `web/modules/provenance`.
+- **Database.** Only integrity views/queries and any constraint hardening discovered by the checks.
+- **Backend.** Provenance service assembling the full chain (fact → revisions → decisions → evidence →
+  span → segment → version → parse run; and the extraction run → invocation → prompt version);
+  integrity checker (quote equals source substring, no orphans, provenance completeness, state/decision
+  agreement), runnable on demand and in CI.
+- **Frontend.** Provenance panel for any fact; evidence list with roles; data-health report.
+- **AI.** None.
+- **Tests.** Tampered-quote and orphaned-record fixtures are detected; completeness test over pipeline
+  output; provenance API contract; UI states.
+- **Deliverables.** Provenance explorer; integrity command and report; `docs/milestones/M9.md`.
+- **Out of scope.** Audit events, authentication/access control, new fact types or relations, fact-to-fact
+  evidence (inferred facts), exporting provenance in standard formats (M18).
+- **Depends on.** M5 (best after M6).
+
+---
+
+### M10: Synthetic Medical Data
+
+- **Objective.** Generate large, deterministic, ground-truth-labeled synthetic data.
+- **Value.** *Developer:* volume and answer keys for evaluation, retrieval, and load testing without any
+  real data. *User:* realistic demo subjects.
+- **Scope.** Seeded generator producing subjects, underlying ground-truth histories, and rendered
+  documents with controlled noise.
+- **Major areas.** `synthetic`, `evaluation`, `subject`, `document`.
+- **Database.** `synthetic_batch` extended (generator, version, seed, parameters, ground-truth flag);
+  ground truth stored in evaluation tables; evaluation subjects use `purpose = evaluation`.
+- **Backend.** Deterministic, template- and rule-based generator (fixed seed ⇒ identical output):
+  underlying ground-truth facts and timelines rendered into varied document styles with abbreviations,
+  negation, hedging, family history, unit variation, and layout noise. Command-line and admin API
+  trigger. Names and values come from invented lists, not real datasets.
+- **Frontend.** Minimal generation page (parameters, batch list); generated subjects flagged clearly.
+- **AI.** None required (LLM-assisted rendering is deferred). Generated sets become evaluation datasets.
+- **Tests.** Determinism by seed; ground truth consistent with rendered text; no ground truth reachable
+  from `fact` tables or the pipeline's inputs; noise operators covered; generated documents flow through
+  M3 and M5 end to end.
+- **Deliverables.** Generator, generated golden datasets (versioned), documentation of noise operators
+  and their limits ("realistic enough to exercise workflows", not a claim of clinical realism);
+  `docs/milestones/M10.md`.
+- **Out of scope.** LLM-generated documents, real-data-derived distributions, scanned/OCR rendering,
+  FHIR synthetic bundles (M18), claims of clinical validity.
+- **Depends on.** M4, M5 (M6 recommended).
+
+---
+
+### M11: Keyword Search
+
+- **Objective.** Find documents and facts by keyword, with explainable, location-preserving results.
+- **Value.** *User:* search across a subject's documents and facts. *Developer:* chunking and a
+  measurable retrieval baseline.
+- **Scope.** Deterministic chunking, full-text search, filters, retrieval evaluation.
+- **Major areas.** `search`; `web/modules/search`.
+- **Database.** `text_chunk` (segment mapping, offsets), full-text indexes.
+- **Backend.** `chunk` stage; keyword retrieval over chunks and facts; filters (subject, document type,
+  fact state, date); results include method, score, and chunk → segment → version mapping;
+  default-view rule (`rejected` excluded); retrieval evaluation (recall@k, MRR) on M10 labeled queries.
+- **Frontend.** Search page with filters, highlighted matches, "why matched", result-to-source
+  navigation, empty/error states.
+- **AI.** None. Retrieval evaluation harness extended.
+- **Tests.** Chunk-to-span mapping correctness; filter behavior; result explanation; retrieval
+  evaluation baseline recorded; query-injection safety.
+- **Deliverables.** Search feature; baseline retrieval metrics; migrations; `docs/milestones/M11.md`.
+- **Out of scope.** Embeddings, vector indexes, semantic or hybrid ranking, rerankers, answer
+  generation, query rewriting by AI.
+- **Depends on.** M10 (data volume), M5.
+
+---
+
+### M12: Semantic & Hybrid Retrieval
+
+- **Objective.** Add embedding-based retrieval and deterministic hybrid fusion, measured against the
+  keyword baseline.
+- **Value.** *User:* find content by meaning. *Developer:* evidence of whether semantic retrieval
+  actually helps.
+- **Scope.** `embed` stage, vector storage/index, hybrid fusion, comparative evaluation.
+- **Major areas.** `search`, `ai`; `web/modules/search`.
+- **Database.** `embedding` (chunk, model identifier/version, dimension, vector; unique per chunk and
+  model); vector index per ADR.
+- **Backend.** Provider `embed` capability activated; embedding stage and rebuild on model change;
+  vector and hybrid retrieval with deterministic fusion; retrieval results explain per-method
+  contribution.
+- **Frontend.** Mode selector (keyword / semantic / hybrid); per-result explanation.
+- **AI.** Embedding models via the provider interface (fake/replay embeddings in CI).
+- **Tests.** Deterministic fake embeddings for CI; model-change rebuild; fusion unit tests;
+  comparative retrieval evaluation (keyword vs semantic vs hybrid); chunk-to-source integrity.
+- **Deliverables.** Hybrid search; comparison report; vector-store ADR; migrations; `docs/milestones/M12.md`.
+- **Out of scope.** Model-based rerankers, answer generation, query rewriting, cross-subject research
+  retrieval, knowledge graph.
+- **Depends on.** M11.
+
+---
+
+### M13: Grounded Question Answering
+
+- **Objective.** Answer questions about a subject strictly from retrieved evidence, with verified citations
+  and honest refusal.
+- **Value.** *User:* labeled AI answers with checkable citations or a clear "insufficient evidence".
+  *Developer:* the grounding-and-citation-verification mechanism.
+- **Scope.** Single-shot, single-subject retrieval-then-answer; claim-level grounding; refusal policy.
+- **Major areas.** `research`, `search`, `ai`, `fact`; `web/modules/research`.
+- **Database.** `ai_interpretation`, interpretation claims with per-claim grounding status,
+  `information_gap`, `evidence_link` extended to interpretation targets.
+- **Backend.** Retrieve → grounded prompt → structured claims → deterministic citation checks
+  (AI-ARCHITECTURE §8.3) → store as `ai_interpretation`; `insufficient_evidence` records an
+  `information_gap`; deterministic clinical-advice refusal check; uses default-view rules for facts as
+  evidence. Async via `processing_run` (`answer` stage).
+- **Frontend.** Question page; answer rendered as AI interpretation with claim-level citations that open
+  the source passage; unsupported claims visibly flagged; insufficient-evidence and declined states;
+  research-use notice. No styling that resembles verified fact.
+- **AI.** Answer prompt/schema; evaluation for citation validity, claim support, unanswerable
+  questions, clinical-advice refusal, injection via retrieved text.
+- **Tests.** Fabricated-id and fake-quote rejection; unanswerable questions yield insufficient
+  evidence; refusal behavior; injection fixtures; evaluation via replay.
+- **Deliverables.** Working Q&A; evaluation report; migrations; `docs/milestones/M13.md`.
+- **Out of scope.** Multi-step or tool-using agents, cross-subject questions, knowledge graph use,
+  temporal reasoning, converting claims into facts, any treatment/diagnosis behavior.
+- **Depends on.** M11 and M6 (facts-as-evidence labeling). M12 (hybrid retrieval) is recommended for
+  quality but not required; Q&A can start on keyword retrieval.
+
+---
+
+### M14: Medical Knowledge Graph
+
+- **Objective.** Represent and explore **relationships stated in sources** between facts and concepts.
+- **Value.** *User:* navigate how conditions, medications, observations, and events relate in a
+  subject's record. *Developer:* a relational graph with the same provenance rules as facts.
+- **Scope.** Fact relations extracted, validated, and verified; per-subject graph exploration.
+- **Major areas.** `fact` (relations), `extraction`, `terminology`; `web/modules/graph`.
+- **Database.** `fact_relation` (source fact, target fact, relation kind, origin, verification state,
+  certainty, evidence), constraints mirroring fact rules; graph traversal via recursive SQL unless an
+  ADR proves a graph store necessary.
+- **Backend.** Relation extraction stage (relations must be *stated in the document*, with evidence);
+  review via M6 machinery; neighborhood and path queries; default-view rules.
+- **Frontend.** Graph/neighborhood exploration with provenance on every edge, accessible alternative
+  (list/table) view, filters by state.
+- **AI.** Relation extraction prompt/schema and evaluation (precision/recall on stated relations;
+  rejection of world-knowledge relations not in the text).
+- **Tests.** Relations without evidence rejected; no "inferred from world knowledge" edges; traversal
+  correctness; evaluation via replay.
+- **Deliverables.** Graph exploration; relation evaluation; ADR on graph storage; migrations;
+  `docs/milestones/M14.md`.
+- **Out of scope.** Dedicated graph database (unless ADR), ontology reasoning, clinical inference from
+  medical knowledge (e.g., "drug X treats condition Y" not stated in the record), cross-subject graphs,
+  external knowledge-base import.
+- **Depends on.** M6, M7.
+
+---
+
+### M15: Temporal Reasoning
+
+- **Objective.** Compute and expose temporal relationships and inconsistencies deterministically.
+- **Value.** *User:* see ordering, overlaps, and flagged date conflicts. *Developer:* a tested temporal
+  engine rather than model arithmetic.
+- **Scope.** Expanded relative-date resolution, interval relations, inconsistency flags.
+- **Major areas.** `fact`/`timeline`, `extraction`; `web/modules/timeline`.
+- **Database.** Temporal relation kinds in `fact_relation` (or a justified separate table), flag
+  storage for detected inconsistencies.
+- **Backend.** Deterministic resolver for relative expressions anchored to explicit reference points;
+  interval relation computation (before/after/overlaps/during/ongoing); inconsistency detection (flags
+  only, with evidence); AI may propose temporal links from text, validated deterministically.
+- **Frontend.** Relations overlay on the timeline; inconsistencies panel with evidence; explanation of
+  how each time was resolved.
+- **AI.** Temporal-link proposal prompt; temporal evaluation set.
+- **Tests.** Property-style tests of interval relations; resolver unit tests including ambiguity and
+  timezone/precision edge cases; inconsistency fixtures; evaluation via replay.
+- **Deliverables.** Temporal engine and docs; evaluation report; migrations; `docs/milestones/M15.md`.
+- **Out of scope.** Clinical significance of timing, causal inference, prognosis or forecasting,
+  automatic correction of conflicting data.
+- **Depends on.** M8, M14.
+
+---
+
+### M16: Evidence-Grounded Research Agent
+
+- **Objective.** A bounded, fully traced agent that answers multi-step research questions using
+  read-only tools.
+- **Value.** *User:* deeper questions answered with the same grounding guarantees. *Developer:* a safe
+  agent loop whose power is limited by code.
+- **Scope.** Explicit orchestration, read-only tools, budgets, traces, human gates.
+- **Major areas.** `research`, `ai`, `search`, `fact`, `timeline`, graph; `web/modules/research`.
+- **Database.** Tool-call and step trace records (under one `processing_run`); agent configuration
+  limits recorded per run.
+- **Backend.** Application-controlled loop; allow-listed tools (search, fetch segment, fetch facts,
+  graph neighborhood, timeline query, concept lookup) with validated arguments; hard step/time/token
+  limits; outputs are `ai_interpretation` plus **proposals** that follow the normal validate →
+  unverified → human path; the agent cannot verify, correct, reject, or delete.
+- **Frontend.** Run view showing plan, tool calls, evidence gathered, stop reason; approve/discard
+  proposals; budget indicators.
+- **AI.** Agent prompts; evaluation of tool-use correctness, budget adherence, groundedness, and
+  injection resistance.
+- **Tests.** Budget enforcement in code; disallowed-tool and invalid-argument rejection; injection via
+  tool results cannot expand capabilities; trace completeness; deterministic replay of agent runs.
+- **Deliverables.** Agent feature; trace documentation; evaluation report; `docs/milestones/M16.md`.
+- **Out of scope.** Write/mutate tools, autonomous verification, external web or API access,
+  multi-agent systems, long-term agent memory, cross-subject research without an explicit design, any
+  treatment/diagnosis behavior.
+- **Depends on.** M13 and M14, plus the M8 timeline query (used as a tool). M15 temporal reasoning is
+  optional: if present it is exposed as an additional read-only tool.
+
+---
+
+### M17: AI Evaluation & Red Team
+
+- **Objective.** Mature evaluation into a regression gate and a systematic adversarial program.
+- **Value.** *Developer:* changes to prompts, schemas, models, or pipelines are measured and gated.
+  *Researcher:* comparable results over time.
+- **Scope.** Regression thresholds in CI, expanded red-team suite, comparison dashboards, live-eval
+  tooling, calibration reporting.
+- **Major areas.** `evaluation`; `web/modules/evaluation`.
+- **Database.** Extensions to evaluation tables only (thresholds, tags, run comparisons) as needed.
+- **Backend.** Threshold-based regression gate over recorded evaluation runs; adversarial suites
+  (prompt injection, fabricated citations, clinical-advice requests, cross-subject leakage, malformed
+  output); explicitly invoked live-model evaluation command; calibration and cost/latency reports;
+  optional, clearly labeled secondary LLM judge.
+- **Frontend.** Run comparison, failure browser with source context, trend views.
+- **AI.** Evaluation of every AI capability that exists, including M16.
+- **Tests.** Gate fails on seeded regressions; adversarial suites are deterministic in CI; evaluation
+  results reproducible from recorded runs.
+- **Deliverables.** CI regression gate; red-team suite and report; evaluation dashboards; docs;
+  `docs/milestones/M17.md`.
+- **Out of scope.** New product capabilities, training or fine-tuning models, using judge models as
+  the sole measure, making live-model evaluation part of required CI.
+- **Depends on.** M4–M16 (the capabilities it evaluates).
+
+---
+
+### M18: FHIR / Interoperability
+
+- **Objective.** Map between MedAtlas facts and FHIR resources, preserving provenance.
+- **Value.** *Interoperability engineer:* export and import of synthetic bundles with round-trip tests.
+- **Scope.** Export facts as FHIR resources; import synthetic FHIR bundles as `origin = imported`.
+- **Major areas.** `interop`, `fact`, `terminology`; `web/modules/interop`.
+- **Database.** Import-run recording (via `processing_run` stage `import`), external identifier mapping.
+- **Backend.** Documented mappings (condition, observation, medication statement, procedure, encounter);
+  FHIR Provenance representation of origin and verification; validation of incoming bundles; imported
+  facts keep source system identifiers and follow the same state rules (never auto-`verified`). The
+  internal model is not reshaped to fit FHIR.
+- **Frontend.** Import/export pages with validation report and state indicators.
+- **AI.** None required.
+- **Tests.** Round-trip tests on synthetic bundles; invalid-bundle rejection; mapping loss reporting;
+  provenance preserved in export.
+- **Deliverables.** Mapping documentation; FHIR ADR; synthetic example bundles; `docs/milestones/M18.md`.
+- **Out of scope.** Live FHIR server integration, SMART/OAuth flows, terminology server, bulk data APIs,
+  real patient data import.
+- **Depends on.** M7, M8 (and the fact types being mapped).
+
+---
+
+### M19: Access Control & Audit
+
+- **Objective.** Authentication, roles, and audit so a non-local deployment is possible.
+- **Value.** *Operator:* safe multi-user use. **Gate:** required before any deployment beyond a
+  single local user (ARCHITECTURE §12).
+- **Scope.** Authentication, roles, authorization at controllers, audit events, protection of raw model
+  I/O and documents.
+- **Major areas.** `platform`, controllers across modules, `app_user` extension; `web/core` auth.
+- **Database.** `app_user` extended (credentials/identity per ADR, roles), `audit_event`.
+- **Backend.** Authentication and session handling per ADR; role checks (e.g., admin, researcher,
+  reviewer); audit of exports and role changes; if a raw-model-output inspection endpoint is wanted, it
+  is added here, role-protected and audited (none exists before this milestone); rate limiting basics;
+  secure defaults.
+- **Frontend.** Sign-in/out, role-aware navigation, access-denied states.
+- **AI.** None.
+- **Tests.** Authorization tests on every endpoint (deny by default); audit completeness; session
+  handling; any raw-output access is restricted and audited.
+- **Deliverables.** Authenticated application; security ADR and threat-model notes; `docs/milestones/M19.md`.
+- **Out of scope.** Multi-tenancy, per-subject ACLs (unless an ADR requires), SSO federation (unless
+  ADR), compliance certification claims.
+- **Depends on.** M1 (technically); schedule before any shared deployment. **May be pulled forward by a
+  roadmap amendment (§6).**
+
+---
+
+### M20: Research Sandbox
+
+- **Objective.** Reproducible experiments comparing pipeline configurations on evaluation data.
+- **Value.** *AI/ML engineer:* test models, prompts, chunking, and retrieval settings safely and
+  compare results.
+- **Scope.** Experiment definitions, isolated execution on evaluation datasets, comparison reporting.
+- **Major areas.** `evaluation`, `ai`, `search`, `extraction`; `web/modules/sandbox`.
+- **Database.** `experiment` (configuration snapshot, dataset, status) and links to evaluation runs.
+- **Backend.** Experiment configuration limited to supported, versioned parameters (model, prompt
+  version, chunking, retrieval settings); execution only against evaluation datasets and
+  `purpose = evaluation` subjects; reproducibility via recorded configuration; comparison reports.
+- **Frontend.** Experiment builder (constrained forms), run status, side-by-side comparison with
+  evidence of failures.
+- **AI.** Uses existing capabilities; no new AI behavior.
+- **Tests.** Isolation (experiments cannot touch research data), reproducibility, configuration
+  validation, comparison correctness.
+- **Deliverables.** Sandbox feature; docs; `docs/milestones/M20.md`.
+- **Out of scope.** Arbitrary user-supplied code execution, notebooks, model training or fine-tuning,
+  running experiments on non-evaluation data, uploading external datasets.
+- **Depends on.** M17.
+
+---
+
+## 6. Changing This Roadmap
+
+- Roadmap changes are made **explicitly**, by editing this file with a dated entry below, never by
+  building ahead.
+- Pulling a capability forward requires: a stated reason, the smallest viable slice, the effect on
+  dependent milestones, and human approval.
+- Splitting or inserting milestones uses suffixes (`M5a`); IDs are not reused or renumbered.
+- A milestone's report records scope actually delivered; undelivered scope returns to the roadmap as
+  deferred work.
+
+**Change log**
+
+| Date | Change |
+|---|---|
+| 2026-10-01 | Initial roadmap (M1–M20). |
+| 2026-10-01 | M1 completed. Technology stack decided in ADR-0006 to ADR-0011. |
+| 2026-10-01 | ADR-0005 accepted. |
+| 2026-10-01 | ADR-0001 to ADR-0004 accepted. Resolved open questions: inferred-fact producers, human-entered facts start unverified, unassigned-document lifecycle (M2 gains assignment history), raw AI input/output retention (M4 gains payload table and purge). |
+| 2026-10-01 | Architecture review: split M5 into M5a/M5b; removed M4 frontend; M2 gains single actor context and no storage interface; relaxed M13 (M12 optional) and M16 (M15 optional) dependencies; enumerations grow by migration. |
+
+---
+
+## 7. Unscheduled / Deferred Ideas
+
+Intentionally not on the roadmap. Each needs a justification and an amendment before scheduling.
+
+- OCR and scanned-document ingestion
+- Rule-based extractors for structured text (lab tables)
+- LLM-assisted synthetic document rendering
+- Model-based rerankers and query rewriting
+- Cross-subject research and cohort analysis
+- Dedicated graph or vector databases
+- Multi-language document and UI support beyond English (the i18n scaffold exists from M1)
+- Inferred-fact production (rules defined in DATA-MODEL 3.6; no milestone produces them yet)
+- Human-entered facts (rules defined in DATA-MODEL 3.6; no milestone produces them yet)
+- Subject suggestion for unassigned documents; "move and re-derive" for wrongly assigned documents
+- Multi-tenancy, SSO, formal compliance work
+- Any handling of real patient data (requires its own security, privacy, and legal design)
+
+---
+
+## 8. Next Milestone to Implement
+
+**M2: Medical Document Ingestion.** Not started.
+
+M1 is complete. Before M2, the project owner should confirm ADR-0006 to ADR-0011 (the technology
+decisions made in M1). M2 then adds subjects, documents, versions, upload, subject assignment (ADR-0005),
+and the local `app_user`.

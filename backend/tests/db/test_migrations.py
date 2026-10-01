@@ -1,0 +1,34 @@
+import re
+from pathlib import Path
+
+import psycopg
+
+from medatlas.platform import migrations
+
+
+def test_migrations_apply_from_an_empty_database(empty_database_url: str) -> None:
+    applied = migrations.apply_pending(empty_database_url)
+    assert applied == migrations.available_ids()
+    assert applied[0] == "0001_baseline"
+
+
+def test_running_migrations_again_applies_nothing(empty_database_url: str) -> None:
+    migrations.apply_pending(empty_database_url)
+    assert migrations.apply_pending(empty_database_url) == []
+
+
+def test_applied_migrations_are_recorded(empty_database_url: str) -> None:
+    migrations.apply_pending(empty_database_url)
+    with psycopg.connect(empty_database_url) as conn:
+        rows = conn.execute("SELECT migration_id FROM _yoyo_migration ORDER BY 1").fetchall()
+    assert [row[0] for row in rows] == migrations.available_ids()
+
+
+def test_migration_files_follow_the_naming_and_forward_only_conventions() -> None:
+    files = sorted(Path(migrations.MIGRATIONS_DIR).iterdir())
+    names = [f.name for f in files]
+    assert names, "expected at least the baseline migration"
+    assert all(re.fullmatch(r"\d{4}_[a-z0-9_]+\.sql", name) for name in names), names
+    numbers = [int(name[:4]) for name in names]
+    assert numbers == list(range(1, len(numbers) + 1)), "numbers must be contiguous from 0001"
+    assert not [n for n in names if "rollback" in n], "migrations are forward-only"

@@ -1,0 +1,427 @@
+# MedAtlas: Architecture
+
+Technical architecture for MedAtlas. Product intent is in [`PROJECT.md`](PROJECT.md); the conceptual
+data model is in [`DATA-MODEL.md`](DATA-MODEL.md); AI design is in [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md);
+engineering rules are in [`/AGENTS.md`](../AGENTS.md).
+
+**Status:** initial design. Nothing described here is implemented. Modules, tables, and endpoints are
+created **only at the milestone that needs them** (AGENTS.md §3). Where this document names a technology
+as a "default", it is a proposal that must be confirmed by an ADR before use.
+
+---
+
+## 1. Architectural Principles
+
+1. **Modular monolith.** One backend codebase, one deployable, internally split into domain modules.
+   No microservices, no message broker, no service mesh. Split only when a concrete problem demands it.
+2. **Explicit over clever.** Plain control flow, plain SQL, no hidden framework behavior. A developer
+   can trace a request from route to SQL by reading code.
+3. **PostgreSQL is the system of record** for relational data, job state, and (initially) search.
+   Add other stores only when Postgres demonstrably cannot do the job (ADR required).
+4. **Provenance is structural, not optional.** Every fact, run, and AI call is attributable. Provenance
+   is enforced by foreign keys and constraints, not by convention.
+5. **AI is a replaceable, untrusted component** behind a narrow interface. Deterministic code decides
+   what is stored, trusted, and shown (see `AI-ARCHITECTURE.md` §2).
+6. **Immutable sources, append-mostly facts.** Documents are never modified; facts are revised, not
+   overwritten.
+7. **Synthetic data only** in every environment this repository defines.
+
+---
+
+## 2. System Overview
+
+```text
+                 ┌────────────────────────────┐
+                 │  Browser: web/ (TypeScript) │
+                 └──────────────┬─────────────┘
+                                │ HTTPS, JSON (REST, /api/v1)
+                 ┌──────────────▼─────────────┐
+                 │  Backend API process        │   controllers -> services -> repos
+                 │  (domain modules)           │
+                 └───┬─────────────────────┬──┘
+                     │ SQL                 │ file read/write
+         ┌───────────▼──────────┐   ┌──────▼───────────────┐
+         │  PostgreSQL          │   │  Document storage    │
+         │  (data, jobs, search)│   │  (immutable blobs)   │
+         └───────────▲──────────┘   └──────▲───────────────┘
+                     │ SQL                 │
+                 ┌───┴─────────────────────┴──┐        ┌───────────────────────┐
+                 │  Worker process             │ ─────▶ │  AI model provider(s) │
+                 │  (same codebase as API)     │ client │  (external, replaceable)│
+                 └─────────────────────────────┘        └───────────────────────┘
+```
+
+Deployable units:
+
+| Unit | Purpose |
+|---|---|
+| **Web app** | Single-page TypeScript application. Talks only to the API. |
+| **Backend API** | Serves HTTP. Short, synchronous work only. Enqueues long work. |
+| **Worker** | Runs the same codebase in a different entry point. Executes processing jobs (parsing, extraction, embedding, evaluation). |
+| **PostgreSQL** | Relational data, the job queue, full-text search, and (if approved by ADR) vector search. |
+| **Document storage** | Immutable original files, addressed by content hash. Local filesystem, with all file access in one place inside the `document` module. No storage interface until a second backend (e.g., object storage) actually exists. |
+
+The API and worker share modules and the database. They never call each other over the network; the
+job queue is the only channel between them. The queue is the `processing_run` table (DATA-MODEL §3.14):
+a queued run is a job, so one record serves as both work item and audit trail.
+
+---
+
+## 3. Backend Architecture
+
+### 3.1 Module structure
+
+Per AGENTS.md §4, each domain module generally contains:
+
+```text
+<module>/
+├── type/         domain models, requests, responses, enums, value objects, filters
+├── repo/         SQL and persistence only
+├── service/      business logic, workflows, transactions
+└── controller/   HTTP boundary, thin
+```
+
+Omit layers a module does not need. One addition this document proposes, for modules that call
+external systems (AI providers, file storage):
+
+```text
+└── client/       adapters for external systems; implement an interface defined by the owning service
+```
+
+`client/` is a refinement of AGENTS.md, not a conflict with it. It keeps outbound I/O separate from
+`repo/` (which is database-only).
+
+### 3.2 Candidate modules
+
+Created one at a time, when a milestone needs them. The backend is Python with FastAPI (ADR-0006); each
+module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ service/ controller/` layers.
+`health` (M1) is an operational module that exists to establish this layout.
+
+| Module | Owns | Notes |
+|---|---|---|
+| `user` | Users/reviewers, later roles and audit events | Minimal local user at first; extended by the access-control milestone. |
+| `health` | Health/readiness report (database reachable, migrations applied) | Operational, not a domain module; the reference example of the layer layout. |
+| `subject` | Synthetic subjects | Small. Identity rules in DATA-MODEL. |
+| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. |
+| `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine. |
+| `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. |
+| `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. |
+| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. |
+| `terminology` | Terminology systems, concepts, mappings, normalization | |
+| `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. |
+| `search` | Text chunks, keyword index, embeddings, retrieval | |
+| `research` | Grounded question answering, AI interpretations | Consumes `search`, `ai`, `fact`. |
+| `timeline` | Read-side assembly of facts over time | Mostly queries; likely no write tables. |
+| `evaluation` | Datasets, cases, runs, metrics | Isolated from production fact tables. |
+| `synthetic` | Synthetic subject/document generation | |
+| `interop` | Import/export mappings (e.g., FHIR) | |
+| `platform` | Non-domain infrastructure: configuration, DB connection/transactions, HTTP setup, logging, error types, job-queue primitives | Not a domain module; contains no business rules. |
+
+### 3.3 Dependency rules
+
+- `controller` → `service` → `repo`. Controllers never touch repos; services never touch HTTP types.
+- A service may call **another module's service**. It must **not** call another module's `repo` or write
+  to another module's tables. (Cross-module reads for reporting go through the owning service, or a
+  clearly named read-only query in the consuming module, documented as such.)
+- Types may be imported across modules. Types hold no I/O.
+- Expected direction (an arrow means "may call the service of"):
+  - `extraction` → `ai`, `document`, `fact`, `terminology`
+  - `verification` → `fact` (and `terminology` for mappings)
+  - `search` → `ai` (embeddings), `document`
+  - `research` → `search`, `ai`, `fact`
+  - `timeline` → `fact`
+  - `evaluation` → `extraction`, `research`, `search` (runs them; never writes production fact views)
+  - `fact`, `document`, `terminology`, `subject`, `user` depend only on `platform` (and on each other's
+    types and ids)
+  - `ai` depends only on `platform`
+  - `processing` is called by the others to enqueue/track runs and depends only on `platform`
+
+  Cycles between modules are a design error: extract the shared concept or move the workflow up.
+- `ai` does not know about facts or medicine. `extraction` and `research` give it prompts and schemas.
+- Transactions are opened in services, never in controllers or repos. A workflow spanning modules runs
+  in one transaction opened by the calling service.
+- **Table ownership:** every table has one owning module; see DATA-MODEL "Table ownership". Cross-module
+  foreign keys are allowed; cross-module repo access is not.
+- **Prompts and output schemas are authored in the domain module that uses them** (e.g., `extraction`)
+  and registered with `ai`, which versions and records them. `ai` never contains medical wording.
+- **Actor:** the current user is resolved in one place in `platform` (a request context) and passed to
+  services. Initially it always yields the local user; the access-control milestone changes only how it
+  is resolved.
+
+### 3.4 Persistence conventions
+
+- Plain SQL (or a thin query builder) in `repo/`. No ORM-generated schema; migrations are the source of
+  truth. Queries are readable and individually inspectable.
+- Versioned, forward-only migrations, applied from empty in CI (AGENTS.md §5). **One linear migration
+  history for the whole database** (not per module); each migration states its owning module(s) in
+  its name or header comment. Tool choice by ADR in M1.
+- Primary keys: opaque identifiers (e.g., UUIDs). Timestamps stored in UTC with time zone.
+- Constraints (FKs, checks, uniqueness, not-null) express domain rules; see DATA-MODEL.
+- JSONB only for raw AI output, raw provider data, and flexible metadata.
+
+---
+
+## 4. API Architecture
+
+- **Style:** REST over HTTPS, JSON bodies, resource-oriented, prefix `/api/v1`.
+- **Contract:** an OpenAPI description is the contract between backend and web. Frontend types are
+  generated from, or checked against, it. Contract tests keep them aligned.
+- **Controllers are thin:** parse and validate the request shape, check authorization (when introduced),
+  call one service method, map the result to a response type.
+- **Errors:** one consistent error shape (RFC 9457 problem details style): stable machine-readable
+  `code`, human message, optional field errors. Errors never contain document text or medical content.
+- **Pagination:** cursor-based for lists that can grow (documents, facts, runs). Filtering via query
+  parameters, defined as filter types in `type/`.
+- **Long-running work is asynchronous.** Starting extraction, embedding, or evaluation returns `202`
+  plus a `processing_run` resource the client can poll. The API never blocks on a model call.
+- **Idempotency:** document upload is idempotent by content hash within a document (same bytes for the
+  same document yield the existing version, not a duplicate). How identical bytes uploaded as a *new*
+  document are treated is decided at the ingestion milestone.
+- **Resource ownership:** each module's controller owns the resource paths of its own entities, and
+  nested paths belong to the module that owns the child (e.g., facts of a subject are served by the
+  `fact` controller). Endpoints that start pipeline stages live in the module whose entity is acted on
+  (e.g., "parse this version" is in `document`) and call `processing` through its service; generic
+  run status (`/processing-runs`) is served by `processing`.
+- **Wire formats:** instants are ISO 8601 in UTC; clinical dates are `{value, precision}` objects;
+  quantities are `{value, unit}`. The API never returns pre-formatted dates, numbers, or localized
+  strings: formatting is the frontend's job (`web/core`).
+- **Internal-only data:** response types never expose storage paths or raw model input/output. No
+  endpoint exposes raw model output before the access-control milestone; afterwards, only a dedicated,
+  role-protected, audited endpoint.
+- **Provenance in every response:** any representation of a fact includes origin, verification state,
+  certainty, and links to evidence. The API cannot return a fact stripped of its state.
+- **Authentication/authorization:** deferred (single-organization, local first). The controller layer is
+  where it will attach; a reviewer identity is still recorded on every verification decision from the
+  start (a local development user is acceptable).
+- **Versioning:** breaking changes require a new version prefix. Additive changes do not.
+
+---
+
+## 5. Frontend Architecture
+
+Per AGENTS.md §6:
+
+In the repository this tree lives under `web/src/` (ADR-0009).
+
+```text
+web/
+├── core/         API client, routing, i18n, formatting (dates/numbers/units), error handling,
+│                 theming, accessibility helpers, shared hooks/utilities
+├── components/   reusable, domain-agnostic UI: layout, tables, forms, dialogs, charts, empty/loading/
+│                 error states, confidence and status indicators
+├── modules/      one folder per product capability, each owning its API calls, state, and
+│                 feature components. Modules follow **product capabilities**, not backend
+│                 modules one-to-one (candidates: documents, facts, verification, timeline,
+│                 search, research, evaluation); a screen may combine several API resources.
+└── pages/        route-level entry points that compose modules and components; no business logic
+```
+
+Rules:
+
+- `pages` → `modules` → `components` → `core`. A lower layer never imports a higher one. Modules do not
+  import each other's internals; shared behavior moves down to `components` or `core`.
+- **Provenance UI is a shared component family** (in `components/`), reused everywhere a fact appears:
+  origin badge, verification state, certainty indicator, "view source passage". Consistency here is a
+  safety property.
+- **i18n and formatting are in `core/`.** No component formats dates, numbers, or units itself and no
+  user-visible string is hardcoded outside the translation layer.
+- Server state (fetching, caching, polling of processing runs) is isolated in `core/` and each module's
+  data layer; presentation components are given data and callbacks.
+- Every screen defines loading, empty, error, and partial states.
+- The UI always displays that outputs are for research use only (PROJECT.md §8).
+- Stack: React, TypeScript, Vite, React Router, TanStack Query, CSS Modules with design tokens, i18next
+  (ADR-0009). The API client is generated from the OpenAPI contract (ADR-0010).
+
+---
+
+## 6. Data Flow
+
+### 6.1 Document ingestion
+
+```text
+POST document  ->  controller  ->  document service
+   1. hash content; if (document, hash) exists -> return existing version
+   2. write blob to document storage (immutable)
+   3. insert document + document_version rows (the subject is optional: an unassigned document is
+      retained but blocked from subject-dependent stages; see DATA-MODEL 3.2a)
+   4. return 201 with the version
+
+Ingestion itself enqueues nothing. Parsing is started explicitly (M3); automatic chaining after upload
+would be a later, explicit decision.
+```
+
+### 6.2 Document processing flow
+
+Each stage is a `processing_run` with a status; stages are chained by services, not by hidden events.
+Except for `parse`, every stage requires the document to be assigned to a subject.
+
+```text
+parse  ->  extract  ->  normalize  ->  (verification queue)
+   \->  chunk  ->  embed          (search branch, independent of extraction)
+```
+
+| Stage | Deterministic? | Output |
+|---|---|---|
+| `parse` | Yes | Segments with text and locations for one document version |
+| `chunk` | Yes | Retrieval chunks derived from segments |
+| `extract` | AI-assisted | Fact proposals with evidence spans (validated; see AI-ARCHITECTURE) |
+| `normalize` | Mostly deterministic | Concept mappings; AI may suggest candidates, never assign unverified codes |
+| `embed` | Model call | Vectors for chunks (only when search milestone needs it) |
+
+Parsing is re-runnable: a new parser version produces a new set of segments for the same version; old
+segments and facts that reference them remain valid and traceable.
+
+### 6.3 AI processing flow
+
+Summarized here; authoritative detail in `AI-ARCHITECTURE.md`.
+
+```text
+worker picks job -> build prompt (versioned) from segments -> call model via provider interface
+  -> store invocation metadata, and the raw output in its separate payload table
+  -> parse -> schema-validate -> domain-validate (incl. quote-in-source check)
+  -> persist facts (origin=ai_extracted, verification=unverified) + evidence links
+  -> record validation outcome on the run
+```
+
+Failures at any step are recorded on the run and invocation; nothing partial becomes a fact.
+
+### 6.4 Verification
+
+```text
+reviewer opens queue -> sees fact beside source passage -> verify | correct | reject
+  -> verification service records decision (who, when, before/after, reason)
+  -> fact service applies state change / writes corrected revision
+```
+
+### 6.5 Read paths
+
+- **Timeline/exploration:** SQL over facts and their temporal context; filters by state/origin.
+- **Search:** keyword (database full-text) first; vector and hybrid when the search milestone arrives.
+- **Grounded answers:** retrieve evidence → generate → deterministic citation check → stored as an
+  `ai_interpretation`, never as a fact.
+
+---
+
+## 7. Infrastructure Boundaries
+
+| Boundary | Rule |
+|---|---|
+| Browser ↔ API | Only HTTPS JSON via the OpenAPI contract. The browser never talks to the database, storage, or model providers. |
+| API/Worker ↔ Postgres | Only through `repo/` code. One schema owner (the migrations). |
+| API/Worker ↔ document storage | Only through the `document` module's storage code. Blobs are immutable; keyed by content hash. |
+| Backend ↔ model providers | Only through the `ai` module's provider interface. No other module imports a provider SDK. |
+| API ↔ Worker | Only via the job table. No direct calls. |
+| Environment | Secrets and endpoints come from configuration/environment, never from code or the repository. |
+| Network egress | In production-like settings, the worker is the only component that needs outbound access to model providers. |
+
+---
+
+## 8. External Integrations
+
+All integrations are optional and introduced by ADR when needed.
+
+| Integration | When | Boundary |
+|---|---|---|
+| AI model provider(s) | First extraction milestone | `ai` module provider interface; replaceable; a deterministic fake/replay provider is always available |
+| Standard terminologies (coding systems) | Normalization milestone | Loaded into `terminology` tables; licensing evaluated first |
+| FHIR / interoperability | Interop milestone | `interop` module maps to/from internal facts; internal model is not shaped by FHIR |
+| OCR / document parsing libraries | When non-text documents are needed | Behind the `document` parse stage; output must still be segments with locations |
+| Object storage | Only if local storage proves insufficient | Same storage interface |
+
+---
+
+## 9. Testing Architecture
+
+Aligned with AGENTS.md §9. Normal CI uses **no live external LLM**.
+
+| Level | Scope | Notes |
+|---|---|---|
+| Unit | Pure logic: validators, normalization rules, temporal handling, formatters | Fast, no I/O |
+| Repository / database | Repos against a real PostgreSQL, migrations applied from empty | Verifies constraints actually reject bad data. No mocking the database |
+| Service/integration | Services with real DB and fake AI provider | Covers workflows and transactions |
+| API / contract | HTTP requests against the running app; response shapes checked against the OpenAPI contract | |
+| Frontend | Component tests for states (loading/empty/error); accessibility checks | |
+| End-to-end | A few critical journeys (upload → process → review → timeline) with the fake provider | Kept small |
+| AI evaluation | Golden datasets run through pipelines; metrics and regressions | Deterministic provider/recorded outputs in CI; live-model evaluation is a separate, explicitly invoked run |
+| Adversarial | Prompt injection in documents, fabricated citations, malformed model output | Part of AI evaluation and CI |
+
+Test data is synthetic, generated or hand-authored, and stored as fixtures. Golden ground truth lives
+in evaluation fixtures, never in application tables a pipeline could read.
+
+---
+
+## 10. Observability
+
+- **Structured logs** with correlation IDs per request and per processing run.
+- **Run records are the primary audit trail** for pipelines: stage, status, timings, model, prompt
+  version, validation result, error class (stored in `processing_run` and `ai_invocation`, queryable with SQL).
+- **Metrics** (counts, durations, failure rates per stage; queue depth) exposed in a standard format
+  when operational needs appear; not required for early milestones.
+- **No medical content in logs, metrics, traces, or error messages.** Log identifiers and sizes, not text.
+  A logging helper at the `platform` level provides a safe default; tests assert that known synthetic
+  document text does not appear in logs.
+- Model input is not stored by default (it is reproducible); raw model output is stored in a separate
+  payload table, internal-only, with a retention and purge policy (DATA-MODEL 3.15). Neither ever goes
+  to log streams, metrics, or error messages.
+
+---
+
+## 11. Local Development Architecture
+
+Goal: a new engineer runs the full system with synthetic data, offline, in a few commands.
+
+- PostgreSQL runs as a **project-local cluster** managed by `scripts/db.sh` (git-ignored `.local/`,
+  `127.0.0.1:54329`, no container runtime required); backend and web run natively with hot reload; the
+  browser reaches the API through the Vite dev server's `/api` proxy (ADR-0011). CI uses a
+  PostgreSQL service container. A compose file may be added later by amendment.
+- Default AI provider in development is the **fake/replay provider**: deterministic, offline, free.
+  Real providers require explicit configuration and are never needed for tests.
+- Document storage is a local directory ignored by version control.
+- One documented command each for: set up, migrate, seed synthetic data, run API, run worker, run web,
+  run tests, run lint/format.
+- Seed data comes from the `synthetic` module's deterministic generator (fixed seed) and checked-in
+  synthetic fixtures. Nothing is downloaded from real sources.
+- Configuration through environment variables with a committed example file containing no secrets.
+
+---
+
+## 12. Security and Privacy Baseline
+
+- Synthetic data only; a `synthetic` flag is mandatory on subjects and documents, with database checks
+  (see DATA-MODEL).
+- Treat document content as untrusted input (it can contain prompt-injection text and malformed files):
+  validate media type and size, never execute content, sanitize rendering in the UI.
+- Secrets only via environment/secret store. Dependencies pinned and reviewed.
+- Authentication, authorization, and audit become required before any multi-user deployment and are
+  designed in their own milestone. **Until then the system is single-user and local only; it must not be
+  exposed on a network.** References to "access-controlled" storage of raw model output (DATA-MODEL,
+  AI-ARCHITECTURE) mean a separate payload table with no HTTP exposure now, and real access control
+  once auth exists.
+
+---
+
+## 13. Open Decisions (to be resolved by ADR)
+
+Decisions already made in this document are recorded in [`adr/`](adr/README.md): ADR-0001 to ADR-0005
+(modular monolith, fact state model, AI trust boundary, Postgres job queue, unassigned documents and
+subject assignment) are accepted.
+
+The stack (backend, database access, migrations, frontend, API contract, local development) was decided in
+M1: ADR-0006 to ADR-0011 (proposed, awaiting owner confirmation).
+
+| Decision | Needed by |
+|---|---|
+| Exact row-locking technique and retry-attempt representation (queue approach decided in ADR-0004) | M3 |
+| Document storage implementation | Ingestion milestone |
+| Full-text and vector search approach (default proposal: Postgres built-ins plus a vector extension) | Search milestone |
+| Terminology systems and licensing | Normalization milestone |
+| Authentication and multi-user model | Before any shared deployment |
+
+---
+
+## 14. Explicitly Not Part of This Architecture (Yet)
+
+No microservices, message broker, event sourcing, CQRS split, separate vector database, graph database,
+workflow engine, GraphQL, or multi-tenancy. Each could be proposed later by ADR with a concrete problem
+statement. The knowledge-graph capability in PROJECT.md is initially served by relational data; a graph
+store requires its own ADR.

@@ -1,0 +1,697 @@
+# MedAtlas: Conceptual Data Model
+
+This is the **conceptual** model: entities, relationships, lifecycles, and the rules the model must
+enforce. It is **not** SQL. Table names, column types, and exact constraints are decided in migration
+milestones, which may refine this document (and must update it when they do).
+
+Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
+[`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
+
+Entities are introduced by the milestone that needs them. Nothing here is implemented yet.
+
+---
+
+## 1. Modeling Principles
+
+1. **Sources are immutable.** Document versions and their stored bytes never change.
+2. **Facts are statements with provenance, not truths.** A fact says "document X states Y", with state
+   and certainty. It does not claim Y is clinically true.
+3. **Three independent dimensions describe any fact** (resolving the open question in PROJECT.md §13.1):
+   - **Origin:** who/what produced it.
+   - **Verification state:** what a human has done with it.
+   - **Certainty:** how sure the source or system is.
+   Plus **missing information** as an explicit record, not an absent row.
+4. **Never overwrite; supersede.** Corrections and re-extractions create new revisions; history remains.
+5. **Raw, extracted, and normalized forms coexist.** Original wording is kept next to normalized values.
+6. **AI interpretation is not a fact.** It lives in its own entity and cannot be promoted to a fact
+   without going through extraction-style validation and human verification.
+7. **Relational first.** Stable, queryable concepts get columns and tables. JSONB only for raw AI output,
+   raw provider data, and flexible metadata.
+8. **The database enforces what it can**: foreign keys for provenance, checks for state combinations,
+   uniqueness for idempotency.
+9. **Synthetic only.** Subjects and documents carry a mandatory synthetic marker.
+10. **This model is the destination; milestones build slices.** Enumerations (origins, fact types,
+    stages, relation kinds) contain only the values the current milestone uses and grow by migration.
+    Listing a value here does not authorize creating it early (ROADMAP §3).
+
+### Mapping from PROJECT.md information categories
+
+| PROJECT.md category | Where it lives |
+|---|---|
+| Source information | `document_version`, `segment`, `source_span` |
+| AI-extracted | `fact.origin = ai_extracted` |
+| Normalized | `concept_mapping` (and normalized value fields on a fact) |
+| Human-verified | `fact.verification_state` in (`verified`, `corrected`) |
+| AI-generated interpretation | `ai_interpretation` |
+| Inferred | `fact.origin = inferred` (with required evidence links to supporting facts) |
+| Uncertain | `fact.certainty` and `fact.confidence` |
+| Missing | `information_gap` |
+
+**Terminology note.** "Source information" is the document itself and is never a fact. A statement taken
+from a source is an *extracted* fact (`ai_extracted` or `rule_extracted`); a statement a person types in is
+a `human_entered` fact. "Normalized" is not an origin: normalization adds a `concept_mapping` and
+normalized values to an existing fact and never creates a new fact. A conclusion drawn from other facts is
+an `inferred` fact (§3.6).
+
+---
+
+### Table ownership and write rules
+
+Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
+
+- Only the owning module's `repo/` reads or writes its tables directly. Other modules go through the
+  owner's `service/`.
+- **Foreign keys across modules are allowed and expected** (they carry provenance). A foreign key does
+  not create a code dependency: code holds ids and types, not the other module's repo.
+- A workflow that spans modules runs in **one transaction opened by the calling service**
+  (e.g., `verification` records a decision and calls the `fact` service to apply the state change).
+- Reporting reads across modules go through the owner's service or a clearly named read-only query in
+  the consumer, documented as such.
+
+| Owner module | Tables |
+|---|---|
+| `user` | `app_user`, `audit_event` |
+| `subject` | `subject` |
+| `synthetic` | `synthetic_batch` |
+| `document` | `document`, `document_subject_assignment`, `document_version`, `segment` |
+| `processing` | `processing_run` |
+| `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload` |
+| `fact` | `fact`, typed detail tables, `fact_revision`, `source_span`, `evidence_link`, `fact_relation` |
+| `terminology` | `terminology_system`, `concept`, `concept_mapping` |
+| `verification` | `verification_decision` |
+| `search` | `text_chunk`, `embedding` |
+| `research` | `ai_interpretation`, interpretation claims, `information_gap`, agent step/tool-call records |
+| `evaluation` | `eval_dataset`, `eval_case`, `eval_run`, `eval_result`, `experiment` |
+| `interop` | external identifier mappings (import runs are `processing_run`s) |
+
+`evidence_link` belongs to `fact` even when it supports an interpretation: `research` creates evidence
+for an interpretation by calling the `fact` evidence service, so evidence integrity rules live in one
+place. `timeline` owns no tables.
+
+---
+
+## 2. Entity Overview
+
+```text
+subject 1───* document 1───* document_version 1───* segment
+               document 1───* document_subject_assignment
+                                   │                   │
+                                   │ (parse run)       │ referenced by
+                                   ▼                   ▼
+                            processing_run 1───* ai_invocation *───1 prompt_version
+                                                 ai_invocation 1───0..1 ai_invocation_payload
+                                   │
+                                   │ produced
+                                   ▼
+subject 1───* fact 1───* fact_revision        fact *───* source_span (via evidence_link)
+              │   ╲                              ▲
+              │    └─ typed detail (observation, condition, medication_statement,
+              │                     procedure, event)
+              ├───* concept_mapping *───1 concept *───1 terminology_system
+              ├───* verification_decision *───1 app_user
+              └───* evidence_link (to source_span or to another fact)
+
+subject 1───* information_gap
+subject 1───* ai_interpretation 1───* evidence_link
+document_version 1───* text_chunk 1───* embedding           (search milestone)
+eval_dataset 1───* eval_case 1───* eval_result *───1 eval_run   (evaluation milestone)
+audit_event                                                    (when auth/audit is introduced)
+```
+
+---
+
+## 3. Entities
+
+Each entity lists: purpose, important fields, relationships, lifecycle, provenance, verification.
+
+### 3.1 `subject`
+
+**Purpose.** The person medical information is about. Always synthetic in this repository.
+
+**Important fields.** id; display label (pseudonymous, never a real name); `is_synthetic` (must be true
+in every environment this repository defines); optional recorded sex and birth date *as recorded* with
+a precision indicator (year / month / day); `purpose` (`research` or `evaluation`; evaluation subjects
+are isolated from research views, see 3.18); `synthetic_batch_id` (see 3.17).
+
+**Relationships.** Has many documents, facts, interpretations, information gaps.
+
+**Lifecycle.** Created by the synthetic generator or an import of synthetic data. Soft-archived, not
+deleted, while any document or fact references it.
+
+**Provenance.** Origin of the synthetic subject (batch/generator/seed). Demographics on a subject are
+**not** facts and carry no clinical weight; clinically relevant demographics extracted from a document
+are facts.
+
+**Verification.** Not applicable.
+
+**Notes.** A document may exist without a subject; see 3.2a. Facts always require a subject.
+
+### 3.2 `document`
+
+**Purpose.** The logical identity of a source artifact (for example, "discharge summary from Hospital A,
+March"). Groups versions.
+
+**Important fields.** id; subject (nullable) and `subject_state` (`unassigned` or `assigned`; a check
+requires `assigned` exactly when a subject is set); document type (discharge summary, lab report, note,
+letter, other); source description (free text, synthetic); `is_synthetic`; created_at.
+
+**Relationships.** Has many `document_version`.
+
+**Lifecycle.** Created at first ingestion. Never deleted while versions exist.
+
+**Provenance.** Where it came from: upload, synthetic generator, import. Recorded on the first version.
+
+**Verification.** Subject assignment has its own append-only history (3.2a). Whether confirming or
+correcting the document *type* uses `verification_decision` or `audit_event` remains open (§6).
+
+### 3.2a Unassigned documents and subject assignment (ADR-0005)
+
+**Purpose.** Retain a source safely before anyone knows whose it is, while blocking every workflow that
+needs a subject identity.
+
+**States.** `unassigned` (no subject) and `assigned`. There is no `proposed` state: no AI or pipeline
+step decides or suggests a subject (AI-ARCHITECTURE §5.2). Automatic suggestion is unscheduled.
+
+**Ingestion.** An upload may omit the subject. The source is fully retained (bytes, hash, version,
+metadata) either way.
+
+**Allowed while unassigned:** store, list, view, download the original, and `parse` (deterministic and
+subject-independent, so a person can read the structure when deciding who the document belongs to).
+
+**Blocked while unassigned:** every stage or workflow whose output is attributed to a subject or enters
+subject-scoped retrieval: `extract`, `normalize`, `chunk`, `embed`, answering or agent work over its
+content, timeline, and export. Enforced as a precondition in the owning service (clear error, no work
+queued), and structurally: facts require a subject, an evidence span's document must belong to the
+fact's subject (checked by the integrity tooling and by the database where expressible), and
+retrieval excludes unassigned documents.
+
+**Assignment.** An explicit action by a user. It writes an append-only `document_subject_assignment`
+row (document, new subject, previous subject or none, action `assign` or `reassign`, user, timestamp,
+reason; reason required for `reassign`) and updates the document, in one transaction.
+
+**Reassignment.** Allowed only while **no subject-attributed derived data exists** for the document: no
+facts (in any state, including rejected), no chunks or embeddings, and no interpretation or evidence
+link that refers to it. Parse output is subject-independent and does not block. Once derived data
+exists, reassignment is not supported; the remedy is to ingest the bytes again as a new document under
+the correct subject. A "move and re-derive" workflow is unscheduled and needs its own decision.
+Returning a document to `unassigned` is not supported.
+
+**Provenance.** Who assigned, when, from what, and why is always recoverable; the ingestion actor and time
+are on the first version. Introduced in M2, the first milestone with unassigned documents.
+
+### 3.3 `document_version`
+
+**Purpose.** One immutable set of bytes for a document. A "new version" is new bytes, never an edit.
+
+**Important fields.** id; document; version number; content hash (SHA-256); storage reference;
+media type; size; original filename; ingested_at; ingested_by; document date as stated in the source
+(optional, with precision).
+
+**Relationships.** Belongs to a document. Has many segments (per parse run), text chunks, processing runs.
+
+**Lifecycle.** Created once; immutable. Status of processing is on `processing_run`, not on the version.
+Uniqueness: (document, content hash) prevents duplicates and gives idempotent upload.
+
+**Provenance.** Hash proves integrity; ingestion actor and time recorded.
+
+**Verification.** Not applicable (the source is the source).
+
+### 3.4 `segment` (document location)
+
+**Purpose.** A addressable piece of a parsed document: page, section, paragraph, table, table cell, or
+line. Segments are the units evidence points to.
+
+**Important fields.** id; document_version; **parse run** that produced it; kind; ordinal and path in
+the document structure (e.g., page 3 > section "Medications" > paragraph 2); the segment's text;
+optional layout data (page number, bounding box) for scanned or PDF sources; parent segment.
+
+**Relationships.** Belongs to a version and to the `processing_run` (stage `parse`) that produced it.
+Referenced by `source_span`, `text_chunk`.
+
+**Lifecycle.** Immutable once written. Re-parsing with a new parser version creates a **new set** of
+segments; old segments remain because existing evidence points at them. "Current parse" for a version
+is determined by the latest successful parse run.
+
+**Provenance.** Parser name and version, via the parse run.
+
+**Verification.** Not applicable. Parser errors are handled by re-parsing, not editing.
+
+### 3.5 `source_span`
+
+**Purpose.** An exact character range inside one segment's text: the precise location that supports a
+statement. This is what makes evidence checkable.
+
+**Important fields.** id; segment; start and end offsets into the segment text; **quote snapshot** (the
+exact text at that range, stored for display and integrity checking).
+
+**Relationships.** Belongs to a segment. Referenced by `evidence_link`.
+
+**Lifecycle.** Immutable. Created when a fact or interpretation is persisted. Deduplicated by
+(segment, start, end).
+
+**Provenance.** Inherited from its segment (and thus the parse run). **Integrity rule:** the quote
+snapshot must equal the substring of the segment text at the offsets. The application computes
+offsets; model output is never trusted for offsets (see AI-ARCHITECTURE §6).
+
+**Verification.** Not applicable.
+
+### 3.6 `fact`
+
+**Purpose.** A discrete medical statement about a subject, as supported by sources or entered by a
+person. The central domain entity. A fact records **what a source says**, not what is clinically true.
+
+**Important fields (common to all fact types).**
+
+- id; subject; **fact type** (observation, condition, medication_statement, procedure, event)
+- **assertion attributes** (essential in clinical text): polarity (affirmed / negated), experiencer
+  (the subject / family member / other), modality (actual / planned / hypothetical / historical)
+- **temporal context:** start, end, precision, relation to the source document date, and its own
+  certainty (see 3.8)
+- **origin:** `ai_extracted`, `rule_extracted`, `human_entered`, `imported`, `inferred`. Origin is
+  **immutable**: no operation changes it after creation
+- `entered_by` (user; required exactly when origin is `human_entered`)
+- `derivation_kind` (`rule` or `ai`) and `derivation_method` (name and version of the rule or prompt);
+  required exactly when origin is `inferred`
+- **verification state:** `unverified`, `verified`, `corrected`, `rejected`
+- **certainty:** `stated` (source is definite), `hedged` (source is uncertain, e.g. "possible"),
+  `unknown`; plus optional model **confidence** score (explicitly *uncalibrated*, informational only)
+- original text wording; current revision pointer; `processing_run` that created it (nullable for
+  human-entered facts, which reference the entering user instead)
+
+**Typed detail (relational, one table per type).** Stable and queryable, so not JSONB:
+
+| Type | Typical detail fields |
+|---|---|
+| `observation` | what was measured; numeric value or text or coded value; unit; reference range as stated; flag as stated (e.g., "high") |
+| `condition` | condition as stated; clinical status as stated; onset text/date |
+| `medication_statement` | substance as stated; dose/route/frequency as stated; status as stated (taking / stopped / planned). A *statement in a document*, never an order |
+| `procedure` | procedure as stated; performed/planned; body site as stated |
+| `event` | event kind (encounter, admission, discharge, visit); interval; location as stated |
+
+**Relationships.** Belongs to a subject. Has many revisions, evidence links, concept mappings,
+verification decisions.
+
+**Lifecycle.**
+
+```text
+(model/rule/human output)
+        │ parse → schema-validate → domain-validate     (failures never become facts)
+        ▼
+   unverified ──verify──▶ verified
+        │ ──correct──▶ corrected   (new revision; origin unchanged; correction recorded)
+        │ ──reject───▶ rejected    (kept for audit and evaluation; hidden from default views)
+```
+
+`reopen` (a decision) returns a `verified`, `corrected`, or `rejected` fact to `unverified`; the
+previous decision stays in history.
+
+A fact is never deleted. A verified fact later found wrong is marked `rejected` with a decision record.
+Facts derived from it are not modified; the API and UI show that their support has changed (see
+"Inferred facts", rule 4).
+
+**Re-extraction rule.** Running extraction again on the same parse must be idempotent and must never
+alter a human decision. Before creating a fact, deterministic matching (same subject, type, normalized
+value, and evidence span) looks for an equivalent existing fact **in any state**; if one exists, no
+duplicate is created and the new run is recorded against it as corroboration. Only genuinely new
+proposals become new `unverified` facts. A newer parse produces new spans, so equivalence is checked on
+the normalized value and quote text, and the matching rule is defined at the extraction milestone.
+
+**Provenance (required).**
+
+- `ai_extracted` / `rule_extracted`: must reference a `processing_run`, and at least one `evidence_link`
+  to a `source_span`.
+- `human_entered`: must have `entered_by`; evidence optional; starts `unverified` (below).
+- `imported`: must reference the import run and source system identifier.
+- `inferred`: must reference the `infer` processing run that produced it, name `derivation_kind` and
+  `derivation_method`, and have at least one evidence link to a supporting **fact** (below).
+
+**Verification.** Human decisions are recorded as `verification_decision`. `verified` and `corrected`
+require at least one decision by a user.
+
+**Human-entered facts.** Two different things must not be conflated: *a person asserted this* (origin
+`human_entered`, recording who and when) and *someone independently checked this* (verification state).
+Entry is a source of the information, not confirmation of it.
+
+- A `human_entered` fact starts `unverified`.
+- It becomes `verified` or `corrected` only through a `verification_decision` by a user **other than**
+  `entered_by`. The entering user may revise their own entry; that creates a new revision and the fact
+  stays `unverified`.
+- In single-user local mode there is no second user, so such facts remain `unverified` and are shown as
+  "entered by <user>, not independently verified". Allowing self-verification would need an ADR.
+- `verified` always means "a reviewer confirmed it against the available sources", not clinical truth.
+- No milestone produces `human_entered` facts yet; the rule is fixed now so the model does not change later.
+
+**Inferred facts (ADR-0002 amendment).** An inferred fact is a conclusion drawn from other facts. It is
+not stated by a source.
+
+*Allowed producers.* Only an explicitly identified processing step of stage `infer`:
+
+| Producer | `derivation_kind` | Notes |
+|---|---|---|
+| Deterministic derivation rule (named, versioned, in code) | `rule` | Output is `unverified` until reviewed |
+| AI-assisted inference step (versioned prompt; validated like extraction) | `ai` | Proposal only; same validation and state rules as AI extraction |
+
+Nothing else produces inferred facts. Extraction cannot: a proposal with no supporting source quote is
+**rejected**, not downgraded to inferred. Normalization adds mappings, not facts. Research answers are
+interpretations. A person's own conclusion is a `human_entered` fact with evidence links to the facts they
+relied on.
+
+*Rules.*
+
+1. Every inferred fact references the facts it was derived from (evidence links to facts, at least one),
+   names the method, and belongs to an `infer` run. Supporting facts must not be `rejected` when it is created.
+2. AI inference may cite only fact ids supplied in its prompt (closed world, ADR-0003); a citation outside
+   that set rejects the proposal.
+3. **An inferred fact never silently becomes a source fact.** Origin never changes. Verifying an inferred
+   fact means a reviewer accepts the derivation, not that any source states it; it stays `inferred`.
+   Recording that a source states it requires a new extracted or `human_entered` fact with its own span.
+4. If a supporting fact is later rejected or corrected, the inferred fact is **not** modified. The API
+   computes "support changed" at read time from its evidence links and the UI shows it.
+5. Default views mark inferred facts, and a "stated only" filter excludes them. Timelines, search results,
+   and answers present them as inferred.
+6. **Do not store what can be computed.** Pure, cheap deterministic derivations (age at an event,
+   durations, ordering, unit conversion) are computed at read time and are not stored as facts. Only
+   derivations that need review or citation, or that are AI-produced, are stored.
+7. No milestone produces inferred facts yet (ROADMAP §7). The `infer` stage and the `derivation_*`
+   columns are added by the milestone that introduces them.
+
+**Database-enforced rules (examples).** Origin/provenance combinations above (check constraints);
+a fact's evidence span must belong to a document of the same subject; `verified`/`corrected` require a
+decision row; for `human_entered` facts the deciding user differs from `entered_by`; typed detail row
+exists iff fact type matches; origin is never updated.
+
+### 3.7 `fact_revision`
+
+**Purpose.** History of a fact's content. A correction is a new revision, not an edit.
+
+**Important fields.** id; fact; revision number; snapshot of the fact's content at that revision; reason;
+created_by (user or run); created_at.
+
+**Relationships.** Belongs to a fact; the fact points to its current revision.
+
+**Lifecycle.** Append-only. Revision 1 is the original proposal exactly as validated; later revisions
+are human corrections. The original AI-produced content is always recoverable.
+
+**Provenance.** Each revision records who or what created it.
+
+**Verification.** A `corrected` state corresponds to a revision created by a reviewer.
+
+*Design note (open):* whether typed detail is versioned per revision or whether revisions store a full
+copy is decided at the fact milestone; the conceptual requirement is only that every prior state remains
+inspectable.
+
+### 3.8 Temporal context
+
+**Purpose.** When something is true or happened, expressed honestly. Clinical text is often vague
+("last spring", "two weeks ago", "since childhood").
+
+**Important fields (on the fact):** start and end bounds (each nullable), **precision**
+(year / month / day / time), `temporal_basis` (stated absolute date, relative to document date,
+relative to another event, unknown), the original temporal phrase, and a temporal certainty.
+
+**Rule.** Relative expressions are stored with the phrase **and** a resolved range plus the anchor used
+to resolve it (e.g., document date). Resolution is deterministic code, not model arithmetic. Unknown
+time is represented as unknown, never defaulted to the document date.
+
+Timelines are a **query** over facts' temporal context; there is no stored timeline entity.
+
+### 3.9 `evidence_link`
+
+**Purpose.** Connects a statement to what supports (or contradicts) it.
+
+**Important fields.** id; the supported statement (a fact **or** an interpretation); the supporting item
+(a `source_span` **or** another fact); role (`supports`, `contradicts`, `context`); created by run/user.
+Fact-as-supporting-item exists only to support `inferred` facts (3.6); it is not built until a
+milestone produces them.
+
+**Relationships.** Many-to-many between statements and evidence. Physical design prefers explicit
+foreign keys with a check that exactly one statement target and exactly one supporting target is set,
+rather than a polymorphic `(type, id)` pair, so the database can enforce referential integrity.
+
+**Lifecycle.** Append-only; a withdrawn link is marked, not deleted.
+
+**Provenance.** Which run or user created the link. Links from AI output are created only after the
+quote-in-source check passes.
+
+**Verification.** A reviewer can confirm that the highlighted span truly supports the fact, as part of
+verifying the fact.
+
+### 3.10 `ai_interpretation`
+
+**Purpose.** AI-generated text built on evidence: answers to research questions, summaries. Always
+labeled AI-generated. Never a fact.
+
+**Important fields.** id; subject (nullable for cross-subject research); the question or task; the
+generated text; structured claims list (each claim with its evidence links); grounding status per claim
+(`supported`, `partially_supported`, `unsupported`); overall status (`answered`, `insufficient_evidence`,
+`declined`); created by run.
+
+**Relationships.** Has many evidence links; belongs to a processing run and AI invocation(s).
+
+**Lifecycle.** Immutable once created; regenerating creates a new interpretation. May be rated or
+annotated by a reviewer, which does not change its content.
+
+**Provenance.** Full: model, prompt version, retrieved evidence set, validation result.
+
+**Verification.** Reviewer feedback only. An interpretation's claims can be *converted* into proposed
+facts only through the extraction path (validated, evidence-linked, unverified).
+
+### 3.11 `information_gap`
+
+**Purpose.** Makes **missing information** explicit: something expected or asked for that is absent.
+
+**Important fields.** id; subject; what is missing (stated as a fact type and description); context
+(e.g., "asked by research question Q", "expected in document type D"); status (open, resolved by a new
+fact, acknowledged as not available); created by run/user.
+
+**Relationships.** Optionally linked to the interpretation or run that surfaced it; resolved by
+linking to a fact.
+
+**Lifecycle.** Open → resolved/acknowledged.
+
+**Provenance.** Which run or user recorded it. A gap states the *absence from the available
+documents*, never a claim that the thing does not exist for the person.
+
+### 3.12 `concept`, `terminology_system`, `concept_mapping`
+
+**Purpose.** Standard meanings for normalization.
+
+- `terminology_system`: a coding system (name, version, license note, source).
+- `concept`: a code in a system (code, display text, status, version). Loaded from controlled
+  sources; **not created by AI**.
+- `concept_mapping`: links a fact (or its detail field) to a concept: method (`exact`, `rule`,
+  `ai_suggested`, `human`), confidence, and a **verification state using the same vocabulary as facts**
+  (`unverified`, `verified`, `corrected`, `rejected`). One vocabulary lets the verification module
+  handle facts, mappings, and relations with one state machine.
+
+**Lifecycle.** Systems/concepts are versioned reference data. Mappings follow the same
+unverified → verified/corrected/rejected pattern as facts. Deterministic `exact` or `rule` mappings are
+still `unverified` until a human decides; the method is shown so reviewers can triage.
+
+**Provenance.** Mapping records method, run, and (for AI) invocation. The fact's original wording is
+never replaced by the concept's display text.
+
+**Rule.** A mapping may only reference a concept that exists in the loaded terminology. An AI-suggested
+code that is not present is discarded and logged as a validation failure.
+
+### 3.13 `verification_decision`
+
+**Purpose.** An auditable human action on a fact, mapping, or document attribute.
+
+**Important fields.** id; target (fact / concept mapping / other); decision (`verify`, `correct`,
+`reject`, `reopen`); reviewer (`app_user`); timestamp; reason text; reference to the revision created
+(for `correct`); the evidence the reviewer viewed (optional).
+
+**Lifecycle.** Append-only. The current state of the fact is derived from, and must agree with, the
+latest decision.
+
+**Provenance.** Reviewer identity is mandatory even in single-user local development.
+
+### 3.14 `processing_run`
+
+**Purpose.** One execution of one pipeline stage (`parse`, `extract`, `normalize`, `chunk`, `embed`,
+`answer`, `evaluate`; later `agent`, `import`, `infer`, added by the milestone that introduces them). Both the
+job-queue record and the audit record.
+
+**Important fields.** id; stage; target (document version, subject, question, dataset); status
+(`queued`, `running`, `succeeded`, `failed`, `cancelled`); attempt number; component name and version
+(parser version, pipeline version); queued/started/finished times; error class and sanitized message;
+**validation summary** (counts accepted/rejected by validation stage); parent run (for chained stages).
+
+**Relationships.** Has many `ai_invocation`. Referenced by segments, facts, concept mappings,
+interpretations.
+
+**Lifecycle.** Created `queued`, claimed by a worker, terminal state recorded. Never deleted.
+Retries create new attempts linked to the same logical task.
+
+**Provenance.** The anchor of "how was this produced". No medical text in error messages.
+
+### 3.15 `ai_invocation` and `prompt_version`
+
+**Purpose.** Record every model call, and the exact prompt used.
+
+`ai_invocation` fields: id; processing run; provider name; model identifier (as reported); parameters
+(temperature etc.); `prompt_version`; input reference (an **opaque list of ids supplied by the calling
+module**, such as the segment ids it included, plus a hash of the full rendered input; the `ai` module
+does not interpret them); token counts and latency; **outcome** (`ok`, `unparseable`, `schema_invalid`,
+`domain_invalid`, `provider_error`) with **validation details** (layer, reason codes, and proposal
+indices; never copies of document or model text); `payload_state` (`retained` or `purged`); created_at.
+
+`ai_invocation_payload` (separate table, at most one row per invocation): the **raw model output**,
+`purged_at`, and the **rendered input only when full capture was explicitly enabled for that run**.
+Keeping sensitive text in its own table keeps invocation metadata safe to query and makes access control
+and purging simple.
+
+`prompt_version` fields: name; version; content hash; the template text snapshot; output schema
+reference; created_at. Immutable; a changed prompt is a new version.
+
+Outcomes up to `schema_invalid` are determined by the `ai` module; `domain_invalid` and similar
+rejections are **reported to the recorder by the calling module** (which owns domain validation), so
+`ai` stays free of medical logic.
+
+**Rule.** Every `ai_extracted` fact can be traced to a prompt version and model through its
+`processing_run`. For `extract`, `normalize`, `answer`, and `infer` runs, **one run uses one model and one
+prompt version**; a different model or prompt means a new run. Run-level references are therefore enough
+to answer "which model and prompt produced this".
+
+**Retention of model input and output (ADR-0003 amendment).** Four kinds of content are kept distinct:
+
+| Category | What it is | Where and how it is kept | Role |
+|---|---|---|---|
+| Source medical content | Documents, versions, segments | `document_version` bytes and `segment` rows; immutable, retained | Authoritative |
+| Model input | The rendered prompt: template plus selected source text (plus the question and retrieved evidence for research) | **Not stored by default.** Reproducible from the prompt version, the opaque input ids, the selector's component version, and immutable segments; the stored hash proves the reproduction matches. Full capture is an explicit per-run opt-in (debugging or recording evaluation fixtures), stored in the payload table | Derived, non-authoritative |
+| Model output (raw) | Exactly what the provider returned, including unparseable or refused output | `ai_invocation_payload.raw_output` | Untrusted; evidence for debugging, evaluation, and audit of what the model said. **Never a data source** |
+| Extracted trusted facts | Validated facts, spans, evidence links, mappings, interpretations | Their own tables | Authoritative downstream |
+
+1. **Downstream data references the run, never the payload.** No foreign key from `fact`, `source_span`,
+   `evidence_link`, `concept_mapping`, or `ai_interpretation` points to `ai_invocation_payload`. A fact
+   must remain valid and fully explainable (quote snapshot, span, run, prompt, model) with the payload purged.
+2. **Raw output is internal-only.** It appears in no API response type. No HTTP endpoint exposes payloads
+   before the access-control milestone; developers inspect them with a command or SQL (synthetic data
+   only). After that milestone, only a dedicated, role-protected, audited endpoint may.
+3. **No duplication elsewhere.** Validation details, logs, error messages, metrics, and evaluation
+   results carry ids, codes, and counts, not text. Replay fixtures for evaluation are deliberate synthetic
+   fixture files, not retained payloads.
+4. **Retention.** While data is synthetic, payloads are retained by default (needed for evaluation and
+   debugging). Purging is always supported: a retention window setting (days; unset means keep) and a purge
+   command that clears `raw_output` and any captured input, sets `purged_at`, and leaves invocation
+   metadata untouched. Purging must never invalidate trusted data (tested). Any environment holding
+   non-synthetic data must set a finite window and is governed by its own security and privacy decision,
+   which is out of scope (PROJECT.md §7).
+5. Failed outputs (unparseable, refused, schema-invalid) are kept as payloads under the same policy;
+   they are the debugging evidence.
+
+### 3.16 `text_chunk` and `embedding` (search milestone)
+
+**Purpose.** Retrieval units and their vectors.
+
+- `text_chunk`: derived from segments of a specific parse; stores the text, the segment(s) and offsets it
+  covers, so any retrieved chunk maps back to `source_span`s.
+- `embedding`: chunk; model identifier and version; dimension; vector. Unique per (chunk, model).
+
+**Lifecycle.** Derived data: can be rebuilt. Changing the embedding model creates new embeddings; old
+ones are retained until retired.
+
+**Provenance.** Model and run that produced it. Search results always carry chunk → segment → document
+version, so retrieval cannot return text without a location.
+
+### 3.17 `synthetic_batch`
+
+**Purpose.** Provenance for synthetic data: generator name/version, random seed, parameters, creation
+time, and whether it is intended as **evaluation ground truth**.
+
+**Rule.** Ground truth (the "correct" facts a generator intended) is stored in evaluation tables,
+never in `fact`. A pipeline under test cannot read its own answer key.
+
+### 3.18 Evaluation entities
+
+`eval_dataset` (name, version, description, synthetic batch), `eval_case` (input reference: a document
+version or question; expected output: expected facts/answers/citations; tags such as adversarial),
+`eval_run` (the pipeline/model/prompt versions under test, timestamps), `eval_result` (case, outcome,
+metrics, diffs, links to produced facts or interpretations).
+
+Evaluation runs write production-shaped output into an **isolated evaluation namespace** (separate
+subjects flagged for evaluation) so evaluation never contaminates real research data views.
+
+### 3.18a Entities introduced by later milestones (sketch only)
+
+Named here so provenance rules are not forgotten; full design happens at their milestones.
+
+| Entity | Milestone | Must carry |
+|---|---|---|
+| `interpretation claim` (rows under `ai_interpretation`) | M13 | claim text, per-claim grounding status, evidence links; owned by `research` |
+| `fact_relation` | M14 (temporal kinds M15) | source and target fact, relation kind, origin, verification state (same vocabulary as facts), certainty, evidence link to a source span, creating run. A relation must be **stated in the source**, never filled from world knowledge |
+| agent step / tool-call record | M16 | parent `processing_run`, tool name, validated arguments, result ids and sizes (not text), stop reason |
+| `experiment` | M20 | configuration snapshot, dataset, linked `eval_run`s; runs only on evaluation data |
+| external identifier mapping | M18 | source system, external id, internal fact; imported facts keep `origin = imported` and an import run |
+
+### 3.19 `app_user` and `audit_event`
+
+**`app_user`**: minimal identity for reviewers/uploaders: id, display name, role (when introduced).
+Needed from the first verification feature; a seeded local user suffices initially.
+
+**`audit_event`**: append-only record of security-relevant actions (access to raw model output, exports,
+role changes). Introduced with authentication; not required earlier.
+
+---
+
+## 4. Cross-Cutting Rules
+
+1. **Evidence required.** `ai_extracted` and `rule_extracted` facts must have an evidence link to a
+   `source_span`; a fact with no locatable source is rejected during domain validation. `inferred` facts
+   must link to at least one supporting fact (3.6).
+2. **Quote integrity.** `source_span.quote == substring(segment.text, start, end)`. Enforced by
+   application code at write time and re-checked by a data-integrity test/verification query.
+3. **No silent promotion.** No code path transitions a fact to `verified` or `corrected` without a
+   `verification_decision` row.
+4. **Default views are conservative.** Default queries and UI exclude `rejected` facts and clearly mark
+   `unverified`, `hedged`, and `inferred` ones.
+5. **State combinations** are constrained. For example `rejected` cannot also be the current revision
+   of a `verified` fact; `human_entered` facts start `unverified` and are verified only by a user other
+   than `entered_by` (3.6).
+6. **Time zones and precision.** Timestamps in UTC; clinical dates carry precision, never fake
+   midnight values.
+7. **Privacy of derived stores.** Raw model output (and any captured input), chunks, and embeddings
+   contain medical text derived from documents and are treated with the same sensitivity as the
+   documents themselves. Retention rules are in 3.15.
+8. **JSONB allowlist.** `ai_invocation_payload.raw_output`, provider-specific response metadata, and
+   `processing_run` component settings. Nothing else, without a documented reason.
+9. **Origin is immutable.** No operation changes a fact's origin; inferred facts never become source facts.
+
+---
+
+## 5. Lifecycle Summary
+
+```text
+Document subject:  unassigned ─(assign)▶ assigned ─(reassign, only before derived data exists)▶ assigned
+Document version:  ingested ─(immutable)
+Segments:          written by parse run ─(immutable; superseded by newer parse runs)
+Fact:              (validated proposal) ─▶ unverified ─▶ verified | corrected | rejected   (revisions append)
+Mapping/relation:  unverified ─▶ verified | corrected | rejected   (same vocabulary as facts)
+Any reviewed item: verified | corrected | rejected ─(reopen)─▶ unverified
+Interpretation:    generated ─(immutable)
+Information gap:   open ─▶ resolved | acknowledged
+Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
+```
+
+---
+
+## 6. Deferred / Open Items
+
+- `verification_decision.target` can point at several entity kinds; use separate nullable FKs with a
+  check (as for `evidence_link`) rather than a polymorphic pair.
+- `information_gap.subject` is required but a cross-subject research question has no single subject;
+  allow a null subject linked to the interpretation instead.
+- Exact schema of typed fact detail and revision storage (fact milestone).
+- Automatic subject suggestion for unassigned documents, and a "move and re-derive" workflow for wrongly
+  assigned documents (both unscheduled; see 3.2a).
+- How retry attempts are linked to the same logical task in `processing_run` (M3).
+- Whether verification of document-level attributes uses `verification_decision` or `audit_event`.
+- Terminology systems chosen and loaded (normalization milestone).
+- Knowledge graph representation: begins as relational edges derived from facts and evidence; a
+  dedicated store requires an ADR.
+- Retention and deletion policy for derived chunks and embeddings (rebuildable; raw model I/O is decided
+  in 3.15).
+- Multi-user roles and per-subject access control.
+- Medical entity "mentions" as a separate span-level layer beneath facts (candidate; add only if
+  extraction quality work needs it).

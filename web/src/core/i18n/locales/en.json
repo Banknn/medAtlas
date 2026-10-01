@@ -1,0 +1,54 @@
+{
+  "app": {
+    "name": "MedAtlas"
+  },
+  "shell": {
+    "skipToContent": "Skip to main content",
+    "primaryNavigation": "Primary",
+    "researchNotice": "MedAtlas is a research platform and uses synthetic data only. It is not a clinical tool and must not be used for diagnosis, treatment, or any clinical decision."
+  },
+  "nav": {
+    "status": "System status"
+  },
+  "states": {
+    "loading": "Loading…",
+    "errorTitle": "Something went wrong",
+    "retry": "Try again"
+  },
+  "status": {
+    "title": "System status",
+    "intro": "Confirms that the application can reach its database and that the database schema is up to date.",
+    "loading": "Checking system status…",
+    "available": "The service is available",
+    "unavailable": "The service is not fully available",
+    "ok": "OK",
+    "failed": "Failed",
+    "checksHeading": "Checks",
+    "checks": {
+      "database": "Database connection",
+      "migrations": "Database schema is up to date"
+    },
+    "version": "Version",
+    "checkedAt": "Last checked",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "unreachable": {
+      "title": "Cannot reach the server",
+      "message": "The web app could not get a response from the API. Make sure the backend is running, then try again."
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you asked for does not exist.",
+    "home": "Go to system status"
+  },
+  "devStates": {
+    "title": "UI states (development only)",
+    "intro": "A preview of the shared loading, error, and empty states. This page exists only in development builds.",
+    "loading": "Loading state",
+    "error": "Error state",
+    "empty": "Empty state",
+    "emptyTitle": "Nothing here yet",
+    "emptyDescription": "When there is nothing to show, say why and what the person can do next."
+  }
+}

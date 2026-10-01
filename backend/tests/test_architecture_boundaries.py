@@ -1,0 +1,78 @@
+"""Mechanical checks of the layer rules in docs/ARCHITECTURE.md section 3.3.
+
+Rules enforced:
+- controller -> service -> repo. Controllers never import repos; services never import controllers;
+  repos never import services or controllers; types import no other layer.
+- Services contain no HTTP concerns (no fastapi/starlette imports).
+- A module never imports another module's repo (cross-module access goes through services).
+"""
+
+import ast
+from pathlib import Path
+
+PACKAGE = Path(__file__).resolve().parents[1] / "src" / "medatlas"
+LAYERS = ("type", "repo", "service", "controller")
+FORBIDDEN_LAYERS = {
+    "type": {"repo", "service", "controller"},
+    "repo": {"service", "controller"},
+    "service": {"controller"},
+    "controller": {"repo"},
+}
+HTTP_LIBRARIES = {"fastapi", "starlette"}
+
+
+def _layer_files() -> list[tuple[str, str, Path]]:
+    found = []
+    for module_dir in sorted(
+        p for p in PACKAGE.iterdir() if p.is_dir() and p.name != "__pycache__"
+    ):
+        for layer in LAYERS:
+            for path in (
+                sorted((module_dir / layer).glob("*.py")) if (module_dir / layer).is_dir() else []
+            ):
+                if path.name != "__init__.py":
+                    found.append((module_dir.name, layer, path))
+    return found
+
+
+def _imports(path: Path) -> list[str]:
+    names: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            names.append(node.module)
+            names.extend(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
+
+
+def test_there_are_layer_files_to_check() -> None:
+    assert any(layer == "controller" for _, layer, _ in _layer_files())
+
+
+def test_layers_only_depend_downwards() -> None:
+    violations = []
+    for module, layer, path in _layer_files():
+        for imported in _imports(path):
+            parts = imported.split(".")
+            if parts[0] != "medatlas" or len(parts) < 4:
+                continue
+            _, other_module, other_layer = parts[:3]
+            if other_layer in FORBIDDEN_LAYERS[layer]:
+                violations.append(f"{path.relative_to(PACKAGE)} ({layer}) imports {imported}")
+            if other_layer == "repo" and other_module != module:
+                violations.append(
+                    f"{path.relative_to(PACKAGE)} imports another module's repo: {imported}"
+                )
+    assert not violations, "\n".join(violations)
+
+
+def test_services_and_repos_contain_no_http_concerns() -> None:
+    violations = []
+    for _, layer, path in _layer_files():
+        if layer in {"service", "repo", "type"}:
+            for imported in _imports(path):
+                # pydantic response models in type/ are allowed; HTTP frameworks are not
+                if imported.split(".")[0] in HTTP_LIBRARIES:
+                    violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
+    assert not violations, "\n".join(violations)

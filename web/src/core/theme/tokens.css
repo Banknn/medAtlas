@@ -1,0 +1,55 @@
+/* Design tokens. Every colour, size, and font in the app comes from here. */
+:root {
+  color-scheme: light dark;
+
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-h1: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+
+  --radius: 0.5rem;
+  --content-width: 72rem;
+  --reading-width: 42rem;
+  --gutter: clamp(1rem, 4vw, 2rem);
+
+  --color-bg: #f6f6f2;
+  --color-surface: #ffffff;
+  --color-text: #16201f;
+  --color-text-muted: #4f5b59;
+  --color-border: #d6dad5;
+  --color-accent: #0f5f66;
+  --color-accent-contrast: #ffffff;
+  --color-positive: #1d6a43;
+  --color-positive-bg: #e4f1e9;
+  --color-critical: #a3261f;
+  --color-critical-bg: #fbe8e5;
+  --color-focus: #0f5f66;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0f1514;
+    --color-surface: #161e1d;
+    --color-text: #e8eeec;
+    --color-text-muted: #a4b4b0;
+    --color-border: #2a3634;
+    --color-accent: #58bcc4;
+    --color-accent-contrast: #0b1211;
+    --color-positive: #62c68f;
+    --color-positive-bg: #14281e;
+    --color-critical: #f28d85;
+    --color-critical-bg: #331a18;
+    --color-focus: #58bcc4;
+  }
+}
