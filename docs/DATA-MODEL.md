@@ -7,7 +7,10 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. Nothing here is implemented yet.
+Entities are introduced by the milestone that needs them. **Implemented so far (M2):** `app_user`,
+`synthetic_batch`, `subject`, `document`, `document_subject_assignment`, and `document_version`. Where building
+an entity refined this model, the section carries an **Implemented (M2)** note. Everything else here is still
+design only.
 
 ---
 
@@ -146,6 +149,13 @@ are facts.
 
 **Notes.** A document may exist without a subject; see 3.2a. Facts always require a subject.
 
+**Implemented (M2).** The database refuses a subject that is not synthetic. `purpose` accepts only `research`
+(`evaluation` arrives with the evaluation milestone, by migration). `recorded_sex` is one of `female`, `male`,
+`other`, `unknown`, or absent. A birth date is stored as the **first day of the period it was recorded for**
+plus its precision, and a check refuses a date that claims more precision than it has (a year-only date must be
+January 1st). `synthetic_batch_id` is set for subjects loaded from fixtures. Soft-archiving is not implemented:
+nothing deletes or archives subjects yet.
+
 ### 3.2 `document`
 
 **Purpose.** The logical identity of a source artifact (for example, "discharge summary from Hospital A,
@@ -163,6 +173,13 @@ letter, other); source description (free text, synthetic); `is_synthetic`; creat
 
 **Verification.** Subject assignment has its own append-only history (3.2a). Whether confirming or
 correcting the document *type* uses `verification_decision` or `audit_event` remains open (§6).
+
+**Implemented (M2).** `document_type` is one of `discharge_summary`, `lab_report`, `note`, `letter`, `other`,
+chosen by the uploader and not verified. `source_description` is optional free text (at most 500 characters,
+never blank). A nullable `synthetic_batch_id` records fixture provenance, because an unassigned fixture
+document has no subject to carry it. There is no ingestion-method column: upload is the only way a document
+arrives, and the generator and imports add one when they exist. The state check, the synthetic check, and the
+rule that a document with versions cannot be deleted are enforced by the database.
 
 ### 3.2a Unassigned documents and subject assignment (ADR-0005)
 
@@ -199,6 +216,15 @@ Returning a document to `unassigned` is not supported.
 **Provenance.** Who assigned, when, from what, and why is always recoverable; the ingestion actor and time
 are on the first version. Introduced in M2, the first milestone with unassigned documents.
 
+**Implemented (M2).** An upload *with* a subject also writes an `assign` row (no reason), so the history holds
+every change of ownership, including the first, and the document's subject always equals the latest row's
+subject. `assign` needs an unassigned document; `reassign` needs an assigned one, a reason, and a different
+subject. The document row is locked while this is decided, so two people cannot both assign it. The database
+makes the history append-only (update and delete are refused) and checks the combinations above. The
+"no derived data" rule for reassignment has nothing to check in M2, because no derived data exists; **every
+milestone that introduces facts, chunks, embeddings, interpretations, or evidence links for a document must add
+its check to the reassign workflow (`document/service/assignment_service.py`), with a test, before it ships.**
+
 ### 3.3 `document_version`
 
 **Purpose.** One immutable set of bytes for a document. A "new version" is new bytes, never an edit.
@@ -215,6 +241,12 @@ Uniqueness: (document, content hash) prevents duplicates and gives idempotent up
 **Provenance.** Hash proves integrity; ingestion actor and time recorded.
 
 **Verification.** Not applicable (the source is the source).
+
+**Implemented (M2).** Stored: version number (unique per document), SHA-256 content hash (unique per document),
+`storage_ref` (internal, never returned by the API; ADR-0012), media type (`text/plain` or `text/markdown`),
+size, a sanitized original filename (display only), `ingested_at`, and `ingested_by`. The database refuses any
+update or delete of a version. The optional document date *as stated in the source* is **not** implemented: no
+M2 code reads or writes it. Bytes are verified against the hash on every read.
 
 ### 3.4 `segment` (document location)
 
@@ -603,6 +635,9 @@ time, and whether it is intended as **evaluation ground truth**.
 **Rule.** Ground truth (the "correct" facts a generator intended) is stored in evaluation tables,
 never in `fact`. A pipeline under test cannot read its own answer key.
 
+**Implemented (M2).** Only `label` (unique) and `source` (`hand_authored`) exist, for the checked-in fixtures
+loaded by `make seed`. The generator, seed, parameters, and ground-truth flag arrive with M10.
+
 ### 3.18 Evaluation entities
 
 `eval_dataset` (name, version, description, synthetic batch), `eval_case` (input reference: a document
@@ -629,6 +664,10 @@ Named here so provenance rules are not forgotten; full design happens at their m
 
 **`app_user`**: minimal identity for reviewers/uploaders: id, display name, role (when introduced).
 Needed from the first verification feature; a seeded local user suffices initially.
+
+**Implemented (M2).** `app_user` has `id`, `display_name`, and `created_at`, and holds one row, seeded by the
+migration with a fixed id that `platform/actor.py` resolves for every request until authentication exists.
+Versions and assignments record that user as the actor (`ingested_by`, `assigned_by`).
 
 **`audit_event`**: append-only record of security-relevant actions (access to raw model output, exports,
 role changes). Introduced with authentication; not required earlier.

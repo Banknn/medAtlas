@@ -55,3 +55,26 @@ first-class from the start.
 ## What would justify revisiting
 Needing server rendering or SEO, a design system requirement from stakeholders, the component layer
 becoming a maintenance burden, or `openapi-typescript` supporting TypeScript 7.
+
+## Amendments
+
+### 2026-10-03: typeface changed from Inter to the IBM Plex family
+*Status: **Proposed**, awaiting confirmation by the project owner. The owner asked for a more modern, worldwide
+interface; the typeface is the part of that request that touches this ADR. The rest of the visual refresh
+(layout, colour, components) is not an architecture decision and is described in ARCHITECTURE section 5.*
+
+- **Decision.** The self-hosted typeface changes from Inter (`@fontsource-variable/inter`) to **IBM Plex Sans**
+  (`@fontsource-variable/ibm-plex-sans`) for Latin, **IBM Plex Sans Thai** (`@fontsource/ibm-plex-sans-thai`,
+  weights 400, 500, 600) for Thai, and **IBM Plex Mono** (`@fontsource/ibm-plex-mono`, 400) for hashes and
+  identifiers. Everything else in this ADR stands (React, Vite, CSS Modules with tokens, i18next, Biome, and so on).
+- **Why.** Inter has no Thai glyphs, so Thai text fell back to whatever the operating system had. Plex Sans and
+  Plex Sans Thai are drawn to match, so Latin and Thai sit together as one voice, and the family covers further
+  scripts (Cyrillic and Greek in the package we use; Arabic, Hebrew, Devanagari, and CJK in sibling packages), which
+  suits an interface meant for any language.
+- **Cost.** Three font packages instead of one. Each file is split by script and fetched only when a page shows
+  that script: about 58 kB of fonts for an English page and about 81 kB for a Thai page. Production builds still
+  contain every subset (and a legacy format that browsers do not request), which makes `dist/` larger than the
+  download.
+- **What would justify reverting.** A Thai-capable face the project prefers, a need to drop the Mono face, or the
+  font weight budget becoming a problem.
+

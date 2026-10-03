@@ -19,10 +19,15 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0006](0006-backend-python-and-fastapi.md) | Backend in Python with FastAPI | Accepted |
 | [0007](0007-database-access-psycopg-plain-sql.md) | Database access with psycopg and plain SQL | Accepted |
 | [0008](0008-sql-migrations-with-yoyo.md) | SQL-file migrations applied by yoyo-migrations | Accepted |
-| [0009](0009-frontend-react-typescript-vite.md) | Frontend with React, TypeScript, Vite | Accepted |
+| [0009](0009-frontend-react-typescript-vite.md) | Frontend with React, TypeScript, Vite | Accepted (typeface amendment proposed 2026-10-03) |
 | [0010](0010-code-first-openapi-contract.md) | Code-first OpenAPI contract with generated types | Accepted |
 | [0011](0011-local-development-and-repository-layout.md) | Monorepo layout and project-local PostgreSQL | Accepted |
+| [0012](0012-document-storage-content-addressed-local-files.md) | Document storage in a local, content-addressed directory | **Proposed** |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
 (see [`../milestones/M1.md`](../milestones/M1.md)). Their decisions were not changed.
+
+ADR-0012 was written in M2 and is `Proposed`: it records how original document bytes are stored, which
+ARCHITECTURE section 13 left open for the ingestion milestone. It becomes `Accepted` only when the project
+owner confirms it.

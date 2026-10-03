@@ -4,9 +4,11 @@ Technical architecture for MedAtlas. Product intent is in [`PROJECT.md`](PROJECT
 data model is in [`DATA-MODEL.md`](DATA-MODEL.md); AI design is in [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md);
 engineering rules are in [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** initial design. Nothing described here is implemented. Modules, tables, and endpoints are
-created **only at the milestone that needs them** (AGENTS.md §3). Where this document names a technology
-as a "default", it is a proposal that must be confirmed by an ADR before use.
+**Status:** a design that is implemented one milestone at a time. M1 (foundation) and M2 (document
+ingestion) are implemented; everything else described here is still a plan. What exists is in
+[`milestones/`](milestones/). Modules, tables, and endpoints are created **only at the milestone that needs
+them** (AGENTS.md §3). Where this document names a technology as a "default", it is a proposal that must be
+confirmed by an ADR before use.
 
 ---
 
@@ -89,7 +91,8 @@ external systems (AI providers, file storage):
 ```
 
 `client/` is a refinement of AGENTS.md, not a conflict with it. It keeps outbound I/O separate from
-`repo/` (which is database-only).
+`repo/` (which is database-only). It exists since M2, where `document/client/blob_store.py` is the one
+place document bytes are read and written (ADR-0012).
 
 ### 3.2 Candidate modules
 
@@ -99,10 +102,10 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 
 | Module | Owns | Notes |
 |---|---|---|
-| `user` | Users/reviewers, later roles and audit events | Minimal local user at first; extended by the access-control milestone. |
+| `user` | Users/reviewers, later roles and audit events | Minimal local user at first; extended by the access-control milestone. **Not created yet:** M2 seeds the one local `app_user` row in a migration and resolves the actor in `platform/actor.py`; the module appears when it has code. |
 | `health` | Health/readiness report (database reachable, migrations applied) | Operational, not a domain module; the reference example of the layer layout. |
-| `subject` | Synthetic subjects | Small. Identity rules in DATA-MODEL. |
-| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. |
+| `subject` | Synthetic subjects | Small. Identity rules in DATA-MODEL. Implemented in M2. |
+| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implements documents, assignment history, versions, and blob storage; parsing and segments arrive in M3. |
 | `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine. |
 | `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. |
 | `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. |
@@ -113,7 +116,7 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `research` | Grounded question answering, AI interpretations | Consumes `search`, `ai`, `fact`. |
 | `timeline` | Read-side assembly of facts over time | Mostly queries; likely no write tables. |
 | `evaluation` | Datasets, cases, runs, metrics | Isolated from production fact tables. |
-| `synthetic` | Synthetic subject/document generation | |
+| `synthetic` | Synthetic subject/document generation | M2 adds only `synthetic_batch` and the loader for hand-authored fixtures (`make seed`); the generator arrives in M10. It calls the `subject` and `document` services like any other client. |
 | `interop` | Import/export mappings (e.g., FHIR) | |
 | `platform` | Non-domain infrastructure: configuration, DB connection/transactions, HTTP setup, logging, error types, job-queue primitives | Not a domain module; contains no business rules. |
 
@@ -175,8 +178,9 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 - **Long-running work is asynchronous.** Starting extraction, embedding, or evaluation returns `202`
   plus a `processing_run` resource the client can poll. The API never blocks on a model call.
 - **Idempotency:** document upload is idempotent by content hash within a document (same bytes for the
-  same document yield the existing version, not a duplicate). How identical bytes uploaded as a *new*
-  document are treated is decided at the ingestion milestone.
+  same document yield the existing version, not a duplicate; the API answers `200` instead of `201`).
+  Identical bytes uploaded as a *new* document create a new document, because re-ingesting under the
+  correct subject is the remedy for a wrong assignment (ADR-0005, decided in M2).
 - **Resource ownership:** each module's controller owns the resource paths of its own entities, and
   nested paths belong to the module that owns the child (e.g., facts of a subject are served by the
   `fact` controller). Endpoints that start pipeline stages live in the module whose entity is acted on
@@ -224,13 +228,44 @@ Rules:
   origin badge, verification state, certainty indicator, "view source passage". Consistency here is a
   safety property.
 - **i18n and formatting are in `core/`.** No component formats dates, numbers, or units itself and no
-  user-visible string is hardcoded outside the translation layer.
+  user-visible string is hardcoded outside the translation layer. The UI is available in Thai (the default)
+  and English, switched in the header and remembered in the browser; both translation files must have
+  exactly the same keys (checked at compile time and by a test). Dates and numbers follow the *browser's*
+  locale, not the UI language.
 - Server state (fetching, caching, polling of processing runs) is isolated in `core/` and each module's
   data layer; presentation components are given data and callbacks.
 - Every screen defines loading, empty, error, and partial states.
 - The UI always displays that outputs are for research use only (PROJECT.md §8).
 - Stack: React, TypeScript, Vite, React Router, TanStack Query, CSS Modules with design tokens, i18next
   (ADR-0009). The API client is generated from the OpenAPI contract (ADR-0010).
+
+### 5.1 Visual language
+
+The look is "marginalia": ink on paper, quiet everywhere except one place. It is defined by the tokens in
+`web/src/core/theme/tokens.css`; these are the rules to keep as the app grows.
+
+- **Shell.** A side bar on wide screens and a menu on narrow ones, because the roadmap adds many sections and a
+  row of links across the top cannot hold them. A page has a header (title, introduction, and its **main action
+  as a button beside the title**), then its content. A form that creates something opens in a panel under the
+  header when that button is pressed (`useDisclosure`), instead of living at the bottom of a long page.
+- **The marker.** The yellow marker-pen highlight (`SyntheticMarker`) says "synthetic data only" and nothing else.
+  It is the one loud element, so it must stay rare. Never use the marker colour for anything else.
+- **State is never colour alone.** Every state is an icon plus words (`StatusIndicator`, `Message`). The same goes
+  for the provenance states later milestones add (origin, verification, certainty).
+- **Records are lists, not wide tables.** `RecordList` shows columns on wide screens and folds each record's
+  values under its name on narrow ones, so no page scrolls sideways. Each value carries its column name for
+  assistive technology. Use a real table only for data that is truly tabular and needs comparing across rows.
+  Sequences of events are timelines (`AssignmentHistory`).
+- **Type.** IBM Plex Sans for Latin, Plex Sans Thai for Thai (drawn to match), Plex Mono for hashes and
+  identifiers (ADR-0009, amendment). Sentence case everywhere: no all-caps labels, which also do not exist in Thai.
+  Thai headings get more line height and no negative letter-spacing (`:lang(th)` in `global.css`).
+- **Colour and contrast.** Ultramarine for actions, links, and focus; neutrals for everything else; green and
+  red only for state. Every text pair is at least 4.5:1 and the edge of every form control at least 3:1, in light
+  and dark. Compute a new pair before adding it.
+- **Direction-ready.** New CSS uses logical properties (`inline-size`, `margin-inline-start`, `inset-block-start`)
+  rather than left and right, so the layout can mirror for right-to-left languages.
+- **Motion.** One orchestrated moment: the marker is drawn once when a page loads. Everything else moves only in
+  answer to a person's action. All motion is removed for people who ask for reduced motion.
 
 ---
 
@@ -376,11 +411,12 @@ Goal: a new engineer runs the full system with synthetic data, offline, in a few
   PostgreSQL service container. A compose file may be added later by amendment.
 - Default AI provider in development is the **fake/replay provider**: deterministic, offline, free.
   Real providers require explicit configuration and are never needed for tests.
-- Document storage is a local directory ignored by version control.
+- Document storage is a local directory ignored by version control (`.local/storage`; ADR-0012).
 - One documented command each for: set up, migrate, seed synthetic data, run API, run worker, run web,
   run tests, run lint/format.
-- Seed data comes from the `synthetic` module's deterministic generator (fixed seed) and checked-in
-  synthetic fixtures. Nothing is downloaded from real sources.
+- Seed data comes from the `synthetic` module. Since M2, `make seed` loads the checked-in, hand-authored
+  synthetic fixtures (`backend/fixtures/synthetic/`); the deterministic generator with a fixed seed arrives
+  in M10. Nothing is downloaded from real sources.
 - Configuration through environment variables with a committed example file containing no secrets.
 
 ---
@@ -412,7 +448,7 @@ M1: ADR-0006 to ADR-0011 (accepted 2026-10-03).
 | Decision | Needed by |
 |---|---|
 | Exact row-locking technique and retry-attempt representation (queue approach decided in ADR-0004) | M3 |
-| Document storage implementation | Ingestion milestone |
+| ~~Document storage implementation~~ | Decided in M2: ADR-0012 (**Proposed**, awaiting owner confirmation) |
 | Full-text and vector search approach (default proposal: Postgres built-ins plus a vector extension) | Search milestone |
 | Terminology systems and licensing | Normalization milestone |
 | Authentication and multi-user model | Before any shared deployment |

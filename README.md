@@ -4,8 +4,9 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M1 (Foundation) is complete.** The application is a runnable skeleton: an API with a health
-check, a PostgreSQL schema baseline, and a web shell. No medical functionality exists yet. See
+Status: **M2 (Medical Document Ingestion) is complete.** You can create synthetic subjects, upload synthetic
+documents (text and Markdown), keep every version of a document exactly as uploaded, download the originals,
+and assign documents to subjects with a recorded history. Nothing is parsed, extracted, or searched yet. See
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
@@ -24,7 +25,7 @@ check, a PostgreSQL schema baseline, and a web shell. No medical functionality e
 ## Repository layout
 
 ```text
-backend/    Python API (src/medatlas/<module>/{type,repo,service,controller}), migrations/, tests/
+backend/    Python API (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/, tests/
 web/        TypeScript app (src/{core,components,modules,pages})
 openapi/    the committed API contract (generated from the backend)
 scripts/    db.sh: the project-local PostgreSQL
@@ -46,6 +47,7 @@ cp .env.example .env     # optional: the defaults already match the local databa
 make setup               # install backend and web dependencies
 make db-start            # create and start the project-local PostgreSQL (127.0.0.1:54329)
 make migrate             # apply database migrations
+make seed                # optional: load a small set of hand-authored synthetic documents
 ```
 
 Then, in two terminals:
@@ -55,12 +57,19 @@ make api                 # API on http://127.0.0.1:8000
 make web                 # web app on http://127.0.0.1:5173
 ```
 
-Open <http://127.0.0.1:5173>. The **System status** page asks the API for `GET /api/v1/health`, which
-reports whether the database is reachable and migrations are applied. You can call it directly:
+Open <http://127.0.0.1:5173>. The interface is in Thai by default; the **TH / EN** switch in the header changes
+it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages. The **System status**
+page asks the API for `GET /api/v1/health`, which reports whether the database is reachable and migrations
+are applied. You can call the API directly:
 
 ```bash
 curl http://127.0.0.1:8000/api/v1/health
+curl -F "file=@note.txt;type=text/plain" -F document_type=note http://127.0.0.1:8000/api/v1/documents
 ```
+
+The API contract is [`openapi/openapi.json`](openapi/openapi.json). Uploaded files are kept in
+`.local/storage` (git-ignored; see [ADR-0012](docs/adr/0012-document-storage-content-addressed-local-files.md))
+and the original of any version can be downloaded exactly as it was uploaded.
 
 Stop the database with `make db-stop`. `make db-reset` destroys and recreates it (development data only).
 
@@ -73,6 +82,7 @@ Stop the database with `make db-stop`. `make db-reset` destroys and recreates it
 | `make test` | Backend and web tests (needs `make db-start`) |
 | `make lint` | Lint, format check, and type check |
 | `make migrate` | Apply pending migrations |
+| `make seed` | Load the synthetic fixtures in `backend/fixtures/synthetic/` (safe to repeat; run `make migrate` first) |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
 | `make db-psql` | Open `psql` on the development database |
 
@@ -83,7 +93,8 @@ Each target wraps a plain tool you can run yourself: `uv run pytest`, `uv run ru
 
 All configuration is through environment variables (see [`.env.example`](.env.example)). The backend
 refuses to start with a clear message if `MEDATLAS_DATABASE_URL` is missing or invalid. The web dev
-server proxies `/api` to the API, so no CORS setup is needed in development.
+server proxies `/api` to the API, so no CORS setup is needed in development. `MEDATLAS_STORAGE_DIR` and
+`MEDATLAS_MAX_UPLOAD_BYTES` control where uploaded documents are kept and how large they may be.
 
 ## Working on the project
 
@@ -92,4 +103,5 @@ server proxies `/api` to the API, so no CORS setup is needed in development.
   `openapi/openapi.json` and `web/src/core/api/schema.d.ts`. CI fails if they drift.
 - Add a database change as a new numbered SQL file in `backend/migrations/`. Never edit a migration that
   has been applied anywhere.
-- Never put real patient data anywhere in the repository, including tests, fixtures, and logs.
+- Never put real patient data anywhere in the repository, including tests, fixtures, and logs. Everything
+  in `backend/fixtures/synthetic/` is invented, and the app asks for synthetic documents only.
