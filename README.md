@@ -14,6 +14,7 @@ and assign documents to subjects with a recorded history. Nothing is parsed, ext
 | Read | For |
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | Engineering rules every contributor and AI agent follows |
+| [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md) | How to use the application today (user guide) |
 | [`docs/PROJECT.md`](docs/PROJECT.md) | What MedAtlas is and why it exists |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System, modules, API, testing, local development |
 | [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) | Conceptual data model |
