@@ -1,0 +1,12 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  max-width: var(--reading-width);
+}
+
+.help {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

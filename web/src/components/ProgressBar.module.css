@@ -1,0 +1,19 @@
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: var(--reading-width);
+}
+
+.bar {
+  flex: 1;
+  height: 0.75rem;
+  accent-color: var(--color-accent);
+}
+
+.percent {
+  min-width: 3.5em;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

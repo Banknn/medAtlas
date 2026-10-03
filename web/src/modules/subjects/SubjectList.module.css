@@ -1,0 +1,23 @@
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.glyph {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.name a {
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.name a:hover {
+  text-decoration: underline;
+}
+
+.more {
+  margin-block-start: var(--space-4);
+}

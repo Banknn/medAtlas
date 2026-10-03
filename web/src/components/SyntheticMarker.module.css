@@ -1,0 +1,30 @@
+.marker {
+  display: inline;
+  padding-block: 0.05em;
+  padding-inline: 0.5em;
+  border-radius: 0.2em 0.45em 0.25em 0.4em;
+  background-image: linear-gradient(var(--color-marker), var(--color-marker));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  color: var(--color-marker-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.9;
+  /* If the label wraps, each line keeps its own padding and rounded ends. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.sweep {
+  animation: draw 700ms cubic-bezier(0.2, 0.7, 0.2, 1) 250ms both;
+}
+
+@keyframes draw {
+  from {
+    background-size: 0% 100%;
+  }
+
+  to {
+    background-size: 100% 100%;
+  }
+}

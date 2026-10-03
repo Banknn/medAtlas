@@ -1,0 +1,36 @@
+import { useTranslation } from "react-i18next";
+import { ApiError } from "./errors";
+import { ProblemError } from "./problem";
+
+/**
+ * Translation keys for the problem codes the API can send. The server's own `title` is English and
+ * is never shown: messages come from the translation files, so they follow the UI language.
+ */
+const problemKeys = {
+  validation_error: "errors.problem.validation_error",
+  file_too_large: "errors.problem.file_too_large",
+  unsupported_media_type: "errors.problem.unsupported_media_type",
+  empty_file: "errors.problem.empty_file",
+  subject_not_found: "errors.problem.subject_not_found",
+  document_not_found: "errors.problem.document_not_found",
+  document_already_assigned: "errors.problem.document_already_assigned",
+  document_not_assigned: "errors.problem.document_not_assigned",
+  reason_required: "errors.problem.reason_required",
+  subject_unchanged: "errors.problem.subject_unchanged",
+  invalid_birth_date: "errors.problem.invalid_birth_date",
+  stored_content_unavailable: "errors.problem.stored_content_unavailable",
+} as const;
+
+function isKnownCode(code: string): code is keyof typeof problemKeys {
+  return code in problemKeys;
+}
+
+/** A function that turns any error from an API call into a message for the person. */
+export function useErrorMessage(): (error: unknown) => string {
+  const { t } = useTranslation();
+  return (error) => {
+    if (error instanceof ProblemError && isKnownCode(error.code)) return t(problemKeys[error.code]);
+    if (error instanceof ApiError && error.status === 0) return t("errors.unreachable");
+    return t("errors.generic");
+  };
+}

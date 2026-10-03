@@ -1,7 +1,10 @@
 .shell {
   display: grid;
+  /* The column must not grow to fit wide content (a table), or the whole page scrolls sideways
+     instead of the table scrolling inside its own region. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  min-height: 100dvh;
+  min-block-size: 100dvh;
 }
 
 .skipLink {
@@ -21,64 +24,121 @@
   transform: none;
 }
 
+/* ---- Narrow screens: a bar with a menu button ---- */
+
 .header {
-  border-block-end: 1px solid var(--color-border);
   background: var(--color-surface);
+  border-block-end: 1px solid var(--color-border);
 }
 
-.headerInner,
-.main,
-.notice {
-  width: 100%;
-  max-width: var(--content-width);
-  margin-inline: auto;
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
   padding-inline: var(--gutter);
 }
 
-.headerInner {
+.brandGroup {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-6);
-  padding-block: var(--space-3);
+  gap: var(--space-2) var(--space-3);
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-lg);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* The name is plain text colour; only the mark carries the accent. */
+.brand svg {
+  color: var(--color-accent);
+}
+
+.menuButton {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.5rem;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--color-sunken);
+}
+
+.panel {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block: var(--space-2) var(--space-4);
+  padding-inline: var(--gutter);
+}
+
+.panel[data-open="true"] {
+  display: flex;
 }
 
 .nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .navLink {
-  display: inline-block;
-  padding-block: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 2.75rem;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius);
   color: var(--color-text-muted);
-  font-weight: 550;
+  font-weight: 500;
   text-decoration: none;
-  border-block-end: 2px solid transparent;
 }
 
 .navLink:hover {
+  background: var(--color-sunken);
   color: var(--color-text);
 }
 
 .navLink[aria-current="page"] {
-  color: var(--color-text);
-  border-block-end-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.navLink svg {
+  flex: none;
+}
+
+.switcher {
+  display: flex;
 }
 
 .main {
+  inline-size: 100%;
+  max-inline-size: calc(var(--content-width) + var(--gutter) * 2);
   padding-block: var(--space-8) var(--space-12);
+  padding-inline: var(--gutter);
 }
 
 .main:focus {
@@ -86,12 +146,69 @@
 }
 
 .footer {
+  padding-block: var(--space-5);
+  padding-inline: var(--gutter);
   border-block-start: 1px solid var(--color-border);
-  padding-block: var(--space-4);
 }
 
 .notice {
+  max-inline-size: var(--content-width);
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  max-width: var(--content-width);
+  font-size: var(--text-xs);
+}
+
+/* ---- Wide screens: a side bar that stays in view ---- */
+
+@media (min-width: 60rem) {
+  .shell {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+  }
+
+  .header {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    position: sticky;
+    inset-block-start: 0;
+    display: flex;
+    flex-direction: column;
+    block-size: 100dvh;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--color-border);
+  }
+
+  .top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-block: var(--space-6) var(--space-4);
+    padding-inline: var(--space-5);
+  }
+
+  .menuButton {
+    display: none;
+  }
+
+  .panel {
+    display: flex;
+    flex: 1;
+    padding-block: var(--space-2) var(--space-5);
+    padding-inline: var(--space-3);
+  }
+
+  .switcher {
+    margin-block-start: auto;
+    padding-inline: var(--space-2);
+  }
+
+  .main {
+    grid-column: 2;
+    grid-row: 1;
+    padding-block-start: var(--space-10);
+  }
+
+  .footer {
+    grid-column: 2;
+    grid-row: 2;
+  }
 }

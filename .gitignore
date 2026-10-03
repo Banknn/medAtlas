@@ -19,6 +19,7 @@ __pycache__/
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo
+web/.vitest/
 
 # Logs
 *.log

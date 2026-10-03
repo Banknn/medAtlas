@@ -1,8 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { setLanguage } from "@/core/i18n";
 import { createQueryClient } from "@/core/query/queryClient";
+import { apiPath, document, page, subject } from "@/core/test/fixtures";
 import { API_ORIGIN, server } from "@/core/test/server";
 import { routes } from "./routes";
 
@@ -34,9 +37,134 @@ describe("routes", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders the documents page with its list, filter, and upload form at /documents", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/documents"), () => HttpResponse.json(page([document()]))),
+      http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([subject()]))),
+    );
+    renderAt("/documents");
+    expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "discharge-summary.txt" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Show" })).toBeInTheDocument();
+
+    // The upload form waits behind the page's main action, so it does not push the list down.
+    expect(screen.queryByRole("heading", { name: "Upload a document" })).not.toBeInTheDocument();
+    const action = screen.getByRole("button", { name: "Upload document" });
+    expect(action).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(action);
+    expect(action).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("heading", { name: "Upload a document" })).toBeInTheDocument();
+  });
+
+  it("filters the documents page by the state in the URL", async () => {
+    const requested: (string | null)[] = [];
+    server.use(
+      http.get(apiPath("/api/v1/documents"), ({ request }) => {
+        requested.push(new URL(request.url).searchParams.get("subject_state"));
+        return HttpResponse.json(page([]));
+      }),
+      http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([]))),
+    );
+    renderAt("/documents?state=unassigned");
+    expect(
+      await screen.findByRole("heading", { name: "No unassigned documents" }),
+    ).toBeInTheDocument();
+    expect(requested).toEqual(["unassigned"]);
+    expect(screen.getByRole("link", { name: "Unassigned" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("ignores a state in the URL that it does not know", async () => {
+    const requested: (string | null)[] = [];
+    server.use(
+      http.get(apiPath("/api/v1/documents"), ({ request }) => {
+        requested.push(new URL(request.url).searchParams.get("subject_state"));
+        return HttpResponse.json(page([]));
+      }),
+      http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([]))),
+    );
+    renderAt("/documents?state=proposed");
+    await screen.findByRole("heading", { name: "No documents yet" });
+    expect(requested).toEqual([null]);
+  });
+
+  it("renders the subjects page with its list and creation form at /subjects", async () => {
+    server.use(http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([subject()]))));
+    renderAt("/subjects");
+    expect(screen.getByRole("heading", { level: 1, name: "Subjects" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "SYN-0001" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Create a synthetic subject" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "New subject" }));
+    expect(screen.getByRole("heading", { name: "Create a synthetic subject" })).toBeInTheDocument();
+  });
+
+  it("shows a subject, its documents, and an upload form that is fixed to that subject", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/subjects/s-1"), () => HttpResponse.json(subject())),
+      http.get(apiPath("/api/v1/documents"), () => HttpResponse.json(page([document()]))),
+    );
+    renderAt("/subjects/s-1");
+    expect(await screen.findByRole("heading", { level: 1, name: "SYN-0001" })).toBeInTheDocument();
+    const documents = await screen.findByRole("region", { name: "Documents" });
+    expect(
+      await within(documents).findByRole("link", { name: "discharge-summary.txt" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All subjects" })).toHaveAttribute("href", "/subjects");
+    await userEvent.click(screen.getByRole("button", { name: "Upload document" }));
+    expect(screen.getByRole("heading", { name: "Upload a document" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Subject (optional)")).not.toBeInTheDocument();
+  });
+
+  it("offers no documents or upload for a subject that does not exist", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/subjects/s-9"), () =>
+        HttpResponse.json(
+          { type: "about:blank", title: "x", status: 404, code: "subject_not_found" },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderAt("/subjects/s-9");
+    expect(await screen.findByRole("heading", { name: "Subject not found" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Upload a document" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload document" })).not.toBeInTheDocument();
+  });
+
+  it("renders a document at /documents/:id", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/documents/d-1"), () => HttpResponse.json(document())),
+      http.get(apiPath("/api/v1/documents/d-1/versions"), () => HttpResponse.json(page([]))),
+      http.get(apiPath("/api/v1/documents/d-1/assignments"), () => HttpResponse.json(page([]))),
+      http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([]))),
+    );
+    renderAt("/documents/d-1");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "discharge-summary.txt" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the documents page in Thai when Thai is chosen", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/documents"), () => HttpResponse.json(page([]))),
+      http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([]))),
+    );
+    await setLanguage("th");
+    renderAt("/documents");
+    expect(screen.getByRole("heading", { level: 1, name: "เอกสาร" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "ยังไม่มีเอกสาร" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "อัปโหลดเอกสาร" }));
+    expect(screen.getByRole("heading", { name: "อัปโหลดเอกสาร" })).toBeInTheDocument();
+    expect(screen.getByLabelText("ประเภทเอกสาร")).toBeInTheDocument();
+    expect(screen.queryByText("No documents yet")).not.toBeInTheDocument();
+  });
+
   it("renders a not-found page with a way back for unknown URLs", () => {
     renderAt("/no/such/page");
-    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to system status" })).toHaveAttribute("href", "/");
   });
 

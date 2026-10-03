@@ -5,15 +5,44 @@
   "shell": {
     "skipToContent": "Skip to main content",
     "primaryNavigation": "Primary",
+    "language": "Language",
+    "menu": "Menu",
+    "syntheticBadge": "Synthetic data only",
     "researchNotice": "MedAtlas is a research platform and uses synthetic data only. It is not a clinical tool and must not be used for diagnosis, treatment, or any clinical decision."
   },
   "nav": {
-    "status": "System status"
+    "status": "System status",
+    "subjects": "Subjects",
+    "documents": "Documents"
+  },
+  "common": {
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
+    "none": "None",
+    "notRecorded": "Not recorded"
   },
   "states": {
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "retry": "Try again"
+  },
+  "errors": {
+    "unreachable": "The server could not be reached. Check that the backend is running, then try again.",
+    "generic": "The request could not be completed. Try again.",
+    "problem": {
+      "validation_error": "Some of the information is not valid. Check the fields and try again.",
+      "file_too_large": "The file is larger than the allowed size.",
+      "unsupported_media_type": "Only UTF-8 text (.txt) and Markdown (.md) files are accepted.",
+      "empty_file": "The file is empty.",
+      "subject_not_found": "That subject no longer exists.",
+      "document_not_found": "That document no longer exists.",
+      "document_already_assigned": "This document already has a subject. Reassign it instead.",
+      "document_not_assigned": "This document has no subject yet. Assign it instead.",
+      "reason_required": "Give a reason for reassigning this document.",
+      "subject_unchanged": "The document already belongs to that subject.",
+      "invalid_birth_date": "The birth date is not valid.",
+      "stored_content_unavailable": "The stored file could not be verified, so it was not returned."
+    }
   },
   "status": {
     "title": "System status",
@@ -36,6 +65,200 @@
       "title": "Cannot reach the server",
       "message": "The web app could not get a response from the API. Make sure the backend is running, then try again."
     }
+  },
+  "subjects": {
+    "title": "Subjects",
+    "intro": "Synthetic people that documents can belong to. A label is a pseudonym, never a real name.",
+    "loading": "Loading subjects…",
+    "loadError": {
+      "title": "Subjects could not be loaded",
+      "message": "The list of subjects could not be loaded. Try again."
+    },
+    "empty": {
+      "title": "No subjects yet",
+      "description": "Create a synthetic subject to assign documents to."
+    },
+    "caption": "Subjects, newest first",
+    "columns": {
+      "label": "Label",
+      "recordedSex": "Recorded sex",
+      "birthDate": "Birth date (as recorded)",
+      "created": "Created"
+    },
+    "sex": {
+      "female": "Female",
+      "male": "Male",
+      "other": "Other",
+      "unknown": "Unknown"
+    },
+    "create": {
+      "heading": "Create a synthetic subject",
+      "label": "Label",
+      "labelHint": "A pseudonym such as SYN-0042. Never a real name.",
+      "labelRequired": "Enter a label for the subject.",
+      "sex": "Recorded sex",
+      "sexNone": "Not recorded",
+      "birthDate": "Birth date as recorded",
+      "precision": "Precision",
+      "precisionNone": "Not recorded",
+      "precisionYear": "Year only",
+      "precisionMonth": "Year and month",
+      "precisionDay": "Full date",
+      "birthDateValue": "Birth date",
+      "birthDateRequired": "Enter the birth date, or choose “Not recorded”.",
+      "submit": "Create subject",
+      "submitting": "Creating…",
+      "created": "Created subject {{label}}.",
+      "action": "New subject"
+    },
+    "detail": {
+      "all": "All subjects",
+      "notFound": {
+        "title": "Subject not found",
+        "description": "This subject does not exist."
+      },
+      "synthetic": "Synthetic subject",
+      "demographics": "Recorded demographics",
+      "demographicsNote": "As recorded. These are not clinical facts.",
+      "documents": "Documents",
+      "upload": "Upload a document for this subject"
+    }
+  },
+  "documents": {
+    "title": "Documents",
+    "intro": "Original source documents, kept exactly as uploaded. A document with no subject is retained but cannot be used for subject-specific work until a person assigns it.",
+    "loading": "Loading documents…",
+    "loadError": {
+      "title": "Documents could not be loaded",
+      "message": "The list of documents could not be loaded. Try again."
+    },
+    "empty": {
+      "title": "No documents yet",
+      "description": "Upload a synthetic document to get started."
+    },
+    "emptyUnassigned": {
+      "title": "No unassigned documents",
+      "description": "Every document has a subject."
+    },
+    "emptyAssigned": {
+      "title": "No assigned documents",
+      "description": "No document has been assigned to a subject yet."
+    },
+    "filter": {
+      "label": "Show",
+      "all": "All",
+      "unassigned": "Unassigned",
+      "assigned": "Assigned"
+    },
+    "caption": "Documents, newest first",
+    "columns": {
+      "file": "Document",
+      "type": "Type",
+      "subject": "Subject",
+      "versions": "Versions",
+      "added": "Latest version added"
+    },
+    "type": {
+      "discharge_summary": "Discharge summary",
+      "lab_report": "Laboratory report",
+      "note": "Note",
+      "letter": "Letter",
+      "other": "Other"
+    },
+    "state": {
+      "unassigned": "Unassigned",
+      "assigned": "Assigned"
+    },
+    "noSubject": "No subject",
+    "versionCount_one": "{{count}} version",
+    "versionCount_other": "{{count}} versions",
+    "detail": {
+      "all": "All documents",
+      "notFound": {
+        "title": "Document not found",
+        "description": "This document does not exist."
+      },
+      "loading": "Loading document…",
+      "loadError": {
+        "title": "The document could not be loaded",
+        "message": "The document could not be loaded. Try again."
+      },
+      "overview": "Overview",
+      "type": "Document type",
+      "description": "Description",
+      "subject": "Subject",
+      "state": "Subject state",
+      "synthetic": "Synthetic document",
+      "versionsHeading": "Versions",
+      "versionsCaption": "Versions of this document, oldest first",
+      "versionsNote": "Original files are never changed. A new version is new bytes.",
+      "versionsLoading": "Loading versions…",
+      "versionsError": "The versions could not be loaded. Try again.",
+      "versionColumns": {
+        "number": "Version",
+        "mediaType": "Type",
+        "size": "Size",
+        "added": "Added",
+        "hash": "Content hash (SHA-256)"
+      },
+      "download": "Download",
+      "downloadLabel": "Download {{name}}, version {{number}}"
+    },
+    "assignment": {
+      "heading": "Subject assignment",
+      "unassignedExplain": "This document is retained, but it cannot be used for subject-specific work until a person assigns it to a subject. MedAtlas never suggests or infers a subject.",
+      "assignedExplain": "Reassigning is recorded with a reason, and it is only possible while nothing has been derived from this document. The previous assignment stays in the history.",
+      "subject": "Subject",
+      "choose": "Choose a subject",
+      "subjectRequired": "Choose a subject.",
+      "reason": "Reason",
+      "reasonOptional": "Reason (optional)",
+      "reasonRequired": "Give a reason for reassigning this document.",
+      "assign": "Assign document",
+      "reassign": "Reassign document",
+      "saving": "Saving…",
+      "saved": "Assignment recorded.",
+      "noSubjects": "There are no subjects yet.",
+      "createSubject": "Create a subject",
+      "optionsLoading": "Loading subjects…",
+      "optionsError": "The subjects could not be loaded. Try again.",
+      "optionsTruncated": "Only the first {{count}} subjects are listed."
+    },
+    "history": {
+      "heading": "Assignment history",
+      "caption": "Subject assignments for this document, oldest first",
+      "empty": "This document has never been assigned.",
+      "loading": "Loading history…",
+      "error": "The history could not be loaded. Try again.",
+      "assignedTo": "Assigned to {{subject}}",
+      "reassigned": "Reassigned from {{from}} to {{to}}",
+      "reasonLabel": "Reason"
+    }
+  },
+  "upload": {
+    "heading": "Upload a document",
+    "syntheticReminder": "Upload synthetic documents only. MedAtlas must never receive real patient data.",
+    "file": "File",
+    "fileHint": "UTF-8 text (.txt) or Markdown (.md).",
+    "fileRequired": "Choose a file to upload.",
+    "type": "Document type",
+    "description": "Description (optional)",
+    "subject": "Subject (optional)",
+    "subjectNone": "No subject yet (assign later)",
+    "submit": "Upload",
+    "uploading": "Uploading…",
+    "progress": "Upload progress",
+    "done": "Uploaded {{name}}.",
+    "open": "Open document",
+    "addVersion": {
+      "heading": "Add a new version",
+      "help": "A new version is new bytes. Uploading bytes this document already has does not create a duplicate.",
+      "submit": "Add version",
+      "added": "Added version {{number}}.",
+      "unchanged": "These exact bytes are already stored as version {{number}}. Nothing was added.",
+      "action": "New version"
+    },
+    "action": "Upload document"
   },
   "notFound": {
     "title": "Page not found",

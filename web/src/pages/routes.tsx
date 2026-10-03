@@ -1,8 +1,12 @@
 import type { RouteObject } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { DevStatesPage } from "./DevStatesPage";
+import { DocumentDetailPage } from "./DocumentDetailPage";
+import { DocumentsPage } from "./DocumentsPage";
 import { NotFoundPage } from "./NotFoundPage";
 import { StatusPage } from "./StatusPage";
+import { SubjectDetailPage } from "./SubjectDetailPage";
+import { SubjectsPage } from "./SubjectsPage";
 
 /** The route table: which page renders at which URL. Pages compose modules and components. */
 export const routes: RouteObject[] = [
@@ -11,6 +15,10 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { index: true, element: <StatusPage /> },
+      { path: "subjects", element: <SubjectsPage /> },
+      { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
+      { path: "documents", element: <DocumentsPage /> },
+      { path: "documents/:documentId", element: <DocumentDetailPage /> },
       ...(import.meta.env.DEV ? [{ path: "dev/states", element: <DevStatesPage /> }] : []),
       { path: "*", element: <NotFoundPage /> },
     ],

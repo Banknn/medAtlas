@@ -1,0 +1,32 @@
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-inline-size: var(--reading-width);
+  margin: 0;
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.icon {
+  flex: none;
+  margin-block-start: 0.05rem;
+}
+
+.error {
+  color: var(--color-critical);
+  background: var(--color-critical-bg);
+}
+
+.success {
+  color: var(--color-positive);
+  background: var(--color-positive-bg);
+}
+
+.info {
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}

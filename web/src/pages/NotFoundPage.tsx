@@ -1,17 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { EmptyState } from "@/components/states/EmptyState";
+import { buttonClassName } from "@/components/Button";
+import { PageHeader } from "@/components/PageHeader";
 
 export function NotFoundPage() {
   const { t } = useTranslation();
   return (
     <>
-      <title>{`${t("notFound.title")} · ${t("app.name")}`}</title>
-      <EmptyState
-        title={t("notFound.title")}
-        description={t("notFound.description")}
-        action={<Link to="/">{t("notFound.home")}</Link>}
-      />
+      <PageHeader title={t("notFound.title")} intro={t("notFound.description")} />
+      <Link to="/" className={buttonClassName("primary")}>
+        {t("notFound.home")}
+      </Link>
     </>
   );
 }

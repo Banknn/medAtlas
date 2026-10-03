@@ -1,4 +1,10 @@
-import "@fontsource-variable/inter";
+// Plex Sans (variable) for Latin, Plex Sans Thai to match it, Plex Mono for hashes and identifiers.
+// Each file is split by script, so a page only downloads the scripts it actually shows.
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/ibm-plex-sans-thai/400.css";
+import "@fontsource/ibm-plex-sans-thai/500.css";
+import "@fontsource/ibm-plex-sans-thai/600.css";
+import "@fontsource/ibm-plex-mono/400.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";

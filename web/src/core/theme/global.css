@@ -15,7 +15,7 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-base);
-  line-height: 1.6;
+  line-height: 1.55;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
 }
@@ -24,20 +24,34 @@ h1,
 h2,
 h3 {
   margin: 0;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  line-height: 1.25;
   text-wrap: balance;
 }
 
 h1 {
   font-size: var(--text-h1);
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 h2 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h3 {
   font-size: var(--text-lg);
   font-weight: 600;
+}
+
+/* Thai stacks vowels and tone marks above and below the line, so headings need more room, and
+   negative letter-spacing makes those marks collide. */
+:lang(th) h1,
+:lang(th) h2,
+:lang(th) h3 {
+  line-height: 1.4;
+  letter-spacing: normal;
 }
 
 p {
@@ -48,12 +62,31 @@ p {
 a {
   color: var(--color-accent);
   text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Author styles that set `display` would otherwise override the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+::selection {
+  background: var(--color-accent-soft);
 }
 
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 /* Visible only to assistive technology. */

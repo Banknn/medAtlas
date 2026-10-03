@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  max-width: var(--reading-width);
+  max-inline-size: var(--reading-width);
 }
 
 .summary {
@@ -16,9 +16,7 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
 }
 
 .checks {

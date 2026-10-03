@@ -1,0 +1,103 @@
+import type { SVGProps } from "react";
+
+/**
+ * A small icon set, drawn here so the app needs no icon dependency. Every icon is decorative: it sits
+ * beside a text label and is hidden from assistive technology. They share one grid (20 by 20) and one
+ * stroke, and use `currentColor`, so they follow the text colour in light and dark.
+ */
+function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 20 20"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const DocumentIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M5.5 2.75h6l3.5 3.5v10a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1v-12.5a1 1 0 0 1 1-1Z" />
+    <path d="M11.5 2.75v3.5h3.5M7.5 10.5h5M7.5 13.5h5" />
+  </Icon>
+);
+
+export const PeopleIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <circle cx="8" cy="7" r="2.75" />
+    <path d="M2.75 16.25c.4-2.6 2.5-4 5.25-4s4.85 1.4 5.25 4" />
+    <path d="M13 4.6a2.75 2.75 0 0 1 0 4.8M14.5 12.4c1.6.4 2.55 1.6 2.75 3.4" />
+  </Icon>
+);
+
+export const PulseIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M2.5 10.5h3l2-5.5 3.5 10 2-4.5h4.5" />
+  </Icon>
+);
+
+export const UploadIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 13V3.75M6.5 7 10 3.5 13.5 7M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2" />
+  </Icon>
+);
+
+export const DownloadIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 3.5v9.25M6.5 9.5 10 13l3.5-3.5M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2" />
+  </Icon>
+);
+
+export const PlusIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 4.25v11.5M4.25 10h11.5" />
+  </Icon>
+);
+
+export const MenuIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M3.5 5.75h13M3.5 10h13M3.5 14.25h13" />
+  </Icon>
+);
+
+export const CloseIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="m5 5 10 10M15 5 5 15" />
+  </Icon>
+);
+
+export const ChevronIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
+  </Icon>
+);
+
+export const CheckIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="m4.5 10.5 3.5 3.5 7.5-8.5" />
+  </Icon>
+);
+
+export const InfoIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <circle cx="10" cy="10" r="7.25" />
+    <path d="M10 9v4.5M10 6.5v.01" />
+  </Icon>
+);
+
+export const AlertIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 3.25 17.25 16H2.75L10 3.25Z" />
+    <path d="M10 8.25v3.5M10 13.75v.01" />
+  </Icon>
+);
