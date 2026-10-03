@@ -16,12 +16,13 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0003](0003-ai-output-trust-boundary.md) | AI output trust boundary: application-located evidence | Accepted (amended 2026-10-01) |
 | [0004](0004-postgres-backed-job-queue.md) | Postgres-backed job queue via `processing_run` | Accepted |
 | [0005](0005-unassigned-documents-and-subject-assignment.md) | Unassigned documents and subject assignment | Accepted |
-| [0006](0006-backend-python-and-fastapi.md) | Backend in Python with FastAPI | Proposed |
-| [0007](0007-database-access-psycopg-plain-sql.md) | Database access with psycopg and plain SQL | Proposed |
-| [0008](0008-sql-migrations-with-yoyo.md) | SQL-file migrations applied by yoyo-migrations | Proposed |
-| [0009](0009-frontend-react-typescript-vite.md) | Frontend with React, TypeScript, Vite | Proposed |
-| [0010](0010-code-first-openapi-contract.md) | Code-first OpenAPI contract with generated types | Proposed |
-| [0011](0011-local-development-and-repository-layout.md) | Monorepo layout and project-local PostgreSQL | Proposed |
+| [0006](0006-backend-python-and-fastapi.md) | Backend in Python with FastAPI | Accepted |
+| [0007](0007-database-access-psycopg-plain-sql.md) | Database access with psycopg and plain SQL | Accepted |
+| [0008](0008-sql-migrations-with-yoyo.md) | SQL-file migrations applied by yoyo-migrations | Accepted |
+| [0009](0009-frontend-react-typescript-vite.md) | Frontend with React, TypeScript, Vite | Accepted |
+| [0010](0010-code-first-openapi-contract.md) | Code-first OpenAPI contract with generated types | Accepted |
+| [0011](0011-local-development-and-repository-layout.md) | Monorepo layout and project-local PostgreSQL | Accepted |
 
-ADR-0006 to ADR-0011 are the technology decisions made in M1. They are `Proposed` until the project
-owner confirms them.
+ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
+accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
+(see [`../milestones/M1.md`](../milestones/M1.md)). Their decisions were not changed.

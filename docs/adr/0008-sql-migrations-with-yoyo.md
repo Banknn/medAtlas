@@ -1,6 +1,6 @@
 # ADR-0008: SQL-file migrations applied by yoyo-migrations
 
-**Status:** Proposed (technology choice made in M1; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner)
 
 ## Context
 AGENTS.md requires explicit, versioned, reproducible migrations and no silent schema changes. ADR-0007

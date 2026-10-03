@@ -738,6 +738,7 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-01 | ADR-0005 accepted. |
 | 2026-10-01 | ADR-0001 to ADR-0004 accepted. Resolved open questions: inferred-fact producers, human-entered facts start unverified, unassigned-document lifecycle (M2 gains assignment history), raw AI input/output retention (M4 gains payload table and purge). |
 | 2026-10-01 | Architecture review: split M5 into M5a/M5b; removed M4 frontend; M2 gains single actor context and no storage interface; relaxed M13 (M12 optional) and M16 (M15 optional) dependencies; enumerations grow by migration. |
+| 2026-10-03 | ADR-0006 to ADR-0011 accepted after checking them against the M1 implementation; no technical decision changed. |
 
 ---
 
@@ -764,6 +765,6 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 **M2: Medical Document Ingestion.** Not started.
 
-M1 is complete. Before M2, the project owner should confirm ADR-0006 to ADR-0011 (the technology
-decisions made in M1). M2 then adds subjects, documents, versions, upload, subject assignment (ADR-0005),
-and the local `app_user`.
+M1 is complete, and ADR-0006 to ADR-0011 (the technology decisions made in M1) were accepted on
+2026-10-03. M2 adds subjects, documents, versions, upload, subject assignment (ADR-0005), and the local
+`app_user`.

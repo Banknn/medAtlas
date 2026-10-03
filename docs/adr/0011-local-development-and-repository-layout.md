@@ -1,6 +1,6 @@
 # ADR-0011: Monorepo layout and local development with a project-local PostgreSQL
 
-**Status:** Proposed (technology choice made in M1; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner)
 
 ## Context
 M1 must fix the repository layout and give every developer a one-command, offline, synthetic-data

@@ -1,6 +1,6 @@
 # ADR-0010: Code-first OpenAPI contract with generated TypeScript types and drift checks
 
-**Status:** Proposed (technology choice made in M1; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner)
 
 ## Context
 ARCHITECTURE section 4 requires an explicit, inspectable API contract between backend and web, with

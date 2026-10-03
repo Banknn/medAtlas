@@ -1,6 +1,6 @@
 # ADR-0006: Backend in Python with FastAPI
 
-**Status:** Proposed (technology choice made in M1; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner)
 
 ## Context
 M1 must choose the backend language, framework, and tooling. The backend must follow the

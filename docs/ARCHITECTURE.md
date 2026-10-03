@@ -407,7 +407,7 @@ Decisions already made in this document are recorded in [`adr/`](adr/README.md):
 subject assignment) are accepted.
 
 The stack (backend, database access, migrations, frontend, API contract, local development) was decided in
-M1: ADR-0006 to ADR-0011 (proposed, awaiting owner confirmation).
+M1: ADR-0006 to ADR-0011 (accepted 2026-10-03).
 
 | Decision | Needed by |
 |---|---|

@@ -1,6 +1,6 @@
 # ADR-0009: Frontend with React, TypeScript, Vite, and a small custom component layer
 
-**Status:** Proposed (technology choice made in M1; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner)
 
 ## Context
 The frontend must be TypeScript, follow `core/ components/ modules/ pages/`, feel like a high-quality

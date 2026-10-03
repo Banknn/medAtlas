@@ -1,6 +1,6 @@
 # ADR-0007: Database access with psycopg and plain SQL, tested against real PostgreSQL
 
-**Status:** Proposed (technology choice made in M1; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner)
 
 ## Context
 AGENTS.md requires an explicit, inspectable database: queries easy to find and read, constraints in the
