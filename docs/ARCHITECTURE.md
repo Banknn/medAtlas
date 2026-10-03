@@ -448,7 +448,7 @@ M1: ADR-0006 to ADR-0011 (accepted 2026-10-03).
 | Decision | Needed by |
 |---|---|
 | Exact row-locking technique and retry-attempt representation (queue approach decided in ADR-0004) | M3 |
-| ~~Document storage implementation~~ | Decided in M2: ADR-0012 (**Proposed**, awaiting owner confirmation) |
+| ~~Document storage implementation~~ | Decided in M2: ADR-0012 (accepted 2026-10-03) |
 | Full-text and vector search approach (default proposal: Postgres built-ins plus a vector extension) | Search milestone |
 | Terminology systems and licensing | Normalization milestone |
 | Authentication and multi-user model | Before any shared deployment |

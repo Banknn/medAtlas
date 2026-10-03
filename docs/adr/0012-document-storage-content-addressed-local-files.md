@@ -1,6 +1,6 @@
 # ADR-0012: Document storage in a local, content-addressed directory
 
-**Status:** Proposed (decision made in M2 as ARCHITECTURE section 13 required; awaiting confirmation by the project owner)
+**Status:** Accepted (2026-10-03, confirmed by the project owner after checking it against the M2 implementation)
 
 ## Context
 M2 must keep the original bytes of every ingested document. ARCHITECTURE sections 2 and 7 already describe

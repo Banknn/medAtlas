@@ -742,7 +742,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-01 | ADR-0001 to ADR-0004 accepted. Resolved open questions: inferred-fact producers, human-entered facts start unverified, unassigned-document lifecycle (M2 gains assignment history), raw AI input/output retention (M4 gains payload table and purge). |
 | 2026-10-01 | Architecture review: split M5 into M5a/M5b; removed M4 frontend; M2 gains single actor context and no storage interface; relaxed M13 (M12 optional) and M16 (M15 optional) dependencies; enumerations grow by migration. |
 | 2026-10-03 | ADR-0006 to ADR-0011 accepted after checking them against the M1 implementation; no technical decision changed. |
-| 2026-10-03 | M2 completed. Document storage decided in ADR-0012 (Proposed, awaiting owner confirmation). Identical bytes uploaded as a new document create a new document (ADR-0005 remedy); within one document they are idempotent. No scope added or removed. |
+| 2026-10-03 | M2 completed. Document storage decided in ADR-0012 (written as Proposed; accepted the same day, see below). Identical bytes uploaded as a new document create a new document (ADR-0005 remedy); within one document they are idempotent. No scope added or removed. |
+| 2026-10-03 | ADR-0012 (document storage) accepted after checking it against the M2 implementation; no technical decision changed. |
 | 2026-10-03 | Thai UI and a TH/EN language switch (Thai by default) added at the project owner's request, pulled forward from section 7 ("multi-language UI"). Smallest slice: translated UI strings and the switch; documents, the API, and date and number formatting are unchanged. No milestone depends on it. |
 | 2026-10-03 | Visual refresh of the whole interface at the project owner's request: side-bar shell, new tokens and components, lists and a history timeline instead of wide tables, form panels opened from the page header, and an IBM Plex typeface (ADR-0009 amendment, **Proposed**). No behaviour, API, or data change; no milestone depends on it. |
 
@@ -773,5 +774,5 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 **M3: Document Parsing & Processing Runs.** Not started.
 
 M1 and M2 are complete. M3 adds the processing run and job queue, the worker process, the deterministic parse
-stage, segments, and the document viewer, on top of M2's documents and versions. ADR-0012 (document storage)
-is `Proposed` and awaits the project owner's confirmation.
+stage, segments, and the document viewer, on top of M2's documents and versions. ADR-0012 (document storage) is
+accepted; the typeface amendment to ADR-0009 is still `Proposed`.
