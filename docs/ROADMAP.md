@@ -27,6 +27,8 @@ concise implementation plan at its start (AGENTS.md §3) and a report at its end
 - Uses **synthetic data only**; normal CI uses **no live LLM**.
 - Records significant decisions as ADRs; updates ARCHITECTURE / DATA-MODEL / AI-ARCHITECTURE if the
   design changes (and flags the change in the report).
+- Updates `docs/PLAYBOOK.md` (the user guide) when it adds, changes, or removes anything users see, and the
+  report says either `Playbook updated` (with the sections) or `Playbook reviewed; no user-facing changes`.
 - Does not build anything listed under that milestone's "Out of scope" or in §3.
 
 ---
@@ -746,6 +748,7 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-03 | ADR-0012 (document storage) accepted after checking it against the M2 implementation; no technical decision changed. |
 | 2026-10-03 | Thai UI and a TH/EN language switch (Thai by default) added at the project owner's request, pulled forward from section 7 ("multi-language UI"). Smallest slice: translated UI strings and the switch; documents, the API, and date and number formatting are unchanged. No milestone depends on it. |
 | 2026-10-03 | Visual refresh of the whole interface at the project owner's request: side-bar shell, new tokens and components, lists and a history timeline instead of wide tables, form panels opened from the page header, and an IBM Plex typeface (ADR-0009 amendment, **Proposed**). No behaviour, API, or data change; no milestone depends on it. |
+| 2026-10-03 | `docs/PLAYBOOK.md` added: a user guide to the application as implemented through M2. From now on every milestone updates it when users see something different, and its report says whether it did (the "Playbook gate" in the milestone skill, mirrored in section 1). No application, API, or data change. |
 
 ---
 

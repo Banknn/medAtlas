@@ -45,9 +45,11 @@ Read the files themselves; do not skim from memory. Do all of this before planni
    doubt, read it.
 7. `docs/milestones/*.md`: at least the dependencies' reports and the most recent one (limitations,
    technical debt, deferred work, pre-existing failures, next-milestone notes).
-8. Git: `git status`, branch, `git log --oneline -10`, `git diff --stat`. Record the starting state.
-9. The existing code in the affected areas and one existing reference module or page, so new code matches
-   naming, layering, comment density, and test style.
+8. `docs/PLAYBOOK.md`, the user guide to the application as it works today: know which user-facing workflows
+   it documents, so you can tell what your milestone changes for users.
+9. Git: `git status`, branch, `git log --oneline -10`, `git diff --stat`. Record the starting state.
+10. The existing code in the affected areas and one existing reference module or page, so new code matches
+    naming, layering, comment density, and test style.
 
 ## 2. Preflight gates: ask first, with a recommendation
 
@@ -76,6 +78,8 @@ Write a concise plan, show it, and proceed unless a gate fired:
   how it will be verified.
 - Affected modules, database, API, AI, frontend, and the tests each needs.
 - Docs to update; any ADR required for a material architecture decision; risks and assumptions.
+- **Playbook impact:** whether the milestone is expected to add, change, or remove anything users see (the
+  gate in section 6), so the Playbook work is planned rather than discovered at the end.
 
 ## 4. Implement
 
@@ -162,6 +166,9 @@ Work incrementally and keep the diff scoped.
   milestone's "out of scope": no later-milestone table, endpoint, module, route, or dependency. Also confirm:
   no real patient data, no secrets, no leftover debugging, no unrelated changes, generated artifacts in sync,
   docs match the code.
+- If the Playbook changed (section 6), check each workflow you wrote or changed against the running
+  application, and check that the interface text it quotes matches the locale files. If you could not run
+  the application, say so in the report instead of implying the steps were tried.
 - **Never claim a check passed unless you ran it in this session and saw it pass.** Record the exact
   command and result. State plainly which checks failed, were skipped, or could not be run, and why,
   including failures that existed before your work. Compiling is not completion.
@@ -172,18 +179,55 @@ Work incrementally and keep the diff scoped.
   `AGENTS.md`: objective, scope (including what was deliberately not done), implementation, architecture
   impact, database changes, API changes, AI changes, tests, verification (commands, actual results, date),
   limitations, technical debt, deferred work, next milestone. Also include acceptance-criteria status (met,
-  partly met, not met, each with evidence), important decisions, and unrun or failed checks.
+  partly met, not met, each with evidence), important decisions, and unrun or failed checks. Include the
+  Playbook outcome line required by the gate below.
 - Update `docs/ROADMAP.md` (the milestone's status, a dated change-log entry, the next-milestone pointer
   as information only), `README.md` if setup or commands changed, `ARCHITECTURE.md`, `DATA-MODEL.md`, and
   `AI-ARCHITECTURE.md` if the design changed (flag it in the report), and the ADR index. Correct any existing
   statement your work made false.
 - Write any new ADR as `Proposed`. Use the real current date, never an invented one.
 
+### Playbook gate (mandatory; resolve it before declaring the milestone complete)
+
+`docs/PLAYBOOK.md` is the user guide to the application as it works today. Decide from the actual diff and
+the running application, not from the plan, whether this milestone:
+
+- adds a new user-facing workflow,
+- changes an existing user-facing workflow,
+- changes validation or restrictions visible to users,
+- changes navigation or page structure,
+- changes terminology users see, or
+- removes or deprecates an existing user-facing capability.
+
+**If any of these applies:**
+
+1. Update `docs/PLAYBOOK.md` in this same milestone.
+2. Add sections for new workflows where needed, following the structure of the existing workflow sections.
+3. Update existing instructions whose behavior changed, including any table of terms or messages whose
+   wording changed.
+4. Remove, or clearly mark as obsolete, the instructions for a workflow that was removed or deprecated.
+5. Do not document implementation details that are irrelevant to users.
+6. Do not document future or planned functionality: describe only what exists when the milestone is complete.
+
+Keep the headings stable and edit the affected sections rather than rewriting the guide. Keep its safety
+boundary and synthetic-data statements intact. Quote interface text exactly as the interface shows it (it
+must match the locale files). Set its "Last updated for milestone" line to this milestone.
+
+**If none applies:** do not change the Playbook merely to satisfy this rule. Read it, confirm it is still
+accurate, and say so.
+
+Either way, record the outcome. The milestone report and your final reply must each state exactly one of:
+
+- `Playbook updated`, followed by the affected sections.
+- `Playbook reviewed; no user-facing changes`.
+
+A milestone report without one of these lines is incomplete.
+
 ## 7. Report, then stop
 
 Reply with: what was implemented; files changed (grouped); database and API changes; tests and checks with
-the commands run and their actual results; acceptance-criteria status; limitations, unrun or failed checks,
-and decisions awaiting the project owner (for example `Proposed` ADRs); and `git status`, noting any
-changes that were there before you started.
+the commands run and their actual results; acceptance-criteria status; the Playbook outcome line (see the
+gate in section 6); limitations, unrun or failed checks, and decisions awaiting the project owner (for
+example `Proposed` ADRs); and `git status`, noting any changes that were there before you started.
 
 Then **stop**. Do not commit or push. Do not start the next milestone, even if the roadmap names it.
