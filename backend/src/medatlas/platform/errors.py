@@ -6,6 +6,7 @@ value.
 """
 
 import logging
+from http import HTTPStatus
 from typing import Any, cast
 
 from fastapi import FastAPI, Request
@@ -17,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from medatlas.platform.request_context import current_request_id
 
 PROBLEM_CONTENT_TYPE = "application/problem+json"
+_PROBLEM_SCHEMA_REF = "#/components/schemas/Problem"
 logger = logging.getLogger("medatlas.errors")
 
 
@@ -125,3 +127,35 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(Exception, _handle_unexpected)
+    _declare_problem_media_type(app)
+
+
+def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI `responses=` entries saying that these statuses carry a `Problem` body."""
+    return {
+        status: {"model": Problem, "description": HTTPStatus(status).phrase} for status in statuses
+    }
+
+
+def _declare_problem_media_type(app: FastAPI) -> None:
+    """Make the generated contract say `application/problem+json` for `Problem` responses.
+
+    FastAPI documents every extra response under the route's own media type (`application/json`),
+    but these bodies are really sent as `application/problem+json` (see `_problem_response`).
+    """
+    generate = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        schema = generate()
+        for path_item in schema.get("paths", {}).values():
+            for operation in path_item.values():
+                if not isinstance(operation, dict):
+                    continue  # a path item can also hold non-operation entries
+                for response in operation.get("responses", {}).values():
+                    content = response.get("content", {})
+                    media = content.get("application/json")
+                    if media and media.get("schema", {}).get("$ref") == _PROBLEM_SCHEMA_REF:
+                        content[PROBLEM_CONTENT_TYPE] = content.pop("application/json")
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]

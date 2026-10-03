@@ -26,7 +26,7 @@ setup: ## Install backend and web dependencies
 	cd web && pnpm install --frozen-lockfile
 
 # --- Database ------------------------------------------------------------------------------------
-.PHONY: db-start db-stop db-status db-reset db-psql migrate
+.PHONY: db-start db-stop db-status db-reset db-psql migrate seed
 db-start: ## Start the project-local PostgreSQL (creates it on first use)
 	scripts/db.sh start
 db-stop: ## Stop the project-local PostgreSQL
@@ -39,6 +39,8 @@ db-psql: ## Open psql on the development database
 	scripts/db.sh psql
 migrate: ## Apply pending database migrations
 	cd backend && uv run python -m medatlas migrate
+seed: ## Load the hand-authored synthetic fixtures (safe to repeat; needs migrate)
+	cd backend && uv run python -m medatlas seed
 
 # --- Run -----------------------------------------------------------------------------------------
 .PHONY: api web

@@ -28,6 +28,9 @@ class Database:
         kwargs: dict[str, Any] = {
             "row_factory": dict_row,
             "connect_timeout": connect_timeout_seconds,
+            # Instants are UTC everywhere (docs/ARCHITECTURE.md section 4). Without this, timestamps
+            # come back in the database server's local time zone.
+            "options": "-c timezone=UTC",
         }
         self._pool: ConnectionPool[Connection] = ConnectionPool(
             url,

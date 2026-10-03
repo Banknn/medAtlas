@@ -47,6 +47,12 @@ def client(settings: Settings) -> Iterator[TestClient]:
 
 
 @pytest.fixture
+def app_client(writable_settings: Settings) -> Iterator[TestClient]:
+    """A client on its own migrated database and storage directory, for tests that write."""
+    yield from make_client(writable_settings)
+
+
+@pytest.fixture
 def unmigrated_client(empty_database_url: str) -> Iterator[TestClient]:
     yield from make_client(Settings(database_url=empty_database_url, environment="test"))
 

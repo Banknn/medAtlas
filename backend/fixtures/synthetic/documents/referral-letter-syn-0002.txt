@@ -1,0 +1,38 @@
+SYNTHETIC DOCUMENT. Fictional patient, clinicians, and clinic. For software testing only.
+
+Riverside Example Clinic
+12 Placeholder Street, Exampleville
+
+2024-06-18
+
+To: Cardiology outpatient service, Example General Hospital
+From: Dr. B. Placeholder
+
+Re: SYN-0002, born June 1971
+
+Dear colleague,
+
+Thank you for seeing this 52-year-old man, whom I am referring for assessment of exertional chest
+tightness.
+
+He first noticed the tightness about three weeks ago, when climbing stairs. It settles within a few
+minutes of rest. It is likely to be related to exertion, but I cannot exclude an ischaemic cause. He
+has had no rest pain and no syncope. An electrocardiogram in clinic last week was reported as normal,
+with no evidence of acute ischaemia.
+
+Background: hypertension since 2015, type 2 diabetes since 2019, and a past history of smoking
+(stopped around 2014). There is a family history of heart disease: his father had a myocardial
+infarction at 58.
+
+Current medication: amlodipine 10 mg once daily (increased last month), metformin 1000 mg twice
+daily, and aspirin 75 mg once daily, which I started yesterday pending your review.
+
+I would be grateful for your assessment and advice on further investigation. He has no known drug
+allergies.
+
+Yours sincerely,
+
+Dr. B. Placeholder
+Riverside Example Clinic
+
+Synthetic letter. Invented content.

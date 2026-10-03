@@ -44,3 +44,12 @@ def test_constraints_are_enforced_by_the_database(db: Database) -> None:
         conn.execute("INSERT INTO probe VALUES (1)")
     with pytest.raises(psycopg.errors.UniqueViolation), db.transaction() as conn:
         conn.execute("INSERT INTO probe VALUES (1)")
+
+
+def test_connections_use_utc_whatever_the_database_server_is_set_to(db: Database) -> None:
+    with db.transaction() as conn:
+        row = conn.execute("SHOW TimeZone").fetchone()
+        instant = conn.execute("SELECT now() AS instant").fetchone()
+    assert row == {"TimeZone": "UTC"}
+    assert instant is not None
+    assert instant["instant"].utcoffset().total_seconds() == 0

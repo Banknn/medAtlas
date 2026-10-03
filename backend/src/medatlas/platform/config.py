@@ -6,10 +6,15 @@ Every setting is listed here, with its name, type, and default. There is no hidd
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 ENV_PREFIX = "MEDATLAS_"
 ENVIRONMENTS = ("development", "test", "production")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+# The repository root, so the default storage directory does not depend on the working directory.
+# `.local/` is git-ignored (ADR-0011).
+DEFAULT_STORAGE_DIR = Path(__file__).resolve().parents[4] / ".local" / "storage"
 
 
 class ConfigError(Exception):
@@ -23,6 +28,8 @@ class Settings:
     log_level: str = "INFO"
     db_pool_max_size: int = 10
     db_connect_timeout_seconds: int = 3
+    storage_dir: Path = DEFAULT_STORAGE_DIR
+    max_upload_bytes: int = 10 * 1024 * 1024
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -64,6 +71,8 @@ class Settings:
         connect_timeout = read_positive_int(
             "DB_CONNECT_TIMEOUT_SECONDS", cls.db_connect_timeout_seconds
         )
+        max_upload_bytes = read_positive_int("MAX_UPLOAD_BYTES", cls.max_upload_bytes)
+        storage_dir = Path(read("STORAGE_DIR") or DEFAULT_STORAGE_DIR)
 
         if problems:
             raise ConfigError("; ".join(problems))
@@ -73,4 +82,6 @@ class Settings:
             log_level=log_level,
             db_pool_max_size=pool_max,
             db_connect_timeout_seconds=connect_timeout,
+            storage_dir=storage_dir,
+            max_upload_bytes=max_upload_bytes,
         )

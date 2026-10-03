@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from medatlas.platform.config import ConfigError, Settings
+from medatlas.platform.config import DEFAULT_STORAGE_DIR, ConfigError, Settings
 
 VALID = {"MEDATLAS_DATABASE_URL": "postgresql://u:p@localhost:5432/db"}
 
@@ -26,6 +28,25 @@ def test_explicit_values_are_read() -> None:
         "DEBUG",
         3,
     )
+
+
+def test_storage_and_upload_settings_have_defaults_and_can_be_set() -> None:
+    defaults = Settings.from_env(VALID)
+    assert defaults.max_upload_bytes == 10 * 1024 * 1024
+    assert defaults.storage_dir == DEFAULT_STORAGE_DIR
+    assert DEFAULT_STORAGE_DIR.name == "storage"
+    assert DEFAULT_STORAGE_DIR.parent.name == ".local"
+
+    custom = Settings.from_env(
+        {**VALID, "MEDATLAS_STORAGE_DIR": "/data/blobs", "MEDATLAS_MAX_UPLOAD_BYTES": "2048"}
+    )
+    assert custom.storage_dir == Path("/data/blobs")
+    assert custom.max_upload_bytes == 2048
+
+
+def test_an_invalid_upload_limit_is_reported() -> None:
+    with pytest.raises(ConfigError, match="MEDATLAS_MAX_UPLOAD_BYTES"):
+        Settings.from_env({**VALID, "MEDATLAS_MAX_UPLOAD_BYTES": "lots"})
 
 
 def test_missing_database_url_is_an_error() -> None:

@@ -6,12 +6,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from medatlas import __version__
+from medatlas.document.client.blob_store import BlobStore
+from medatlas.document.controller import document_controller
 from medatlas.health.controller import health_controller
 from medatlas.platform.config import Settings
 from medatlas.platform.db import Database
 from medatlas.platform.errors import install_error_handlers
 from medatlas.platform.logging import configure_logging
 from medatlas.platform.request_context import RequestContextMiddleware
+from medatlas.subject.controller import subject_controller
 
 API_PREFIX = "/api/v1"
 
@@ -44,7 +47,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.db = db
+    app.state.blob_store = BlobStore(settings.storage_dir)  # touches no files until first use
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health_controller.router, prefix=API_PREFIX)
+    app.include_router(subject_controller.router, prefix=API_PREFIX)
+    app.include_router(document_controller.router, prefix=API_PREFIX)
     return app

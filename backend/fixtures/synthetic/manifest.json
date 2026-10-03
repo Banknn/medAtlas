@@ -1,0 +1,61 @@
+{
+  "label": "hand-authored-fixtures-v1",
+  "subjects": [
+    {
+      "key": "syn-0001",
+      "display_label": "SYN-0001",
+      "recorded_sex": "female",
+      "birth_date": { "value": "1958", "precision": "year" }
+    },
+    {
+      "key": "syn-0002",
+      "display_label": "SYN-0002",
+      "recorded_sex": "male",
+      "birth_date": { "value": "1971-06", "precision": "month" }
+    },
+    {
+      "key": "syn-0003",
+      "display_label": "SYN-0003",
+      "recorded_sex": "female",
+      "birth_date": { "value": "1990-02-14", "precision": "day" }
+    }
+  ],
+  "documents": [
+    {
+      "file": "documents/discharge-summary-syn-0001.txt",
+      "document_type": "discharge_summary",
+      "source_description": "Synthetic discharge summary, Example General Hospital",
+      "subject": "syn-0001"
+    },
+    {
+      "file": "documents/lab-report-syn-0001.txt",
+      "document_type": "lab_report",
+      "source_description": "Synthetic laboratory report, Example General Hospital",
+      "subject": "syn-0001"
+    },
+    {
+      "file": "documents/progress-note-syn-0002.md",
+      "document_type": "note",
+      "source_description": "Synthetic outpatient progress note, Riverside Example Clinic",
+      "subject": "syn-0002"
+    },
+    {
+      "file": "documents/referral-letter-syn-0002.txt",
+      "document_type": "letter",
+      "source_description": "Synthetic referral letter, Riverside Example Clinic",
+      "subject": "syn-0002"
+    },
+    {
+      "file": "documents/clinic-note-syn-0003.md",
+      "document_type": "note",
+      "source_description": "Synthetic follow-up note, Lakeside Example Practice",
+      "subject": "syn-0003"
+    },
+    {
+      "file": "documents/unattributed-discharge-summary.txt",
+      "document_type": "discharge_summary",
+      "source_description": "Synthetic discharge summary whose subject is not stated",
+      "subject": null
+    }
+  ]
+}

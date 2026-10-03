@@ -1,0 +1,78 @@
+"""Assigning and reassigning a document's subject (ADR-0005, docs/DATA-MODEL.md section 3.2a).
+
+Assignment is always an explicit user action recorded in an append-only history. Nothing here (or
+anywhere) infers, suggests, or silently changes a document's subject.
+"""
+
+from uuid import UUID
+
+from medatlas.document.repo import assignment_repo, document_repo
+from medatlas.document.service import document_service
+from medatlas.document.type.document import DocumentAssignment
+from medatlas.platform.actor import Actor
+from medatlas.platform.db import Database
+from medatlas.platform.errors import AppError
+from medatlas.subject.service import subject_service
+
+
+def create_assignment(
+    db: Database,
+    actor: Actor,
+    document_id: UUID,
+    *,
+    action: str,
+    subject_id: UUID,
+    reason: str | None,
+) -> DocumentAssignment:
+    """Record an `assign` (document has no subject) or a `reassign` (it has one, reason required).
+
+    The document row is locked first, so two people cannot both assign the same document, and the
+    history row and the document's new subject are written in one transaction.
+    """
+    cleaned_reason = (reason or "").strip() or None
+    with db.transaction() as conn:
+        state = document_repo.lock(conn, document_id)
+        if state is None:
+            raise AppError("document_not_found", "Document not found", status_code=404)
+
+        previous_subject_id: UUID | None = None
+        if action == "assign":
+            if state.subject_state != "unassigned":
+                raise AppError(
+                    "document_already_assigned",
+                    "The document already has a subject; use reassign",
+                    status_code=409,
+                )
+        else:
+            if state.subject_state != "assigned":
+                raise AppError(
+                    "document_not_assigned",
+                    "The document has no subject; use assign",
+                    status_code=409,
+                )
+            if cleaned_reason is None:
+                raise AppError(
+                    "reason_required", "A reason is required to reassign", status_code=422
+                )
+            if state.subject_id == subject_id:
+                raise AppError(
+                    "subject_unchanged", "The document already has this subject", status_code=409
+                )
+            previous_subject_id = state.subject_id
+            # Reassignment is allowed only while no subject-attributed derived data exists for the
+            # document (no facts, chunks, embeddings, interpretations, or evidence links; DATA-MODEL
+            # 3.2a). M2 creates no such data, so there is nothing to check yet. Every milestone that
+            # introduces one of those must add its check here, with a test, before it ships.
+
+        subject_service.ensure_exists(conn, subject_id)
+        assignment = assignment_repo.insert(
+            conn,
+            document_id=document_id,
+            action=action,
+            previous_subject_id=previous_subject_id,
+            subject_id=subject_id,
+            assigned_by=actor.user_id,
+            reason=cleaned_reason,
+        )
+        document_repo.set_subject(conn, document_id, subject_id)
+        return document_service.with_assignment_labels(conn, [assignment])[0]

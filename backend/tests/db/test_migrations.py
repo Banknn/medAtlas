@@ -24,6 +24,27 @@ def test_applied_migrations_are_recorded(empty_database_url: str) -> None:
     assert [row[0] for row in rows] == migrations.available_ids()
 
 
+def test_migrations_create_only_the_tables_the_milestones_so_far_need(
+    migrated_database_url: str,
+) -> None:
+    """A scope guard: a table that belongs to a later milestone must not appear early."""
+    with psycopg.connect(migrated_database_url) as conn:
+        rows = conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+        ).fetchall()
+    tables = {row[0] for row in rows}
+    ledger = {name for name in tables if name.startswith(("_yoyo", "yoyo"))}
+    assert tables - ledger == {
+        "app_user",  # M2
+        "synthetic_batch",  # M2
+        "subject",  # M2
+        "document",  # M2
+        "document_version",  # M2
+        "document_subject_assignment",  # M2
+    }
+    assert ledger == {"_yoyo_migration", "_yoyo_log", "_yoyo_version", "yoyo_lock"}
+
+
 def test_migration_files_follow_the_naming_and_forward_only_conventions() -> None:
     files = sorted(Path(migrations.MIGRATIONS_DIR).iterdir())
     names = [f.name for f in files]

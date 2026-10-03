@@ -1,0 +1,45 @@
+SYNTHETIC DOCUMENT. Fictional patient, hospital, and events. For software testing only.
+
+EXAMPLE GENERAL HOSPITAL
+DISCHARGE SUMMARY
+
+Patient identifier: SYN-0001
+Sex: Female
+Year of birth: 1958
+Admitted: 2024-03-04
+Discharged: 2024-03-09
+Attending physician: Dr. A. Placeholder
+
+REASON FOR ADMISSION
+Four days of productive cough, fever, and breathlessness on exertion. She reported feeling
+unwell for about a week before presenting.
+
+DIAGNOSES
+1. Community-acquired pneumonia, right lower lobe.
+2. Type 2 diabetes mellitus (known, diagnosed 2016).
+3. Hypertension (known).
+4. Possible mild chronic kidney disease; to be confirmed with repeat creatinine as an outpatient.
+
+HOSPITAL COURSE
+Chest radiograph on admission showed right lower lobe consolidation. There was no pleural effusion.
+She was treated with intravenous amoxicillin-clavulanate for three days and then switched to oral
+therapy. Fever resolved by day 3. Oxygen saturation improved from 91% on room air to 96% on room air
+at discharge. Blood cultures showed no growth. There was no evidence of sepsis.
+
+Metformin was held on admission because of reduced oral intake and restarted on 2024-03-07.
+Her blood pressure was 148/92 mmHg on admission and 132/80 mmHg at discharge.
+
+MEDICATIONS ON DISCHARGE
+- Amoxicillin-clavulanate 500 mg / 125 mg orally three times daily for 4 more days
+- Metformin 500 mg orally twice daily (resumed)
+- Ramipril 5 mg orally once daily (dose increased from 2.5 mg during this admission)
+- Atorvastatin 20 mg orally at night (unchanged)
+
+ALLERGIES
+Penicillin allergy was recorded as "none known" on admission. No reaction occurred during treatment.
+
+FOLLOW-UP
+Review with the family physician in two weeks. Repeat chest radiograph in six weeks to confirm
+resolution. Repeat serum creatinine and HbA1c at the first follow-up visit.
+
+Dictated and signed electronically. Synthetic text.

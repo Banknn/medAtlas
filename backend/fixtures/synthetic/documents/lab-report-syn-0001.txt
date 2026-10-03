@@ -1,0 +1,38 @@
+SYNTHETIC DOCUMENT. Fictional patient, laboratory, and results. For software testing only.
+
+EXAMPLE GENERAL HOSPITAL: CLINICAL LABORATORY
+LABORATORY REPORT
+
+Patient identifier: SYN-0001
+Collected: 2024-03-04 08:15
+Reported: 2024-03-04 10:02
+
+HAEMATOLOGY
+Test                          Result    Unit       Reference range    Flag
+Haemoglobin                   118       g/L        120 - 155          Low
+White cell count              13.8      x10^9/L    4.0 - 11.0         High
+Neutrophils                   10.9      x10^9/L    1.8 - 7.5          High
+Platelets                     312       x10^9/L    150 - 400
+
+BIOCHEMISTRY
+Test                          Result    Unit       Reference range    Flag
+Sodium                        136       mmol/L     135 - 145
+Potassium                     4.3       mmol/L     3.5 - 5.2
+Creatinine                    104       umol/L     45 - 90            High
+eGFR                          52        mL/min/1.73m2   >= 60         Low
+Glucose (random)              11.2      mmol/L     3.9 - 7.8          High
+C-reactive protein            146       mg/L       < 5                High
+
+Comment: Raised inflammatory markers are consistent with the clinical picture of infection. The
+creatinine may reflect dehydration; repeat when well.
+
+Collected: 2024-03-18 09:40
+Reported: 2024-03-18 11:30
+
+Test                          Result    Unit       Reference range    Flag
+Creatinine                    92        umol/L     45 - 90            High
+eGFR                          61        mL/min/1.73m2   >= 60
+HbA1c                         58        mmol/mol   < 48               High
+C-reactive protein            6         mg/L       < 5                High
+
+Synthetic report. Values were invented and are not derived from any real person.

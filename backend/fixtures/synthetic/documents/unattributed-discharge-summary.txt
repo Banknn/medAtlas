@@ -1,0 +1,23 @@
+SYNTHETIC DOCUMENT. Fictional patient and hospital. For software testing only.
+
+EXAMPLE GENERAL HOSPITAL
+DISCHARGE SUMMARY
+
+Patient identifier: (not legible on the scanned cover sheet)
+Admitted: 2024-07-02
+Discharged: 2024-07-05
+
+DIAGNOSES
+1. Acute exacerbation of asthma.
+2. No evidence of pneumonia on chest radiograph.
+
+SUMMARY
+Presented with wheeze and breathlessness after a viral illness. Treated with nebulised salbutamol
+and a short course of oral prednisolone 40 mg daily for five days. Peak flow improved from 210 to
+390 L/min. Discharged on her usual inhalers.
+
+FOLLOW-UP
+Review with the family physician within one week.
+
+Which patient this belongs to is not stated in the source. It must be assigned by a person.
+Synthetic text. Invented content.

@@ -3,6 +3,8 @@
 Rules enforced:
 - controller -> service -> repo. Controllers never import repos; services never import controllers;
   repos never import services or controllers; types import no other layer.
+- `client` (adapters for external I/O such as file storage, docs/ARCHITECTURE.md section 3.1) may be
+  used by services, and handed to them by controllers, but imports no repo, service, or controller.
 - Services contain no HTTP concerns (no fastapi/starlette imports).
 - A module never imports another module's repo (cross-module access goes through services).
 """
@@ -11,12 +13,13 @@ import ast
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "medatlas"
-LAYERS = ("type", "repo", "service", "controller")
+LAYERS = ("type", "repo", "service", "controller", "client")
 FORBIDDEN_LAYERS = {
-    "type": {"repo", "service", "controller"},
-    "repo": {"service", "controller"},
+    "type": {"repo", "service", "controller", "client"},
+    "repo": {"service", "controller", "client"},
     "service": {"controller"},
     "controller": {"repo"},
+    "client": {"repo", "service", "controller"},
 }
 HTTP_LIBRARIES = {"fastapi", "starlette"}
 
@@ -70,7 +73,7 @@ def test_layers_only_depend_downwards() -> None:
 def test_services_and_repos_contain_no_http_concerns() -> None:
     violations = []
     for _, layer, path in _layer_files():
-        if layer in {"service", "repo", "type"}:
+        if layer in {"service", "repo", "type", "client"}:
             for imported in _imports(path):
                 # pydantic response models in type/ are allowed; HTTP frameworks are not
                 if imported.split(".")[0] in HTTP_LIBRARIES:

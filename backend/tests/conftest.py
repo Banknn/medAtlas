@@ -8,6 +8,7 @@ import os
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -27,12 +28,24 @@ def _with_database(url: str, name: str) -> str:
     return urlunsplit(parts._replace(path=f"/{name}"))
 
 
+def _database_name(url: str) -> str:
+    return urlsplit(url).path.lstrip("/")
+
+
 @contextmanager
-def temporary_database() -> Iterator[str]:
-    """Create an empty, uniquely named database; drop it afterwards. Yields its URL."""
+def temporary_database(template: str | None = None) -> Iterator[str]:
+    """Create a uniquely named database (empty, or a copy of `template`); drop it afterwards.
+
+    Yields its URL. A template database must have no open connections while it is copied.
+    """
     name = f"medatlas_test_{uuid.uuid4().hex[:12]}"
+    create = sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name))
+    if template is not None:
+        create = sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+            sql.Identifier(name), sql.Identifier(template)
+        )
     with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        admin.execute(create)
     try:
         yield _with_database(ADMIN_URL, name)
     finally:
@@ -57,6 +70,37 @@ def migrated_database_url() -> Iterator[str]:
         yield url
 
 
+@pytest.fixture(scope="session")
+def migrated_template_name() -> Iterator[str]:
+    """The name of a migrated database that is only ever copied, never connected to by tests."""
+    with temporary_database() as url:
+        migrations.apply_pending(url)
+        yield _database_name(url)
+
+
 @pytest.fixture
-def settings(migrated_database_url: str) -> Settings:
-    return Settings(database_url=migrated_database_url, environment="test", log_level="INFO")
+def writable_database_url(migrated_template_name: str) -> Iterator[str]:
+    """A private, freshly migrated database for one test that writes data (a quick copy)."""
+    with temporary_database(template=migrated_template_name) as url:
+        yield url
+
+
+@pytest.fixture
+def settings(migrated_database_url: str, tmp_path: Path) -> Settings:
+    return Settings(
+        database_url=migrated_database_url,
+        environment="test",
+        log_level="INFO",
+        storage_dir=tmp_path / "storage",
+    )
+
+
+@pytest.fixture
+def writable_settings(writable_database_url: str, tmp_path: Path) -> Settings:
+    """Settings for a test that writes: its own database and its own storage directory."""
+    return Settings(
+        database_url=writable_database_url,
+        environment="test",
+        log_level="INFO",
+        storage_dir=tmp_path / "storage",
+    )
