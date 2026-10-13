@@ -4,11 +4,13 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M3 (Document Parsing & Processing Runs) is complete.** You can create synthetic subjects, upload
+Status: **M4 (AI Foundation & Evaluation Harness) is complete.** You can create synthetic subjects, upload
 synthetic documents (text and Markdown), keep every version of a document exactly as uploaded, download the
 originals, assign documents to subjects with a recorded history, and have a background worker split a version
-into sections and paragraphs so it can be read in the app. Nothing is interpreted, extracted, or searched yet.
-See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+into sections and paragraphs so it can be read in the app. Behind the scenes there is now a provider-neutral AI
+layer (offline fake and replay providers only; no real model is connected) and a small evaluation harness you
+run from the command line. Nothing in the application calls a model, and nothing is interpreted, extracted, or
+searched yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -20,7 +22,8 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System, modules, API, testing, local development |
 | [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) | Conceptual data model |
 | [`docs/PARSING.md`](docs/PARSING.md) | How a document becomes sections and paragraphs: segment kinds, paths, parsers |
-| [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained |
+| [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained, and the provider interface |
+| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval` |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestone plan |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
 | [`docs/milestones/`](docs/milestones/) | What each completed milestone delivered |
@@ -28,7 +31,7 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 ## Repository layout
 
 ```text
-backend/    Python API and worker (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/, tests/
+backend/    Python API and worker (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/ (synthetic documents, the evaluation dataset, recorded AI answers), tests/
 web/        TypeScript app (src/{core,components,modules,pages})
 openapi/    the committed API contract (generated from the backend)
 scripts/    db.sh: the project-local PostgreSQL
@@ -61,8 +64,9 @@ make worker              # the background worker that parses documents (needed f
 make web                 # web app on http://127.0.0.1:5173
 ```
 
-If you already have a development database from an earlier milestone, run `make migrate` again: M3 adds two
-tables, and the **System status** page reports the schema as out of date until you do.
+If you already have a development database from an earlier milestone, run `make migrate` again: M4 adds seven
+tables (the record of AI calls and the evaluation harness), and the **System status** page reports the schema as
+out of date until you do.
 
 Open <http://127.0.0.1:5173>. The interface is in Thai by default; the **TH / EN** switch in the header changes
 it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages; open a
@@ -76,6 +80,15 @@ curl -F "file=@note.txt;type=text/plain" -F document_type=note http://127.0.0.1:
 curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/parse   # 202: queued
 curl "http://127.0.0.1:8000/api/v1/processing-runs?document_version_id=<version-id>"             # its status
 curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/segments         # the result
+```
+
+Developer commands for the AI layer (they need a migrated database; details in
+[`docs/EVALUATION.md`](docs/EVALUATION.md)):
+
+```bash
+make eval                                                           # run the toy dataset over recorded answers
+cd backend && uv run python -m medatlas ai show <invocation-id>     # one AI call's record (add --payload for its text)
+cd backend && uv run python -m medatlas ai purge --older-than-days 30   # clear the stored text of old calls
 ```
 
 The API contract is [`openapi/openapi.json`](openapi/openapi.json). Uploaded files are kept in
@@ -95,6 +108,7 @@ Stop the database with `make db-stop`. `make db-reset` destroys and recreates it
 | `make migrate` | Apply pending migrations |
 | `make seed` | Load the synthetic fixtures in `backend/fixtures/synthetic/` (safe to repeat; run `make migrate` first) |
 | `make worker` | Run the worker that executes queued processing runs (parsing); Ctrl-C finishes the current run and stops |
+| `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
 | `make db-psql` | Open `psql` on the development database |
 
@@ -107,6 +121,7 @@ All configuration is through environment variables (see [`.env.example`](.env.ex
 refuses to start with a clear message if `MEDATLAS_DATABASE_URL` is missing or invalid. The web dev
 server proxies `/api` to the API, so no CORS setup is needed in development. `MEDATLAS_STORAGE_DIR` and
 `MEDATLAS_MAX_UPLOAD_BYTES` control where uploaded documents are kept and how large they may be.
+`MEDATLAS_AI_PAYLOAD_RETENTION_DAYS` (unset by default) is how long `ai purge` keeps the raw output of AI calls.
 
 ## Working on the project
 

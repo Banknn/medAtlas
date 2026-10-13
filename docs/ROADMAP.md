@@ -4,7 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1, M2, and M3 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1 to M4 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -239,6 +239,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 
 ### M4: AI Foundation & Evaluation Harness
 
+*Status: complete (2026-10-13). See [`milestones/M4.md`](milestones/M4.md).*
+
 - **Objective.** Build the safe, replaceable AI layer and the means to measure AI behavior, before any
   medical AI feature exists.
 - **Value.** *Developer:* a provider-neutral interface, deterministic offline providers, recorded
@@ -265,6 +267,9 @@ Tests · Deliverables · Out of scope · Depends on.**
   immutability; purge clears payloads and leaves invocation metadata intact; rendered input is not stored
   unless capture is enabled; evaluation runner reproducibility; invocation records contain what AI-ARCHITECTURE §13
   requires.
+  *Clarified 2026-10-13 (see §6): the last item is verified for the §13 questions that M4's own entities answer. The
+  links through `processing_run`, `source_span`/`evidence_link`, and `verification_decision`/`fact` are verified by the
+  milestones that introduce those entities (M5a, M6).*
 - **Deliverables.** Documented provider interface; example recorded (synthetic) interactions; evaluation
   harness docs; provider ADR; migrations; `docs/milestones/M4.md`.
 - **Out of scope.** Facts, extraction, source spans, medical prompts, embeddings, retrieval, agents,
@@ -311,6 +316,12 @@ Tests · Deliverables · Out of scope · Depends on.**
 - **Out of scope.** Observation and medication facts, temporal fields and resolution, verify/correct/
   reject, `verification_decision`, terminology, procedure and event facts, rule-based extractors,
   inferred facts, relations, search, interpretations.
+- **Inherited from M4 (clarification of 2026-10-13, §6).** The `processing_run_id` link on `ai_invocation` (added by
+  migration), the run-level validation summary, and the `domain_invalid` outcome. Before any model-backed stage
+  ships, M5a must resolve the conflict between ADR-0013's handler contract (the handler runs inside the transaction
+  that marks the run `succeeded`) and ADR-0014's rule that a model is never called inside a transaction, by an
+  amendment to ADR-0013 or a superseding ADR that is designed, tested through the worker, and accepted by the
+  project owner. It must also select the first real provider by ADR.
 - **Depends on.** M4.
 
 ---
@@ -753,6 +764,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-03 | `docs/PLAYBOOK.md` added: a user guide to the application as implemented through M2. From now on every milestone updates it when users see something different, and its report says whether it did (the "Playbook gate" in the milestone skill, mirrored in section 1). No application, API, or data change. |
 | 2026-10-13 | M3 completed. The claiming technique and attempt representation that ADR-0004 left to M3 are written up in ADR-0013 (written as Proposed; accepted the same day, see below). Text-based PDF parsing was not built (no ADR-approved library) and is listed in section 7. No scope added or removed. |
 | 2026-10-13 | ADR-0013 (processing runs and the worker) and the typeface amendment to ADR-0009 (IBM Plex, already shipped in M2) accepted by the project owner at the close of M3, after checking them against the implementation; no technical decision changed. |
+| 2026-10-13 | M4 completed. ADR-0014 (the AI provider interface, prompt registry, invocation recording, and evaluation harness) was accepted by the project owner the same day, on condition that it record its conflict with ADR-0013's worker-handler contract and the design constraint that places on M5a (see the next entry). **Work explicitly deferred out of M4**, not built and not removed from the plan: (1) the run link, `ai_invocation.processing_run_id`, to M5a; (2) the document-location link (`fact`, `source_span`, `evidence_link`), to M5a; (3) the verification link (`verification_decision`, to M6; `fact_revision` and fact state, to M5a); (4) the run-level validation summary on `processing_run`, to M5a. Also built smaller than the scope's ceiling: no real provider adapter (optional in the roadmap; selecting one is an ADR at M5a) and embeddings as a declared capability flag only, with no `embed` method (M12). |
+| 2026-10-13 | **Clarification of M4's test line** "invocation records contain what AI-ARCHITECTURE §13 requires", approved by the project owner. It is verified for the §13 questions whose answer lives in an entity M4 builds (`ai_invocation`, `prompt_version`, `ai_invocation_payload`): which model and provider; which prompt and version; what was provided as input; what the model returned; when and how long; and, per call, whether it passed validation and which layer rejected it. The other questions are answered through entities that the earliest-milestone table (§3) assigns to later milestones, so each link is verified by the milestone that introduces the entity, not by M4: which extraction method (the run link) and the run-level validation summary, M5a; which document and location, M5a; verified or corrected and by whom, M6 (with `fact_revision`, M5a); current state, M5a. The criterion is not lowered or dropped: `tests/db/test_provenance_conformance.py` holds the map of all ten questions, checked against §13, so a question cannot be added or forgotten without a test failing. M5a inherits the run link and the run-level summary (see its entry) and must resolve the ADR-0013/ADR-0014 transaction conflict before any model-backed stage ships. |
 
 ---
 
@@ -779,9 +792,20 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 ## 8. Next Milestone to Implement
 
-**M4: AI Foundation & Evaluation Harness.** Not started.
+**M5a: Structured Extraction: Conditions End to End.** Not started.
 
-M1, M2, and M3 are complete. M4 adds the provider-neutral AI layer, fake and replay providers, the prompt registry,
-invocation records, and the minimal evaluation harness, on top of M3's processing runs. No ADR is `Proposed`:
-ADR-0013 and the typeface amendment to ADR-0009 were accepted on 2026-10-13. M4 should read ADR-0013's note that
-the fixed run lease suits only stages shorter than ten minutes (M5a, which makes model calls, must revisit it).
+M1 to M4 are complete. M5a is the first milestone that makes a model call from a pipeline stage. Things its plan
+should pick up from earlier reports (information; the binding statements are in its entry and in §6):
+
+- **ADR-0014 is Accepted** (2026-10-13) and M5a builds on it. M4 selected no real provider, so M5a must select the first
+  provider and model, and decide whether any AI framework is used, by ADR.
+- **The transaction conflict is M5a's to resolve first.** ADR-0013's worker runs a stage handler inside the
+  transaction that marks the run `succeeded`; ADR-0014 forbids a model call inside any transaction. M5a must design
+  and test the resolution, record it as an accepted amendment to ADR-0013 (or a superseding ADR), and only then
+  implement a model-backed stage. The rule is not relaxed. The fixed 10-minute lease is part of the same design.
+- `ai_invocation` has no `processing_run_id` yet; M5a adds it, the run-level validation summary, and the
+  `domain_invalid` outcome, by migration (`0010` or later: `0008` and `0009` are applied).
+- The standing obligation from M2 and M3 applies: facts are the first subject-attributed derived data, so M5a must add
+  its check to the reassign workflow (`document/service/assignment_service.py`) with a test.
+- The interface has not met a real provider; expect to amend it (ADR-0014 lists what may be missing).
+- `tests/db/test_provenance_conformance.py` must be updated in the same commit that adds the run link.

@@ -51,6 +51,10 @@ web: ## Run the web dev server on http://127.0.0.1:5173 (proxies /api to the API
 worker: ## Run the worker that executes queued processing runs, such as parsing (Ctrl-C to stop)
 	cd backend && uv run python -m medatlas worker
 
+.PHONY: eval
+eval: ## Run the smoke evaluation over recorded answers and print its scores (needs migrate)
+	cd backend && uv run python -m medatlas eval run
+
 # --- API contract --------------------------------------------------------------------------------
 .PHONY: api-spec
 api-spec: ## Regenerate openapi/openapi.json and the web API types after changing the API

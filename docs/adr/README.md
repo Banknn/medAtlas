@@ -23,7 +23,8 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0010](0010-code-first-openapi-contract.md) | Code-first OpenAPI contract with generated types | Accepted |
 | [0011](0011-local-development-and-repository-layout.md) | Monorepo layout and project-local PostgreSQL | Accepted |
 | [0012](0012-document-storage-content-addressed-local-files.md) | Document storage in a local, content-addressed directory | Accepted |
-| [0013](0013-processing-runs-and-the-worker.md) | Processing runs, the worker, and how stages are handed to it | Accepted |
+| [0013](0013-processing-runs-and-the-worker.md) | Processing runs, the worker, and how stages are handed to it | Accepted (dated pointer to ADR-0014 added 2026-10-13) |
+| [0014](0014-ai-provider-interface-and-invocation-recording.md) | The AI provider interface, prompt registry, invocation recording, and evaluation harness | Accepted |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -40,4 +41,11 @@ own decision is unchanged). Its decisions were not changed. It notes that the fi
 stages shorter than that, which M5a (model calls) must revisit.
 
 The typeface amendment to ADR-0009 (2026-10-03) was written as `Proposed` in M2 and accepted by the project owner
-on 2026-10-13. The fonts had already shipped with M2, so accepting it changed no code. No ADR is `Proposed` now.
+on 2026-10-13. The fonts had already shipped with M2, so accepting it changed no code.
+
+ADR-0014 was written in M4 as `Proposed` and accepted by the project owner on 2026-10-13, on the condition that it
+record a conflict it has with ADR-0013: ADR-0013's worker hands a stage handler the open transaction, so a handler
+cannot call a model without breaking ADR-0014's rule that a model is never called inside a transaction. ADR-0014 now
+records that conflict and makes resolving it (by an accepted amendment to ADR-0013 or a superseding ADR, designed and
+tested) a requirement of M5a before any model-backed stage is implemented; ADR-0013 carries a dated pointer to it.
+Its decisions were not changed. It also records that M4 selects no real provider. No ADR is `Proposed` now.

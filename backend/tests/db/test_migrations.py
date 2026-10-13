@@ -43,6 +43,13 @@ def test_migrations_create_only_the_tables_the_milestones_so_far_need(
         "document_subject_assignment",  # M2
         "processing_run",  # M3
         "segment",  # M3
+        "prompt_version",  # M4
+        "ai_invocation",  # M4
+        "ai_invocation_payload",  # M4
+        "eval_dataset",  # M4
+        "eval_case",  # M4
+        "eval_run",  # M4
+        "eval_result",  # M4
     }
     assert ledger == {"_yoyo_migration", "_yoyo_log", "_yoyo_version", "yoyo_lock"}
 

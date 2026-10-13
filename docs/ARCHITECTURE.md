@@ -5,8 +5,8 @@ data model is in [`DATA-MODEL.md`](DATA-MODEL.md); AI design is in [`AI-ARCHITEC
 engineering rules are in [`/AGENTS.md`](../AGENTS.md).
 
 **Status:** a design that is implemented one milestone at a time. M1 (foundation), M2 (document
-ingestion), and M3 (parsing and processing runs) are implemented; everything else described here is still a
-plan. What exists is in
+ingestion), M3 (parsing and processing runs), and M4 (the AI foundation and evaluation harness) are implemented;
+everything else described here is still a plan. What exists is in
 [`milestones/`](milestones/). Modules, tables, and endpoints are created **only at the milestone that needs
 them** (AGENTS.md §3). Where this document names a technology as a "default", it is a proposal that must be
 confirmed by an ADR before use.
@@ -93,7 +93,8 @@ external systems (AI providers, file storage):
 
 `client/` is a refinement of AGENTS.md, not a conflict with it. It keeps outbound I/O separate from
 `repo/` (which is database-only). It exists since M2, where `document/client/blob_store.py` is the one
-place document bytes are read and written (ADR-0012).
+place document bytes are read and written (ADR-0012), and in `ai/client/` since M4, where the offline providers live.
+No service imports a `client`; the entry point and tests choose the adapter and hand it in.
 
 ### 3.2 Candidate modules
 
@@ -108,7 +109,7 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `subject` | Synthetic subjects | Small. Identity rules in DATA-MODEL. Implemented in M2. |
 | `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implemented documents, assignment history, versions, and blob storage; M3 added the parsers, segments, and the parse endpoints ([`PARSING.md`](PARSING.md)). |
 | `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine or documents. **Implemented in M3** ([ADR-0013](adr/0013-processing-runs-and-the-worker.md)): the run and its lifecycle, the claim, bounded retry, and the worker loop. It is handed a handler per stage by the entry point; a test checks that it imports only `platform`. |
-| `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. |
+| `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. **Implemented in M4** ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md)): `type/ client/ repo/ service/`, no controller (nothing in the API calls a model), depends only on `platform` (a test enforces it). Only the offline fake and replay providers exist; no real provider is chosen. |
 | `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. |
 | `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. |
 | `terminology` | Terminology systems, concepts, mappings, normalization | |
@@ -116,7 +117,7 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `search` | Text chunks, keyword index, embeddings, retrieval | |
 | `research` | Grounded question answering, AI interpretations | Consumes `search`, `ai`, `fact`. |
 | `timeline` | Read-side assembly of facts over time | Mostly queries; likely no write tables. |
-| `evaluation` | Datasets, cases, runs, metrics | Isolated from production fact tables. |
+| `evaluation` | Datasets, cases, runs, metrics | Isolated from production fact tables. **Implemented in M4, minimally** ([`EVALUATION.md`](EVALUATION.md)): the toy dataset, the non-medical smoke task, the runner, and two form-validity scores, run by `make eval`. No answer key, API, or screen yet. |
 | `synthetic` | Synthetic subject/document generation | M2 adds only `synthetic_batch` and the loader for hand-authored fixtures (`make seed`); the generator arrives in M10. It calls the `subject` and `document` services like any other client. |
 | `interop` | Import/export mappings (e.g., FHIR) | |
 | `platform` | Non-domain infrastructure: configuration, DB connection/transactions, HTTP setup, logging, error types, job-queue primitives | Not a domain module; contains no business rules. |
@@ -143,7 +144,8 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   Cycles between modules are a design error: extract the shared concept or move the workflow up.
 - `ai` does not know about facts or medicine. `extraction` and `research` give it prompts and schemas.
 - Transactions are opened in services, never in controllers or repos. A workflow spanning modules runs
-  in one transaction opened by the calling service.
+  in one transaction opened by the calling service. **A model call is never made while a transaction is open**
+  (ADR-0014): the `ai` helper records each call in a transaction of its own, after the call returns.
 - **Table ownership:** every table has one owning module; see DATA-MODEL "Table ownership". Cross-module
   foreign keys are allowed; cross-module repo access is not.
 - **Prompts and output schemas are authored in the domain module that uses them** (e.g., `extraction`)
@@ -314,7 +316,9 @@ segments and facts that reference them remain valid and traceable. (Implemented 
 How a run is executed (M3, ADR-0013): the worker claims the oldest queued run (`FOR UPDATE SKIP LOCKED`),
 runs the handler for its stage, and records `succeeded` in the same transaction as the handler's output; a
 failure rolls the output back and is recorded as an error code, with up to three attempts for failures worth
-retrying. A run whose worker disappeared is failed and retried after ten minutes.
+retrying. A run whose worker disappeared is failed and retried after ten minutes. **This shape cannot host a model call**: the
+handler runs inside the transaction that marks the run `succeeded`, and a model is never called inside a transaction
+(ADR-0014). M5a must resolve that, and amend ADR-0013, before any model-backed stage ships.
 
 ### 6.3 AI processing flow
 
@@ -367,7 +371,7 @@ All integrations are optional and introduced by ADR when needed.
 
 | Integration | When | Boundary |
 |---|---|---|
-| AI model provider(s) | First extraction milestone | `ai` module provider interface; replaceable; a deterministic fake/replay provider is always available |
+| AI model provider(s) | First extraction milestone (M5a); M4 built the interface and the offline providers only | `ai` module provider interface; replaceable; a deterministic fake/replay provider is always available |
 | Standard terminologies (coding systems) | Normalization milestone | Loaded into `terminology` tables; licensing evaluated first |
 | FHIR / interoperability | Interop milestone | `interop` module maps to/from internal facts; internal model is not shaped by FHIR |
 | OCR / document parsing libraries | When non-text documents are needed | Behind the `document` parse stage; output must still be segments with locations |
@@ -423,7 +427,8 @@ Goal: a new engineer runs the full system with synthetic data, offline, in a few
   Real providers require explicit configuration and are never needed for tests.
 - Document storage is a local directory ignored by version control (`.local/storage`; ADR-0012).
 - One documented command each for: set up, migrate, seed synthetic data, run API, run worker (`make worker`,
-  M3), run web, run tests, run lint/format. Parsing needs the worker running next to the API.
+  M3), run web, run tests, run lint/format, and the smoke evaluation (`make eval`, M4). Parsing needs the worker
+  running next to the API. `python -m medatlas ai show|purge` inspects and purges AI call records.
 - Seed data comes from the `synthetic` module. Since M2, `make seed` loads the checked-in, hand-authored
   synthetic fixtures (`backend/fixtures/synthetic/`); the deterministic generator with a fixed seed arrives
   in M10. Nothing is downloaded from real sources.
@@ -459,6 +464,8 @@ M1: ADR-0006 to ADR-0011 (accepted 2026-10-03).
 |---|---|
 | ~~Exact row-locking technique and retry-attempt representation~~ | Decided in M3: [ADR-0013](adr/0013-processing-runs-and-the-worker.md) (accepted 2026-10-13) |
 | ~~Document storage implementation~~ | Decided in M2: ADR-0012 (accepted 2026-10-03) |
+| AI provider(s), models, and any orchestration framework | M5a, the first real model call. M4 chose none ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md), Accepted) |
+| How a stage can call a model without a transaction being open (resolving ADR-0013's handler contract against ADR-0014) | M5a, before any model-backed stage ships; an amendment to ADR-0013 or a superseding ADR |
 | Full-text and vector search approach (default proposal: Postgres built-ins plus a vector extension) | Search milestone |
 | Terminology systems and licensing | Normalization milestone |
 | Authentication and multi-user model | Before any shared deployment |

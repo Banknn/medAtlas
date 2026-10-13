@@ -5,8 +5,12 @@ How AI is used in MedAtlas, how it is constrained, and how it is measured. Produ
 (`processing_run`, `ai_invocation`, `fact`, `source_span`, ...): [`DATA-MODEL.md`](DATA-MODEL.md).
 Rules: [`/AGENTS.md`](../AGENTS.md) §8.
 
-**Status:** design only. Nothing is implemented. No AI provider or framework is chosen; a provider
-decision requires an ADR.
+**Status:** a design that is implemented one milestone at a time. **M4 built the AI foundation**: the provider
+interface, the fake and replay providers, the prompt registry, the structured-output helper with bounded retry,
+invocation recording, payload purge, closed-world id checking, and a minimal evaluation harness (sections 3, 4, 6.1,
+10, 13, and 13.1 carry **Implemented (M4)** notes; [ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md),
+[`EVALUATION.md`](EVALUATION.md)). Nothing medical is built on it yet: no extraction, normalization, retrieval,
+answering, or agent. **No real AI provider or framework is chosen**; that decision requires an ADR at M5a.
 
 ---
 
@@ -83,6 +87,12 @@ check stands between the model and that outcome.
 - Orchestration is **explicit service code** (step 1, step 2, ...), not an opaque agent framework.
   A third-party AI framework may be adopted only by ADR and only behind these interfaces.
 
+**Implemented (M4).** The `ai` module (`type/ client/ repo/ service/`, no controller) imports only `platform`, which a
+test enforces. The one consumer is the `evaluation` module's smoke task, which writes a prompt and an output model
+with no medical content and registers them. `closed_world.find_unknown_ids` is the single check that a model cited
+only ids it was given (exact string comparison; a near match is a fabricated id). No service or controller imports
+`ai/client`, so the entry point and tests choose the adapter, and a test fails if an AI SDK is imported outside it.
+
 ---
 
 ## 4. Model/Provider Abstraction
@@ -107,11 +117,42 @@ Rules:
 - **Always-available non-network adapters:**
   - **Fake provider:** returns scripted outputs keyed by prompt + input hash; used in unit/integration tests.
   - **Replay provider:** replays recorded (synthetic) interactions; used for regression and evaluation in CI.
+- **A model is never called while a database transaction is open** (ADR-0014). Each call is recorded in a
+  transaction of its own, after it returns. A pipeline stage that calls a model must therefore be designed so that
+  no transaction is open during the call (see ADR-0014, "Design constraint for M5a").
 - Switching provider or model changes configuration plus (possibly) prompt versions, and is detected by
   evaluation (§10), not by hope.
 - **Where data goes.** Because prompts contain document text, each adapter is classified by whether
   data leaves the machine. Only synthetic data is permitted in this repository, but the
   classification is recorded now so the design does not assume it forever.
+
+**Implemented (M4): the provider interface** (`ai/type/provider.py`). This is the whole of it:
+
+```python
+class Provider(Protocol):
+    name: str                                   # short lowercase name, recorded on every invocation
+    capabilities: ProviderCapabilities          # structured_output: bool, embeddings: bool
+    def generate_structured(self, request: GenerationRequest) -> ProviderResult: ...
+
+GenerationRequest(prompt: str, output_schema: Mapping, parameters: GenerationParameters)   # + .input_hash
+GenerationParameters(temperature: float | None, max_output_tokens: int | None)
+ProviderResult = Completion(text, model, input_tokens?, output_tokens?)   # the model answered (untrusted text)
+               | Refusal(model, text?)                                    # the model declined
+               | ProviderFailure(code)                                    # no answer; code in a closed set
+```
+
+- Expected problems are returned, not raised. An adapter that raises anyway is recorded as a `provider_error`
+  (`adapter_error`) without its message. `ProviderFailure.code` is `unavailable` or `no_recorded_response` for now;
+  real adapters add codes when they exist.
+- `embeddings` is declared (both offline providers say `false`) and there is **no `embed` method** until M12.
+  `generate_text` and `generate_with_tools` are not declared either.
+- **Fake** (`ai/client/fake_provider.py`): scripted answers keyed by the SHA-256 of the rendered input, handed out in
+  order, so a test can fail once and then succeed; an unscripted input gets `no_recorded_response`.
+  **Replay** (`ai/client/replay_provider.py`): answers from a checked-in file of recorded synthetic interactions,
+  keyed the same way, always the same answer for the same input (format: [`EVALUATION.md`](EVALUATION.md)).
+- `tests/unit/test_provider_contract.py` runs one contract against both; a future adapter joins it by adding a
+  factory. Live providers are never part of normal CI.
+- No SDK is a dependency and no provider is chosen (ADR-0014).
 
 ---
 
@@ -186,6 +227,10 @@ milestone yet; the rules are fixed now (DATA-MODEL 3.6, ADR-0002 amendment).
   value text, polarity, quote, temporal phrase, hedging, optional confidence), not ids, states, or
   provenance. Application code adds those.
 
+**Implemented (M4).** The schema of a prompt is a pydantic model that must set `extra="forbid"`; its JSON Schema is
+stored with the prompt version and sent with the request. Validation is `model_validate_json(text, strict=True)`:
+no coercion ("3" is not an integer), no unknown field, no rescue of code fences or broken JSON.
+
 ### 6.2 Validation layers
 
 | Layer | Question | Failure outcome |
@@ -195,6 +240,13 @@ milestone yet; the rules are fixed now (DATA-MODEL 3.6, ADR-0002 amendment).
 | Evidence | Does each quote occur in the provided source text? | proposal rejected: `quote_not_found` |
 | Domain | Does it satisfy medical-data rules (valid unit for the observation, coherent dates, allowed assertion values, no cross-subject evidence)? | `domain_invalid` (per proposal) |
 | Policy | Does it respect safety rules (no treatment recommendations presented as facts, etc.)? | rejected, flagged |
+
+**Implemented (M4): parse, schema, and the size and refusal checks around them**, in
+`ai/service/structured_output.py`. Outcomes: `ok`, `unparseable`, `schema_invalid`, `refused`, `output_too_large`
+(more than 100,000 characters; the text is not kept), `provider_error`. A reply that is unparseable or schema-invalid
+is asked for again once (two calls by default, three at most) with the *codes* of the problem appended, never the
+model's words; the other outcomes are not retried. The reasons recorded are pydantic error *types* only (never
+locations, which can be keys the model invented). `domain_invalid` and the evidence layers arrive with M5a.
 
 ### 6.3 Evidence grounding
 
@@ -313,6 +365,12 @@ Agentic behavior is a late-stage capability (PROJECT.md §12). When it arrives:
 
 Evaluation is a first-class module (`evaluation`) and a gate for AI changes.
 
+**Implemented (M4): a minimal harness** (`evaluation` module, [`EVALUATION.md`](EVALUATION.md)): a versioned,
+immutable, synthetic dataset file; the replay provider; a runner (`make eval`) that sends each case through the
+structured-output helper and records an `eval_run` with one `eval_result` per case; and two scores, parse rate and
+schema-validity rate. It has no answer key, so it measures the form of answers, not their correctness, and no
+regression gate, dashboard, or judge model (M17).
+
 ### 10.1 Datasets
 
 - **Synthetic golden datasets** with known ground truth, versioned and checked in as fixtures or
@@ -408,6 +466,20 @@ Per AGENTS.md §8, the system must answer for any AI-originated item:
 Every API response and UI representation of AI-originated data includes origin and state; the UI cannot
 render a fact without them.
 
+**Implemented (M4): the invocation record.** Answerable today, for any call made through the helper, with
+`python -m medatlas ai show <id>` or SQL: which prompt and version (`prompt_version`), which provider and model
+(as reported, checked to be a name), parameters, which attempt and which call it retried, the opaque input ids the
+caller supplied, the input hash and the output hash and length, token counts and latency, the outcome and the reason
+codes, and the payload state. Not yet answerable, because there are no documents, facts, or runs behind a call:
+the document location, the `processing_run`, validation by layer beyond schema, and verification state.
+
+M4 verifies the questions its own entities answer (model and provider; prompt and version; input; what the model
+returned; when and how long; and, per call, validation outcome and layer) and leaves the rest to the milestones that
+introduce the entities they depend on, as the roadmap clarified on 2026-10-13 ([ROADMAP §6](ROADMAP.md)): the run link
+(`ai_invocation.processing_run_id`, "which extraction method") and the run-level validation summary, M5a; the
+document location (`fact`, `source_span`, `evidence_link`), M5a; verification and current state, M6 and M5a.
+`tests/db/test_provenance_conformance.py` holds the map of all ten questions and checks it against the table above.
+
 Observability for AI pipelines records stage, model, prompt version, validation outcome, duration, error
 class, and verification state, and never medical text, in logs or metrics.
 
@@ -430,11 +502,20 @@ The full policy is in DATA-MODEL 3.15 (ADR-0003 amendment). In summary:
 - **Retention:** kept by default while data is synthetic; purge is always supported and tested; any
   non-synthetic environment must set a finite window under its own decision.
 
+**Implemented (M4).** `ai_invocation_payload` holds `raw_output` and, only with `--capture-input` (a per-call option),
+`captured_input`. Text is made valid UTF-8 without NUL before it is hashed or stored. A reply over the size limit
+is not stored, and a call with nothing to keep has no payload row (`payload_state = none`). `python -m medatlas ai purge`
+clears the text of calls older than `--older-than-days` or, by default, `MEDATLAS_AI_PAYLOAD_RETENTION_DAYS`; the row
+stays with `purged_at` set, the invocation's `payload_state` becomes `purged`, and every hash, count, and outcome is
+untouched. The database refuses to delete a payload or to edit one other than to purge it, and no table points at
+a payload. No endpoint exposes a payload; the developer command prints one only with `--payload`.
+
 ---
 
 ## 14. What Is Not Decided
 
-- AI provider(s), models, and any orchestration framework (ADR at the first extraction milestone).
+- AI provider(s), models, and any orchestration framework (ADR at the first extraction milestone; M4 chose none,
+  ADR-0014).
 - Vector index technology (ADR at the search milestone).
 - Terminology systems (normalization milestone).
 - Whether and when a secondary model-based judge is used in evaluation.

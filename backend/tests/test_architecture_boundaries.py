@@ -95,3 +95,46 @@ def test_processing_depends_only_on_platform() -> None:
             if parts[0] == "medatlas" and len(parts) > 1 and parts[1] not in allowed:
                 violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
     assert not violations, "\n".join(violations)
+
+
+def test_ai_depends_only_on_platform() -> None:
+    """The `ai` module is generic: it knows prompts, schemas, calls, and records, and nothing about
+    medicine, documents, or evaluation. Domain modules give it prompts and use its services, so if
+    it imported one of them there would be a cycle (docs/ARCHITECTURE.md section 3.3, ADR-0014).
+    """
+    allowed = {"ai", "platform"}
+    violations = []
+    for path in sorted((PACKAGE / "ai").rglob("*.py")):
+        for imported in _imports(path):
+            parts = imported.split(".")
+            if parts[0] == "medatlas" and len(parts) > 1 and parts[1] not in allowed:
+                violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
+    assert not violations, "\n".join(violations)
+
+
+def test_only_the_ai_clients_know_how_a_provider_is_reached() -> None:
+    """Providers are reached through the interface in `ai/type`; nothing else names an adapter.
+
+    Services depend on the `Provider` protocol. The entry point (`__main__`) and tests choose the
+    adapter, so no `service` or `controller` may import `medatlas.ai.client`.
+    """
+    violations = []
+    for _, layer, path in _layer_files():
+        if layer in {"service", "controller", "repo", "type"}:
+            for imported in _imports(path):
+                if imported.startswith("medatlas.ai.client"):
+                    violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
+    assert not violations, "\n".join(violations)
+
+
+def test_no_module_imports_a_model_provider_sdk() -> None:
+    """No SDK is a dependency yet; when one is added it may be imported only in `ai/client`."""
+    sdks = {"anthropic", "openai", "google", "cohere", "mistralai", "langchain", "litellm"}
+    violations = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        if (PACKAGE / "ai" / "client") in path.parents:
+            continue
+        for imported in _imports(path):
+            if imported.split(".")[0] in sdks:
+                violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
+    assert not violations, "\n".join(violations)

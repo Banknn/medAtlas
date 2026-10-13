@@ -73,3 +73,25 @@ def test_error_message_does_not_echo_the_database_url_credentials() -> None:
     with pytest.raises(ConfigError) as error:
         Settings.from_env({"MEDATLAS_DATABASE_URL": "mysql://user:hunter2@host/db"})
     assert "hunter2" not in str(error.value)
+
+
+def test_the_ai_payload_retention_window_is_unset_by_default_and_can_be_set() -> None:
+    assert Settings.from_env(VALID).ai_payload_retention_days is None
+    assert (
+        Settings.from_env(
+            {**VALID, "MEDATLAS_AI_PAYLOAD_RETENTION_DAYS": ""}
+        ).ai_payload_retention_days
+        is None
+    )
+    assert (
+        Settings.from_env(
+            {**VALID, "MEDATLAS_AI_PAYLOAD_RETENTION_DAYS": "30"}
+        ).ai_payload_retention_days
+        == 30
+    )
+
+
+@pytest.mark.parametrize("value", ["0", "-3", "soon", "1.5"])
+def test_an_invalid_retention_window_is_reported(value: str) -> None:
+    with pytest.raises(ConfigError, match="MEDATLAS_AI_PAYLOAD_RETENTION_DAYS"):
+        Settings.from_env({**VALID, "MEDATLAS_AI_PAYLOAD_RETENTION_DAYS": value})

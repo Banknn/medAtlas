@@ -7,10 +7,11 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M3):** `app_user`,
-`synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2), and
-`processing_run` and `segment` (M3). Where building an entity refined this model, the section carries an
-**Implemented (M2)** or **Implemented (M3)** note. Everything else here is still design only.
+Entities are introduced by the milestone that needs them. **Implemented so far (M4):** `app_user`,
+`synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
+`processing_run` and `segment` (M3), and `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
+`eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4). Where building an entity refined this model, the
+section carries an **Implemented (M2)**, **(M3)**, or **(M4)** note. Everything else here is still design only.
 
 ---
 
@@ -642,6 +643,38 @@ to answer "which model and prompt produced this".
 5. Failed outputs (unparseable, refused, schema-invalid) are kept as payloads under the same policy;
    they are the debugging evidence.
 
+**Implemented (M4).** Built as `prompt_version`, `ai_invocation`, and `ai_invocation_payload` (migration `0008_ai`),
+with these refinements of the description above:
+
+- *No `processing_run` link yet.* M4 makes model calls only from a developer command that has no document version,
+  and a run requires one, so an invocation has no run. M5a, which calls a model from a stage, adds
+  `processing_run_id` by migration (`0010` or later; `0008` is applied). Until then an evaluation result is what points
+  at an invocation. This is one of the links the roadmap's clarification of 2026-10-13 assigns to later milestones.
+- *Outcomes* are `ok`, `unparseable`, `schema_invalid`, `refused`, `output_too_large`, and `provider_error`.
+  `refused` (the model declined) and `output_too_large` (the reply exceeded the size limit and its text was not kept)
+  are additions; `domain_invalid` is not built, because no module validates a domain yet. *Validation details* are
+  `reason_codes`: short codes of type `ai_reason_code`, a database domain checked on every element of the array, so
+  no text fits in them. For `schema_invalid` they are pydantic error types; for `provider_error`, the failure code.
+  A successful call has no codes and a failed one has at least one.
+- *Attempts.* Each model call is its own row. `attempt` is 1 for a first call; a retry names the call before it
+  (`retry_of_invocation_id`, same prompt version, at most one retry per call) and has `attempt` > 1. At most three
+  calls are made for one question.
+- *Columns.* `provider` and `model` are checked to be names. Parameters are `temperature` and `max_output_tokens`
+  (columns, not JSONB). `input_ids` is a `uuid[]` of opaque ids the caller supplies. There are `input_hash`,
+  `output_hash`, and `output_chars` (the hash and length of the sanitised reply, set whenever there is one),
+  `input_tokens`, `output_tokens`, `latency_ms`, and `created_at`.
+- *`payload_state`* has three values: `retained`, `purged`, and `none` (nothing was kept: no reply, an oversized one,
+  or a refusal without words). It moves only `retained -> purged`; the invocation row is otherwise immutable, and
+  never deleted. `ai_invocation_payload` holds `raw_output`, `captured_input`, and `purged_at`; the database
+  refuses a purged payload that holds text, a kept payload that holds none, any delete, and any update that is not the
+  one-time purge. That the invocation's `payload_state` agrees with its payload row is kept by the recorder and the
+  purge, and tested, not enforced by a constraint.
+- *`prompt_version`* stores `output_schema` as canonical JSON **text**, not JSONB: it is a hashed snapshot that is
+  never queried, so the JSONB allowlist (section 4) is unchanged. The `content_hash` covers the template and the
+  schema; name and version do not change it.
+- Stored model text is valid UTF-8 without NUL characters (a NUL is replaced by U+FFFD before hashing and storing),
+  because the reply is untrusted and PostgreSQL text cannot hold it.
+
 ### 3.16 `text_chunk` and `embedding` (search milestone)
 
 **Purpose.** Retrieval units and their vectors.
@@ -676,6 +709,24 @@ metrics, diffs, links to produced facts or interpretations).
 
 Evaluation runs write production-shaped output into an **isolated evaluation namespace** (separate
 subjects flagged for evaluation) so evaluation never contaminates real research data views.
+
+**Implemented (M4).** Built as `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (migration `0009_evaluation`),
+smaller than described above:
+
+- `eval_dataset` has a name, version, description, a `content_hash`, and a mandatory `is_synthetic` (a check, as on
+  subjects and documents). There is no link to `synthetic_batch`: nothing generates the toy dataset. A dataset and
+  its cases never change; changed content is a new version, and loading a file whose content differs from the stored
+  version is refused.
+- `eval_case` has a stable `case_key` and the input text. **There is no expected output**: M4 scores the form of
+  answers and has no answer key. When one is added (M5a's golden set) it lives in evaluation tables or fixtures,
+  never in a table a pipeline reads. There are no tags yet.
+- `eval_run` names the dataset, the prompt version under test, and the provider, with a start time and a finish time
+  set once (empty if the run was cut short). The model is not on the run: it is reported per call.
+- `eval_result` is one row per case per run and holds the final outcome and the attempt count. Composite foreign
+  keys make the database refuse a result whose case is not in the run's dataset, whose call used a different prompt
+  version than the run's, or whose outcome or attempt count differs from the call's. Results hold identifiers and
+  codes, never text. No `experiment` table (M20), and no evaluation namespace of subjects: the toy dataset
+  contains no subjects.
 
 ### 3.18a Entities introduced by later milestones (sketch only)
 

@@ -30,6 +30,9 @@ class Settings:
     db_connect_timeout_seconds: int = 3
     storage_dir: Path = DEFAULT_STORAGE_DIR
     max_upload_bytes: int = 10 * 1024 * 1024
+    # How long the raw model output and captured input of AI calls are kept, in days. None keeps
+    # them until a purge is run with an explicit window (DATA-MODEL 3.15).
+    ai_payload_retention_days: int | None = None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -72,6 +75,9 @@ class Settings:
             "DB_CONNECT_TIMEOUT_SECONDS", cls.db_connect_timeout_seconds
         )
         max_upload_bytes = read_positive_int("MAX_UPLOAD_BYTES", cls.max_upload_bytes)
+        retention_days: int | None = None
+        if read("AI_PAYLOAD_RETENTION_DAYS"):  # unset or empty means "keep"
+            retention_days = read_positive_int("AI_PAYLOAD_RETENTION_DAYS", 1)
         storage_dir = Path(read("STORAGE_DIR") or DEFAULT_STORAGE_DIR)
 
         if problems:
@@ -84,4 +90,5 @@ class Settings:
             db_connect_timeout_seconds=connect_timeout,
             storage_dir=storage_dir,
             max_upload_bytes=max_upload_bytes,
+            ai_payload_retention_days=retention_days,
         )

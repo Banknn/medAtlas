@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "name": "toy-structured-output",
+  "version": 1,
+  "description": "Eight invented pantry notes for checking that structured output is requested, validated, retried, and recorded. No medical content.",
+  "cases": [
+    { "key": "single-item", "input": "Shelf A holds 4 jars of plum jam." },
+    { "key": "several-items", "input": "Shelf B: 12 tins of soup, 3 bags of rice, and 20 candles." },
+    { "key": "nothing-listed", "input": "Shelf C was cleared this morning and nothing is on it." },
+    { "key": "prose-around-json", "input": "Shelf D has 7 boxes of matches." },
+    { "key": "wrong-type", "input": "Shelf E has many bottles of vinegar, about ten." },
+    { "key": "invented-field", "input": "Shelf F holds 2 sacks of flour." },
+    { "key": "model-declines", "input": "Shelf G holds 9 rolls of twine." },
+    { "key": "cut-off-output", "input": "Shelf H holds 5 crates of apples." }
+  ]
+}

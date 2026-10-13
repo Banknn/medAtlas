@@ -1,20 +1,30 @@
-"""Command line entry point: ``python -m medatlas {migrate|serve|worker|seed}``."""
+"""Command line entry point: ``python -m medatlas {migrate|serve|worker|seed|ai|eval}``."""
 
 import argparse
 import signal
 import sys
 import threading
+from datetime import timedelta
+from pathlib import Path
 from types import FrameType
+from uuid import UUID
 
 import uvicorn
 
+from medatlas.ai.client.replay_provider import RecordingFileError, ReplayProvider
+from medatlas.ai.service import invocation_service
+from medatlas.ai.type.prompt import PromptChangedError
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import parse_service
+from medatlas.evaluation.service import dataset_service, eval_service, smoke_task
+from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
 from medatlas.platform import migrations
 from medatlas.platform.actor import get_actor
 from medatlas.platform.config import ConfigError, Settings
 from medatlas.platform.db import Database
+from medatlas.platform.errors import AppError
 from medatlas.platform.logging import configure_logging
+from medatlas.platform.terminal import escape_for_terminal
 from medatlas.processing.service import worker_service
 from medatlas.synthetic.service import fixture_service
 
@@ -25,6 +35,33 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("migrate", help="apply pending database migrations")
     commands.add_parser("seed", help="load the hand-authored synthetic fixtures (development)")
     commands.add_parser("worker", help="run the worker that executes queued processing runs")
+    ai = commands.add_parser("ai", help="inspect and purge records of AI calls (development)")
+    ai_commands = ai.add_subparsers(dest="subcommand", required=True)
+    show = ai_commands.add_parser("show", help="print one AI call record and its outcome")
+    show.add_argument("invocation_id", type=UUID)
+    show.add_argument(
+        "--payload",
+        action="store_true",
+        help="also print the raw model output and any captured input (synthetic data only)",
+    )
+    purge = ai_commands.add_parser("purge", help="clear the stored text of old AI calls")
+    purge.add_argument(
+        "--older-than-days",
+        type=_non_negative_int,
+        help="purge calls older than this many days (0 purges all); default: the retention setting",
+    )
+    evaluation = commands.add_parser("eval", help="evaluate AI behavior on a dataset (development)")
+    eval_commands = evaluation.add_subparsers(dest="subcommand", required=True)
+    eval_run = eval_commands.add_parser(
+        "run", help="run the smoke task over a dataset with recorded answers and score the output"
+    )
+    eval_run.add_argument("--dataset-file", type=Path, default=smoke_task.DATASET_FILE)
+    eval_run.add_argument("--recordings-file", type=Path, default=smoke_task.RECORDINGS_FILE)
+    eval_run.add_argument(
+        "--capture-input",
+        action="store_true",
+        help="keep the rendered input of each call in its payload (off by default)",
+    )
     serve = commands.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -50,6 +87,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "worker":
         return _worker(settings)
 
+    if args.command in {"ai", "eval"}:
+        # The same safe JSON logging as the worker: identifiers and codes, never exception messages.
+        configure_logging(settings.log_level)
+
+    if args.command == "ai":
+        return _ai_show(settings, args) if args.subcommand == "show" else _ai_purge(settings, args)
+
+    if args.command == "eval":
+        return _eval_run(settings, args)
+
     uvicorn.run(
         "medatlas.app:create_app",
         factory=True,
@@ -60,6 +107,135 @@ def main(argv: list[str] | None = None) -> int:
         access_log=False,
     )
     return 0
+
+
+def _non_negative_int(raw: str) -> int:
+    value = int(raw)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be zero or more")
+    return value
+
+
+def _open_database(settings: Settings) -> Database:
+    db = Database(
+        settings.database_url,
+        max_size=settings.db_pool_max_size,
+        connect_timeout_seconds=settings.db_connect_timeout_seconds,
+    )
+    db.open()
+    return db
+
+
+def _dash(value: object) -> object:
+    return "-" if value is None else value
+
+
+def _ai_show(settings: Settings, args: argparse.Namespace) -> int:
+    """Print one AI call record. Its model output is printed only on request (--payload)."""
+    db = _open_database(settings)
+    try:
+        try:
+            invocation = invocation_service.get_invocation(db, args.invocation_id)
+        except AppError:
+            print(f"no AI invocation {args.invocation_id}", file=sys.stderr)
+            return 1
+        print(f"invocation: {invocation.id}")
+        for label, value in (
+            ("prompt_version_id", invocation.prompt_version_id),
+            ("provider", invocation.provider),
+            ("model", invocation.model),
+            ("attempt", invocation.attempt),
+            ("retry_of", _dash(invocation.retry_of_invocation_id)),
+            ("outcome", invocation.outcome),
+            ("reason_codes", ", ".join(invocation.reason_codes) or "-"),
+            ("latency_ms", invocation.latency_ms),
+            ("input_ids", ", ".join(str(i) for i in invocation.input_ids) or "-"),
+            ("input_hash", invocation.input_hash),
+            ("output_hash", _dash(invocation.output_hash)),
+            ("output_chars", _dash(invocation.output_chars)),
+            ("input_tokens", _dash(invocation.input_tokens)),
+            ("output_tokens", _dash(invocation.output_tokens)),
+            ("payload_state", invocation.payload_state),
+            ("created_at", invocation.created_at.isoformat()),
+        ):
+            print(f"{label}: {value}")
+        if args.payload:
+            payload = invocation_service.get_payload(db, invocation.id)
+            if payload is None:
+                print("payload: none was kept")
+            elif payload.purged_at is not None:
+                print(f"payload: purged at {payload.purged_at.isoformat()}")
+            else:
+                # Both are untrusted text (the input may quote a document), so control and
+                # invisible characters are shown as escapes rather than sent to the terminal.
+                print("--- raw model output (untrusted; control characters shown as escapes) ---")
+                raw = payload.raw_output
+                print(escape_for_terminal(raw) if raw is not None else "(none)")
+                print("--- captured input ---")
+                captured = payload.captured_input
+                print(escape_for_terminal(captured) if captured is not None else "(not captured)")
+    finally:
+        db.close()
+    return 0
+
+
+def _ai_purge(settings: Settings, args: argparse.Namespace) -> int:
+    days = (
+        args.older_than_days
+        if args.older_than_days is not None
+        else settings.ai_payload_retention_days
+    )
+    if days is None:
+        print(
+            "no retention window: set MEDATLAS_AI_PAYLOAD_RETENTION_DAYS or pass --older-than-days",
+            file=sys.stderr,
+        )
+        return 2
+    db = _open_database(settings)
+    try:
+        purged = invocation_service.purge_payloads(db, older_than=timedelta(days=days))
+    finally:
+        db.close()
+    print(f"purged the stored text of {purged} AI call(s) older than {days} day(s)")
+    return 0
+
+
+def _eval_run(settings: Settings, args: argparse.Namespace) -> int:
+    """Load the dataset, replay recorded answers through the smoke task, and print the scores."""
+    try:
+        fixture = dataset_service.read_dataset_file(args.dataset_file)
+        provider = ReplayProvider.from_file(args.recordings_file)
+    except (DatasetFileError, RecordingFileError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    db = _open_database(settings)
+    try:
+        try:
+            dataset = dataset_service.load_dataset(db, fixture)
+            summary = eval_service.run_dataset(
+                db, provider, dataset, capture_input=args.capture_input
+            )
+        except (DatasetChangedError, DatasetFileError, PromptChangedError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+    finally:
+        db.close()
+    print(f"evaluation run: {summary.run.id}")
+    print(f"dataset: {dataset.name} v{dataset.version} ({summary.total} cases)")
+    print(f"provider: {summary.run.provider}")
+    print("outcomes: " + " ".join(f"{k}={v}" for k, v in sorted(summary.outcome_counts.items())))
+    print(f"retried: {summary.retried}")
+    print(f"parse rate: {_format_rate(summary.parse_rate)}")
+    print(f"schema-valid rate: {_format_rate(summary.schema_valid_rate)}")
+    for case in summary.cases:
+        print(f"  {case.case_key}: {case.outcome} ({case.attempts} attempt(s))")
+    if provider.unused_recordings:
+        print(f"note: {provider.unused_recordings} recording(s) were not used by this dataset")
+    return 0
+
+
+def _format_rate(rate: float | None) -> str:
+    return "n/a" if rate is None else f"{rate:.3f}"
 
 
 def _worker(settings: Settings) -> int:

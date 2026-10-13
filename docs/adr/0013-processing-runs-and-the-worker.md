@@ -90,3 +90,11 @@ machinery, so the decisions below are made once.
 ## What would justify revisiting
 A stage that outlives the lease, a measured need for lower latency or higher throughput, several worker
 machines in production, or a need to cancel runs.
+
+## Amendments
+- **2026-10-13:** [ADR-0014](0014-ai-provider-interface-and-invocation-recording.md) (Accepted) rules that a model call
+  is never made while a database transaction is open. This ADR's handler contract hands a stage handler the open
+  transaction in which the run is then marked `succeeded`, so it cannot host a model call as written. The decisions
+  above are unchanged and no code changed. Before any model-backed stage ships, M5a must design and test a resolution
+  and record it as an amendment to this ADR (or a superseding ADR) accepted by the project owner; the requirements are
+  in ADR-0014, "Design constraint for M5a".
