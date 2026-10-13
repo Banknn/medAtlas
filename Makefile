@@ -55,6 +55,10 @@ worker: ## Run the worker that executes queued processing runs, such as parsing 
 eval: ## Run the smoke evaluation over recorded answers and print its scores (needs migrate)
 	cd backend && uv run python -m medatlas eval run
 
+.PHONY: eval-extraction
+eval-extraction: ## Score condition extraction on the golden notes over recorded answers (needs migrate)
+	cd backend && uv run python -m medatlas eval extraction
+
 # --- API contract --------------------------------------------------------------------------------
 .PHONY: api-spec
 api-spec: ## Regenerate openapi/openapi.json and the web API types after changing the API

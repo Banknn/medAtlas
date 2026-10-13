@@ -1,0 +1,32 @@
+.passage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.location {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* Written line breaks are kept: a list or a table in the source is still lines in the text. */
+.text {
+  max-inline-size: var(--reading-width);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The cited words. The marker-pen yellow is reserved for "synthetic data only", so the quote is
+   marked in the accent ink, with an underline too so it does not rely on colour. */
+.mark {
+  padding-inline: 0.125rem;
+  border-radius: 0.125rem;
+  color: var(--color-text);
+  background: var(--color-accent-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}

@@ -1,16 +1,18 @@
-"""What AI-ARCHITECTURE section 13 asks of an AI call, as far as M4's entities can answer it.
+"""What AI-ARCHITECTURE section 13 asks of an AI-originated item, as far as the entities answer it.
 
 Section 13 lists ten questions the system must be able to answer about any AI-originated item. M4
-owns the entities behind some of them (`ai_invocation`, `prompt_version`, `ai_invocation_payload`);
-the others are answered through entities that later milestones introduce, and the roadmap says so
-(ROADMAP section 6, the 2026-10-13 clarification of M4's test line). This file does two things:
+built the entities behind the questions about a *call* (`ai_invocation`, `prompt_version`,
+`ai_invocation_payload`). M5a adds the run link, the fact, and its evidence, which answer the
+questions about a *fact*; one question, whether a human verified or corrected it, belongs to M6.
+This file does two things:
 
-1. it proves, with one real call, that every question M4 can answer is answered; and
+1. it proves, with real calls and a real extraction, that every question that can be answered is
+   answered, by following the stored links and not by reading one table; and
 2. it holds the complete map of the ten questions, checked against the document itself, so a
    question cannot be added to section 13, or quietly forgotten here, without a test noticing.
 
-When M5a adds the run link, `DEFERRED` and the "do not exist yet" test below must change in the same
-commit: that is the point of them.
+When M6 adds `verification_decision`, `DEFERRED` and the "does not exist yet" test below must change
+in the same commit: that is the point of them.
 """
 
 from datetime import timedelta
@@ -23,32 +25,38 @@ import pytest
 from medatlas.ai.client.fake_provider import FakeProvider
 from medatlas.ai.service import invocation_service, prompt_service, structured_output
 from medatlas.ai.type.invocation import StructuredResult
+from medatlas.document.client.blob_store import BlobStore
+from medatlas.document.type.document import Document
+from medatlas.fact.type.fact import Fact
 from medatlas.platform.db import Database
+from medatlas.processing.type.run import ProcessingRun
+from tests import extraction_support as extraction
 from tests.ai_support import ECHO, GOOD_JSON, MODEL, Answer, completion, key, rendered, sha256
+from tests.db.extraction_helpers import (
+    extract_runs,
+    facts_of,
+    parsed_document,
+    queue_extraction,
+    run_extract,
+)
 
 ARCHITECTURE_DOC = Path(__file__).resolve().parents[3] / "docs" / "AI-ARCHITECTURE.md"
 
-# Section 13 questions that M4's entities answer, and the milestone check below that proves each.
+# Section 13 questions answered by stored links, and the test below that follows them.
 ANSWERED = {
     "Which model and provider?",
     "Which prompt and version?",
     "What was provided as input?",
     "What did the model actually return?",
     "When? How long?",
+    "Did it pass validation? Which layer rejected what?",
+    "Which document, page/section, location?",
+    "Which extraction method?",
+    "What is its current state?",
 }
-# Answered per call, but the other half lives on a later entity.
-PARTLY = {
-    "Did it pass validation? Which layer rejected what?": (
-        "per call: outcome and reason codes on ai_invocation (here). "
-        "Run level: a validation summary on processing_run (M5a)."
-    ),
-}
-# Answered through entities M4 does not have; the milestone that introduces them adds the link.
+# Answered by an entity a later milestone introduces.
 DEFERRED = {
-    "Which document, page/section, location?": "M5a: fact, source_span, evidence_link",
-    "Which extraction method?": "M5a: ai_invocation.processing_run_id -> processing_run",
-    "Was it verified or corrected? By whom?": "M6: verification_decision; M5a: fact_revision",
-    "What is its current state?": "M5a: fact.origin, verification_state, certainty",
+    "Was it verified or corrected? By whom?": "M6: verification_decision",
 }
 
 TOPIC = "pears"
@@ -84,36 +92,33 @@ def retried_call(db: Database) -> StructuredResult[Answer]:
 def test_every_section_13_question_is_accounted_for_exactly_once() -> None:
     in_the_document = section_13_questions()
     assert len(in_the_document) == 10
-    mapped = [*ANSWERED, *PARTLY, *DEFERRED]
+    mapped = [*ANSWERED, *DEFERRED]
     assert sorted(in_the_document) == sorted(mapped)
     assert len(set(mapped)) == len(mapped)
 
 
-def test_the_links_that_belong_to_later_milestones_do_not_exist_yet(db: Database) -> None:
-    """M4 neither links an invocation to a run nor builds the entities behind the other links.
+def test_the_human_verification_that_belongs_to_m6_does_not_exist_yet(db: Database) -> None:
+    """No code path can mark a fact verified: nothing records a human decision yet.
 
-    If this fails because M5a added `processing_run_id`, update `DEFERRED` and this test with it.
+    If this fails because M6 added `verification_decision`, update `DEFERRED` and this test with it.
     """
     with db.transaction() as conn:
-        columns = {
-            row["column_name"]
-            for row in conn.execute(
-                "SELECT column_name FROM information_schema.columns "
-                "WHERE table_name = 'ai_invocation'"
-            ).fetchall()
-        }
         tables = {
             row["table_name"]
             for row in conn.execute(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
             ).fetchall()
         }
-    assert "processing_run_id" not in columns
-    for later in ("fact", "source_span", "evidence_link", "fact_revision", "verification_decision"):
-        assert later not in tables
+        states = conn.execute(
+            "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint "
+            "WHERE conrelid = 'fact'::regclass AND contype = 'c'"
+        ).fetchall()
+    assert "verification_decision" not in tables
+    assert any("unverified" in row["definition"] for row in states)
+    assert not any("human_verified" in row["definition"] for row in states)
 
 
-# --- the questions M4 answers -------------------------------------------------------------------
+# --- the questions about a call -------------------------------------------------------------------
 
 
 def test_which_model_and_provider(retried_call: StructuredResult[Answer]) -> None:
@@ -191,7 +196,7 @@ def test_when_and_how_long(retried_call: StructuredResult[Answer]) -> None:
     assert first.created_at <= second.created_at
 
 
-# --- the question M4 answers in part ------------------------------------------------------------
+# --- validation, per call ------------------------------------------------------------
 
 
 def test_did_it_pass_validation_and_which_layer_rejected_what(
@@ -215,3 +220,90 @@ def test_did_it_pass_validation_and_which_layer_rejected_what(
         "schema_invalid",
         ("int_type",),
     )
+
+
+# --- the questions about a fact: follow the links from a stored fact -----------------------------
+
+Scene = tuple[Document, ProcessingRun, Fact]
+NOTE = "SYNTHETIC NOTE. The patient has type 2 diabetes mellitus. No chest pain."
+DIABETES = extraction.proposal("p1", "type 2 diabetes mellitus")
+INVENTED = extraction.proposal("p1", "invented words")
+
+
+@pytest.fixture
+def extraction_scene(db: Database, store: BlobStore) -> Scene:
+    """A note extracted once: one good proposal stored, one with invented words rejected."""
+    document = parsed_document(db, store, NOTE)
+    queue_extraction(db, document)
+    run_extract(db, extraction.always(extraction.reply(DIABETES, INVENTED)))
+    (run,) = extract_runs(db, document)
+    (fact,) = facts_of(db, document)
+    return document, run, fact
+
+
+def test_which_document_page_section_and_location(db: Database, extraction_scene: Scene) -> None:
+    document, _, fact = extraction_scene
+    (evidence,) = fact.evidence
+    with db.transaction() as conn:
+        row = conn.execute(
+            "SELECT v.id AS version_id, v.document_id, g.path, g.text FROM segment AS g "
+            "JOIN document_version AS v ON v.id = g.document_version_id WHERE g.id = %s",
+            (evidence.segment_id,),
+        ).fetchone()
+    assert row is not None
+    assert row["document_id"] == document.id
+    assert row["version_id"] == document.latest_version.id
+    assert row["path"] == evidence.segment_path == "p1"  # the section/paragraph
+    assert row["text"][evidence.start_offset : evidence.end_offset] == evidence.quote  # the place
+    assert evidence.quote == "type 2 diabetes mellitus"
+
+
+def test_which_extraction_method(db: Database, extraction_scene: Scene) -> None:
+    _, run, fact = extraction_scene
+    assert fact.producer.run_id == run.id
+    assert (fact.producer.component_name, fact.producer.component_version) == (
+        "extract_conditions",
+        "1",
+    )
+    assert (fact.producer.provider, fact.producer.model) == ("fake", extraction.MODEL)
+    assert fact.producer.finished_at is not None
+
+    # The run names its prompt version and the parse it read; its calls name the run.
+    prompt = prompt_service.register_prompt(
+        db, __import__("medatlas.extraction.service.prompt", fromlist=["x"]).EXTRACT_CONDITIONS_V1
+    )
+    assert run.prompt_version_id == prompt.id
+    with db.transaction() as conn:
+        calls = conn.execute(
+            "SELECT prompt_version_id, provider, model, outcome FROM ai_invocation "
+            "WHERE processing_run_id = %s",
+            (run.id,),
+        ).fetchall()
+    assert [(c["prompt_version_id"], c["provider"], c["model"]) for c in calls] == [
+        (prompt.id, "fake", extraction.MODEL)
+    ]
+
+
+def test_did_it_pass_validation_at_the_run_level(db: Database, extraction_scene: Scene) -> None:
+    _, run, _ = extraction_scene
+    # The run summarises what validation did to the model's proposals ...
+    assert (run.proposals_accepted, run.proposals_corroborated, run.proposals_rejected) == (1, 0, 1)
+    # ... and the call says which layer rejected which proposal, by position and code.
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT i.outcome, r.proposal_index, r.layer, r.reason_code FROM ai_invocation AS i "
+            "JOIN ai_invocation_rejection AS r ON r.invocation_id = i.id "
+            "WHERE i.processing_run_id = %s",
+            (run.id,),
+        ).fetchall()
+    assert [(r["outcome"], r["proposal_index"], r["layer"], r["reason_code"]) for r in rows] == [
+        ("domain_invalid", 1, "evidence", "quote_not_found")
+    ]
+
+
+def test_what_is_its_current_state(extraction_scene: Scene) -> None:
+    _, _, fact = extraction_scene
+    assert fact.origin == "ai_extracted"  # where it came from
+    assert fact.verification_state == "unverified"  # nobody has checked it
+    assert fact.certainty == "stated"  # how sure the document itself is
+    assert fact.revision_number == 1  # the original, as extracted

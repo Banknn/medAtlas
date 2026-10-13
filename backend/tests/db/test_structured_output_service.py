@@ -26,7 +26,7 @@ from medatlas.ai.type.provider import (
     Refusal,
     UnsupportedCapabilityError,
 )
-from medatlas.platform.db import Database
+from medatlas.platform.db import Database, TransactionOpenError
 from medatlas.platform.logging import JsonFormatter
 from tests.ai_support import ECHO, GOOD_JSON, MODEL, Answer, completion, key, rendered, sha256
 
@@ -497,17 +497,29 @@ def test_the_model_is_never_called_while_a_database_transaction_is_open(
     assert idle_in_transaction == [0]
 
 
-def test_a_call_stays_recorded_even_if_the_work_that_asked_for_it_rolls_back(
-    db: Database,
-) -> None:
+def test_a_model_call_is_refused_while_a_transaction_is_open(db: Database) -> None:
+    """ADR-0014, enforced: the helper is the one place a call is made, and it checks."""
+    provider = FakeProvider(script(completion()))
+    with db.transaction(), pytest.raises(TransactionOpenError):
+        ask(db, provider)
+    assert provider.requests == []  # nothing was sent
+    assert count(db, "ai_invocation") == 0
+    assert count(db, "prompt_version") == 0  # nor registered
+    assert ask(db, provider).outcome == "ok"  # and the same call is fine outside a transaction
+
+
+def test_a_call_stays_recorded_even_if_the_work_after_it_rolls_back(db: Database) -> None:
+    """The evidence of what the model said does not depend on what is done with it afterwards."""
+    result = ask(db, FakeProvider(script(completion())))
+
     def work_that_fails() -> None:
         with db.transaction():
-            ask(db, FakeProvider(script(completion())))
-            raise RuntimeError("the surrounding work failed")
+            raise RuntimeError("the work that used the answer failed")
 
     with pytest.raises(RuntimeError):
         work_that_fails()
     assert count(db, "ai_invocation") == 1
+    assert invocation_service.get_invocation(db, result.final.id) == result.final
 
 
 def test_nothing_the_model_or_the_caller_wrote_reaches_the_logs(

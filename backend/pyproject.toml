@@ -25,7 +25,10 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers -m 'not live'"
+markers = [
+    "live: calls a real model provider with your own key; opt in with `-m live` and MEDATLAS_LIVE_TESTS=1. Never part of CI.",
+]
 filterwarnings = ["error"]
 
 [tool.ruff]

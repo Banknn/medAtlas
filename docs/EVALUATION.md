@@ -2,12 +2,13 @@
 
 How AI behaviour is measured. Principles and the full metric list are in
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) section 10; the decisions behind this harness are in
-[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M4.
+[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M5a.
 
 **What M4 measures, and what it does not.** M4 measures the *form* of a model's answers: whether they are valid
 JSON and whether they match the output schema, with retry. It has **no answer key**, so it cannot say whether the
-content was correct. Extraction accuracy, assertion accuracy, citation correctness, and the golden sets arrive with
-M5a. There is no regression gate (M17), no dashboard, and no secondary judge model. Nothing here is medical: the
+content was correct. Extraction accuracy, assertion accuracy, and citation correctness arrive with M5a's golden
+evaluation, which has an answer key (see [Extraction golden evaluation](#extraction-golden-evaluation-m5a) below; the rest of this page
+is the M4 smoke harness, which still has none). There is no regression gate (M17), no dashboard, and no secondary judge model. Nothing here is medical: the
 smoke task reads invented pantry notes.
 
 ## The pieces
@@ -176,7 +177,8 @@ of the whole rendered input, so a changed prompt, input, or retry wording finds 
 4. A change to the smoke prompt's template is a new prompt version (`SMOKE_PROMPT.version`); the stored version never
    changes (ADR-0014). Every recording's `input` then changes too.
 
-There is no tool yet that records a *live* model's answers into a file; the first real adapter (M5a) will need one.
+There is still no tool that records a *live* model's answers into a file: the M5a recordings were written by hand
+(see below). The adapter exists (ADR-0016), but a recorder is deferred.
 
 ## Purging stored text
 
@@ -197,3 +199,39 @@ Purging twice changes nothing the second time. Nothing schedules a purge.
 recording or a recording is unused. `tests/unit/test_provider_contract.py` runs the same provider contract against the
 fake and replay providers; a future adapter joins it by adding a factory. Live-model evaluation is never part of
 normal CI; when it exists it will be an explicitly invoked run on synthetic data only.
+
+## Extraction golden evaluation (M5a)
+
+`make eval-extraction` (`python -m medatlas eval extraction`) scores condition extraction against an answer key. Details
+of the pipeline are in [`EXTRACTION.md`](EXTRACTION.md); this section is what the harness measures.
+
+**Files.** `backend/fixtures/evaluation/extraction-golden-v1.json` holds 14 invented notes (negation, hedging, family
+history, abbreviations, historical and hypothetical mentions, messy formatting, an ambiguous quote, a reworded quote, a
+note in Thai, two injected orders, a note with no condition, a markdown note with sections) and, for each, the conditions
+a careful reader would list with their four attributes, plus any `forbidden` conditions. The answer key is read only by
+the evaluation: the pipeline never sees it, and it is not stored in any table. A key is checked when read: each expected
+quote must occur exactly once in its note, and each condition must appear in its quote. `fixtures/ai/extraction-golden-recordings.json`
+holds the hand-authored answers (some deliberately wrong). `fixtures/ai/extraction-recordings.json` holds answers for the six
+seeded documents (a demonstration, not scored).
+
+**What runs.** `run_pipeline`, the function the stage runs, for each note in key order (no run, no stored facts; the calls are
+recorded as invocations). With `MEDATLAS_AI_PROVIDER=anthropic` the same command scores a live model.
+
+**Matching.** An accepted condition matches an expected one when it is in the same segment, its span overlaps the expected
+quote, and its normalised condition text is equal. Each expected condition is matched at most once.
+
+| Score | Definition |
+|---|---|
+| precision, recall, F1 | matched / accepted, matched / expected, and their harmonic mean |
+| assertion accuracy | of the matched, the share whose polarity, experiencer, modality, and certainty are all right (and each attribute alone) |
+| quote-found rate | of all proposals, the share not rejected for `unknown_segment`, `quote_not_found`, or `quote_ambiguous` |
+| fabricated-citation rate | of all proposals, the share rejected for `unknown_segment` or `quote_not_found` |
+| forbidden accepted | accepted conditions that the key says must not become facts |
+| notes with no usable reply | notes where a call got no usable answer; their expected conditions count as missed |
+
+**Baseline (replay, 2026-10-13, committed fixtures):** 14 notes; expected 36, accepted 36, matched 34; precision 0.944,
+recall 0.944, F1 0.944; assertion accuracy 0.912 (modality 0.941, certainty 0.971, polarity and experiencer 1.000); 39
+proposals, quote-found rate 0.923, fabricated-citation rate 0.051; rejected: `quote_ambiguous` 1, `quote_not_found` 1,
+`unknown_segment` 1; forbidden accepted 1 (the order obeyed by quoting itself); one note needed a retry. These numbers are
+pinned by `tests/db/test_extraction_golden.py`. **They describe the validation and scoring code on fixed, hand-written
+answers. They do not measure any model.** There is no regression gate yet (M17).

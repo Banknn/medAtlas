@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from medatlas.document.service import parse_service
 from medatlas.processing.service import worker_service
+from medatlas.processing.type.run import Stage, StageHandler
 
 API = "/api/v1"
 
@@ -75,10 +76,18 @@ def history(client: TestClient, document_id: str) -> list[dict[str, Any]]:
     return items
 
 
-def run_worker(client: TestClient) -> int:
-    """Run the worker over the app's own database until nothing is queued. Returns runs executed."""
+def run_worker(client: TestClient, extract: Stage[Any] | None = None) -> int:
+    """Run the worker over the app's own database until nothing is queued. Returns runs executed.
+
+    The worker does `parse` runs; give it an `extract` stage (built with a scripted model) to make
+    it do extractions too.
+    """
     app: FastAPI = client.app  # type: ignore[assignment]
-    handlers = {"parse": parse_service.stage_handler(app.state.blob_store)}
+    handlers: dict[str, Stage[Any] | StageHandler] = {
+        "parse": parse_service.stage_handler(app.state.blob_store)
+    }
+    if extract is not None:
+        handlers["extract"] = extract
     executed = 0
     while worker_service.run_next(app.state.db, handlers):
         executed += 1
@@ -94,4 +103,16 @@ def segments(client: TestClient, document: dict[str, Any], **params: Any) -> htt
     version_id = document["latest_version"]["id"]
     return client.get(
         f"{API}/documents/{document['id']}/versions/{version_id}/segments", params=params
+    )
+
+
+def start_extract(client: TestClient, document: dict[str, Any]) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.post(f"{API}/documents/{document['id']}/versions/{version_id}/extract")
+
+
+def facts(client: TestClient, document: dict[str, Any], **params: Any) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.get(
+        f"{API}/documents/{document['id']}/versions/{version_id}/facts", params=params
     )

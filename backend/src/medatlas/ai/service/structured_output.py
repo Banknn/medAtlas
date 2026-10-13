@@ -16,11 +16,12 @@ There is no rescue: no stripping of code fences, no repair of broken JSON, no co
 Whatever the model wrote is either exactly what was asked for or it is rejected.
 """
 
+import dataclasses
 import hashlib
 import logging
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -31,6 +32,7 @@ from medatlas.ai.type.invocation import (
     Invocation,
     InvocationOutcome,
     NewInvocation,
+    ProposalRejection,
     StructuredResult,
 )
 from medatlas.ai.type.prompt import PromptDefinition
@@ -45,7 +47,7 @@ from medatlas.ai.type.provider import (
     Refusal,
     UnsupportedCapabilityError,
 )
-from medatlas.platform.db import Database
+from medatlas.platform.db import Database, assert_no_transaction_open
 
 logger = logging.getLogger("medatlas.ai")
 
@@ -136,6 +138,14 @@ def _count(value: int | None) -> int | None:
     return value if value is not None and value >= 0 else None
 
 
+def _codes_of(rejections: Sequence[ProposalRejection]) -> tuple[str, ...]:
+    """The distinct reason codes of some rejections, sorted, as the invocation records them."""
+    codes = sorted({rejection.reason_code for rejection in rejections})
+    if not all(_CODE.fullmatch(code) for code in codes):
+        raise ValueError("a rejection reason must be a short lowercase code")
+    return tuple(codes[:_MAX_CODES])
+
+
 def _reported_model(model: str) -> str:
     return model if _MODEL_ID.fullmatch(model) else UNREPORTED_MODEL
 
@@ -214,6 +224,9 @@ def generate[T: BaseModel](
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     max_output_chars: int = DEFAULT_MAX_OUTPUT_CHARS,
     capture_input: bool = False,
+    processing_run_id: UUID | None = None,
+    domain_check: Callable[[T], Sequence[ProposalRejection]] | None = None,
+    before_call: Callable[[], None] | None = None,
 ) -> StructuredResult[T]:
     """Ask for structured output and record every attempt. See the module docstring.
 
@@ -221,9 +234,24 @@ def generate[T: BaseModel](
     in the prompt). `capture_input` stores the rendered input in the payload; by default it is not
     stored, because it can be reproduced from the prompt version and the ids.
 
-    The model is never called inside a database transaction, and each attempt is recorded in a
-    transaction of its own.
+    `processing_run_id` names the run the call is made for; the database requires the run to use
+    this prompt version and provider.
+
+    `domain_check` is the calling module's own validation of a reply that already passed the schema.
+    It is given the validated value and returns the proposals it rejects (by position, with a layer
+    and a code). Any rejection makes the call `domain_invalid`; the value is still returned, and the
+    caller keeps the proposals that were not rejected. It runs with no transaction open, must not
+    raise, and is never retried (a rejected proposal would be rejected again).
+
+    `before_call` is called just before every model call, including a retry. A pipeline stage passes
+    its heartbeat here, so that one question with a retry cannot go silent for longer than a call.
+
+    The model is never called inside a database transaction (this raises `TransactionOpenError` if
+    the caller has one open), and each attempt is recorded in a transaction of its own.
     """
+    # ADR-0014: a model is never called while a transaction is open. This is the one place a call is
+    # made, so it is the one place the rule is enforced; it fails before anything is stored or sent.
+    assert_no_transaction_open("a model call")
     if not 1 <= max_attempts <= HARD_MAX_ATTEMPTS:
         raise ValueError(f"max_attempts must be between 1 and {HARD_MAX_ATTEMPTS}")
     if max_output_chars < 1:
@@ -246,15 +274,26 @@ def generate[T: BaseModel](
         )
         request = GenerationRequest(prompt=rendered, output_schema=schema, parameters=parameters)
 
+        if before_call is not None:
+            before_call()
         started = time.perf_counter()
         result = _call_provider(provider, request)
         latency_ms = round((time.perf_counter() - started) * 1000)
         judged = _judge(result, definition.output_model, max_output_chars)
+        rejections: tuple[ProposalRejection, ...] = ()
+        if judged.outcome == "ok" and domain_check is not None:
+            assert isinstance(judged.value, definition.output_model)  # noqa: S101
+            rejections = tuple(domain_check(judged.value))
+            if rejections:
+                judged = dataclasses.replace(
+                    judged, outcome="domain_invalid", reason_codes=_codes_of(rejections)
+                )
 
         invocation = invocation_service.record(
             db,
             NewInvocation(
                 prompt_version_id=prompt_version.id,
+                processing_run_id=processing_run_id,
                 provider=provider.name,
                 model=judged.model,
                 temperature=parameters.temperature,
@@ -273,6 +312,7 @@ def generate[T: BaseModel](
             ),
             raw_output=judged.text if judged.keep_text else None,
             captured_input=sanitize_model_text(rendered) if capture_input else None,
+            rejections=rejections,
         )
         invocations.append(invocation)
         logger.info(
@@ -284,6 +324,7 @@ def generate[T: BaseModel](
                     "prompt_version": definition.version,
                     "provider": invocation.provider,
                     "model": invocation.model,
+                    "run_id": None if processing_run_id is None else str(processing_run_id),
                     "attempt": attempt,
                     "outcome": invocation.outcome,
                     "reason_codes": list(invocation.reason_codes),
@@ -291,7 +332,7 @@ def generate[T: BaseModel](
                 }
             },
         )
-        if judged.outcome == "ok":
+        if judged.outcome in {"ok", "domain_invalid"}:
             assert isinstance(judged.value, definition.output_model)  # noqa: S101
             value = judged.value
             break
@@ -299,5 +340,8 @@ def generate[T: BaseModel](
             break
 
     return StructuredResult(
-        outcome=invocations[-1].outcome, value=value, invocations=tuple(invocations)
+        outcome=invocations[-1].outcome,
+        value=value,
+        invocations=tuple(invocations),
+        rejections=rejections,
     )

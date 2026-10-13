@@ -50,6 +50,12 @@ def test_migrations_create_only_the_tables_the_milestones_so_far_need(
         "eval_case",  # M4
         "eval_run",  # M4
         "eval_result",  # M4
+        "ai_invocation_rejection",  # M5a
+        "fact",  # M5a
+        "fact_revision",  # M5a
+        "fact_condition",  # M5a
+        "source_span",  # M5a
+        "evidence_link",  # M5a
     }
     assert ledger == {"_yoyo_migration", "_yoyo_log", "_yoyo_version", "yoyo_lock"}
 

@@ -110,8 +110,8 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implemented documents, assignment history, versions, and blob storage; M3 added the parsers, segments, and the parse endpoints ([`PARSING.md`](PARSING.md)). |
 | `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine or documents. **Implemented in M3** ([ADR-0013](adr/0013-processing-runs-and-the-worker.md)): the run and its lifecycle, the claim, bounded retry, and the worker loop. It is handed a handler per stage by the entry point; a test checks that it imports only `platform`. |
 | `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. **Implemented in M4** ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md)): `type/ client/ repo/ service/`, no controller (nothing in the API calls a model), depends only on `platform` (a test enforces it). Only the offline fake and replay providers exist; no real provider is chosen. |
-| `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. |
-| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. |
+| `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. **Implemented in M5a** ([`EXTRACTION.md`](EXTRACTION.md)): the condition prompt, input selection, quote location, per-proposal validation, the two-phase `extract` stage, the golden evaluation, and `POST .../versions/{id}/extract` (see section 4). Facts of terminology, observations, and so on are later milestones. |
+| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. **Implemented in M5a, for condition facts only** ([ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md)): `fact`, `fact_revision`, `fact_condition`, `source_span`, `evidence_link`, the read endpoints, and the check `document` asks before a reassignment. No write endpoint; verification and correction are M6. |
 | `terminology` | Terminology systems, concepts, mappings, normalization | |
 | `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. |
 | `search` | Text chunks, keyword index, embeddings, retrieval | |
@@ -137,15 +137,18 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   - `timeline` → `fact`
   - `evaluation` → `extraction`, `research`, `search` (runs them; never writes production fact views)
   - `fact`, `document`, `terminology`, `subject`, `user` depend only on `platform` (and on each other's
-    types and ids)
+    types and ids). **One exception, added in M5a:** `document`'s assignment service asks `fact` whether any
+    fact cites a document before it may be reassigned (ADR-0005). `fact` imports nothing from `document`, so
+    there is no cycle, and a test limits the exception to that one file.
   - `ai` depends only on `platform`
+  - `extraction` depends only on `ai`, `document`, `fact`, `processing`, and `platform` (checked by a test); `document` does not depend on `extraction`
   - `processing` is called by the others to enqueue/track runs and depends only on `platform`
 
   Cycles between modules are a design error: extract the shared concept or move the workflow up.
 - `ai` does not know about facts or medicine. `extraction` and `research` give it prompts and schemas.
 - Transactions are opened in services, never in controllers or repos. A workflow spanning modules runs
   in one transaction opened by the calling service. **A model call is never made while a transaction is open**
-  (ADR-0014): the `ai` helper records each call in a transaction of its own, after the call returns.
+  (ADR-0014): the `ai` helper records each call in a transaction of its own, after the call returns, and refuses to make a call while one is open (`platform/db.py`, ADR-0013 amendment).
 - **Table ownership:** every table has one owning module; see DATA-MODEL "Table ownership". Cross-module
   foreign keys are allowed; cross-module repo access is not.
 - **Prompts and output schemas are authored in the domain module that uses them** (e.g., `extraction`)
@@ -183,6 +186,11 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   (M3) already works this way: `POST .../versions/{id}/parse` queues a run and answers `202`; the worker does
   the parsing; the client polls `GET /processing-runs`. Asking again while a run is queued, running, or done
   for the same parser returns that run (`202` while unfinished, `200` once it has succeeded).
+- **Facts (M5a):** `GET /documents/{d}/versions/{v}/facts` (paged, in extraction order) and `GET /facts/{id}` serve facts with
+  origin, verification state, certainty, assertion attributes, the producing run, and evidence quotes. They are read-only,
+  and answer `Cache-Control: private, no-store` because quotes are document content. `POST .../versions/{v}/extract` queues
+  an extraction (`202`, or `200` for one already done) and is refused with `subject_required`, `parse_required`, or
+  `provider_not_configured`.
 - **Idempotency:** document upload is idempotent by content hash within a document (same bytes for the
   same document yield the existing version, not a duplicate; the API answers `200` instead of `201`).
   Identical bytes uploaded as a *new* document create a new document, because re-ingesting under the
@@ -190,7 +198,9 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 - **Resource ownership:** each module's controller owns the resource paths of its own entities, and
   nested paths belong to the module that owns the child (e.g., facts of a subject are served by the
   `fact` controller). Endpoints that start pipeline stages live in the module whose entity is acted on
-  (e.g., "parse this version" is in `document`) and call `processing` through its service; generic
+  (e.g., "parse this version" is in `document`; "extract this version" is in `extraction`, because extraction calls the
+  document services and a document endpoint that called extraction would make the two depend on each other. Its path is
+  still the version's) and call `processing` through its service; generic
   run status (`/processing-runs`) is served by `processing`.
 - **Wire formats:** instants are ISO 8601 in UTC; clinical dates are `{value, precision}` objects;
   quantities are `{value, unit}`. The API never returns pre-formatted dates, numbers, or localized
@@ -316,9 +326,15 @@ segments and facts that reference them remain valid and traceable. (Implemented 
 How a run is executed (M3, ADR-0013): the worker claims the oldest queued run (`FOR UPDATE SKIP LOCKED`),
 runs the handler for its stage, and records `succeeded` in the same transaction as the handler's output; a
 failure rolls the output back and is recorded as an error code, with up to three attempts for failures worth
-retrying. A run whose worker disappeared is failed and retried after ten minutes. **This shape cannot host a model call**: the
-handler runs inside the transaction that marks the run `succeeded`, and a model is never called inside a transaction
-(ADR-0014). M5a must resolve that, and amend ADR-0013, before any model-backed stage ships.
+retrying. A run whose worker has been silent for ten minutes is failed and retried.
+
+**Two-phase stages (M5a, ADR-0013 amendment, accepted 2026-10-14).** A stage that calls a model cannot run inside that
+transaction (ADR-0014), so it has two phases: `prepare` runs with no transaction open (it reads its input in short
+transactions, calls the model, validates, and keeps the proposals in memory, sending a heartbeat before each slow
+step so that the ten minutes measure silence rather than total time), and `commit` runs inside the worker's
+transaction, which also marks the run `succeeded`. Output and success still commit together or not at all.
+`parse` stays a single-phase handler. The entry point (`__main__`) builds the configured provider and hands the
+worker the `extract` stage; `processing` still imports nothing but `platform`.
 
 ### 6.3 AI processing flow
 
@@ -333,6 +349,9 @@ worker picks job -> build prompt (versioned) from segments -> call model via pro
 ```
 
 Failures at any step are recorded on the run and invocation; nothing partial becomes a fact.
+
+Implemented in M5a for conditions, as `prepare` (select, ask, validate; no transaction) and `commit` (store facts and
+evidence and mark the run `succeeded`; one transaction), all or nothing per run. Detail: [`EXTRACTION.md`](EXTRACTION.md).
 
 ### 6.4 Verification
 
@@ -371,7 +390,7 @@ All integrations are optional and introduced by ADR when needed.
 
 | Integration | When | Boundary |
 |---|---|---|
-| AI model provider(s) | First extraction milestone (M5a); M4 built the interface and the offline providers only | `ai` module provider interface; replaceable; a deterministic fake/replay provider is always available |
+| AI model provider(s) | M5a: the Anthropic Messages API through a standard-library adapter ([ADR-0016](adr/0016-model-provider-and-secrets.md), accepted 2026-10-14); the default is the offline replay provider. Document text leaves the machine with a live provider | `ai` module provider interface; replaceable; a deterministic fake/replay provider is always available |
 | Standard terminologies (coding systems) | Normalization milestone | Loaded into `terminology` tables; licensing evaluated first |
 | FHIR / interoperability | Interop milestone | `interop` module maps to/from internal facts; internal model is not shaped by FHIR |
 | OCR / document parsing libraries | When non-text documents are needed | Behind the `document` parse stage; output must still be segments with locations |
@@ -464,8 +483,8 @@ M1: ADR-0006 to ADR-0011 (accepted 2026-10-03).
 |---|---|
 | ~~Exact row-locking technique and retry-attempt representation~~ | Decided in M3: [ADR-0013](adr/0013-processing-runs-and-the-worker.md) (accepted 2026-10-13) |
 | ~~Document storage implementation~~ | Decided in M2: ADR-0012 (accepted 2026-10-03) |
-| AI provider(s), models, and any orchestration framework | M5a, the first real model call. M4 chose none ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md), Accepted) |
-| How a stage can call a model without a transaction being open (resolving ADR-0013's handler contract against ADR-0014) | M5a, before any model-backed stage ships; an amendment to ADR-0013 or a superseding ADR |
+| ~~AI provider(s), models, and any orchestration framework~~ | Decided in M5a: [ADR-0016](adr/0016-model-provider-and-secrets.md) (accepted 2026-10-14): Anthropic Messages API, thin adapter, no framework, no SDK |
+| ~~How a stage can call a model without a transaction being open~~ | Decided in M5a: the two-phase stage, heartbeat, and runtime guard in the 2026-10-13 amendment to [ADR-0013](adr/0013-processing-runs-and-the-worker.md) (accepted 2026-10-14) |
 | Full-text and vector search approach (default proposal: Postgres built-ins plus a vector extension) | Search milestone |
 | Terminology systems and licensing | Normalization milestone |
 | Authentication and multi-user model | Before any shared deployment |

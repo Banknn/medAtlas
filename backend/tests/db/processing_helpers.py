@@ -62,3 +62,29 @@ def segment_paths(db: Database, run_id: UUID) -> list[str]:
             "SELECT path FROM segment WHERE parse_run_id = %s ORDER BY ordinal", (run_id,)
         ).fetchall()
     return [row["path"] for row in rows]
+
+
+def queue_extract(
+    db: Database, store: BlobStore, content: bytes = b"One.\n\nTwo."
+) -> ProcessingRun:
+    """Parse a new document with the real parser, then queue an `extract` run on that parse."""
+    from medatlas.ai.service import prompt_service
+    from medatlas.processing.service import worker_service
+    from tests.ai_support import ECHO
+
+    document = upload(db, store, content)
+    parse = queue_parse(db, document)
+    assert worker_service.run_next(db, parse_handlers(store)) is True
+    prompt = prompt_service.register_prompt(db, ECHO)
+    with db.transaction() as conn:
+        return run_service.enqueue(
+            conn,
+            stage="extract",
+            document_version_id=document.latest_version.id,
+            component_name="extract_conditions",
+            component_version="1",
+            parent_run_id=parse.id,
+            prompt_version_id=prompt.id,
+            provider="replay",
+            model="recorded-model-1",
+        ).run

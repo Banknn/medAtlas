@@ -320,6 +320,27 @@ describe("DocumentDetail: reassigning an assigned document", () => {
     expect(entries[1]).toHaveTextContent("Wrong subject at upload");
   });
 
+  it("says why, in the app's own words, when conditions were extracted and the subject can no longer change", async () => {
+    const state = serve({ document: assignedTo(alice) });
+    server.use(
+      http.post(ASSIGNMENTS, () =>
+        HttpResponse.json(problem(409, "document_has_derived_data"), { status: 409 }),
+      ),
+    );
+    renderWithProviders(<DocumentDetail documentId="d-1" />);
+
+    await userEvent.selectOptions(await screen.findByLabelText("Subject"), "SYN-0002");
+    await userEvent.type(screen.getByLabelText("Reason"), "Wrong subject at upload");
+    await userEvent.click(screen.getByRole("button", { name: "Reassign document" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "This document already has extracted conditions, so its subject can no longer be changed.",
+    );
+    expect(alert).not.toHaveTextContent("Server wording");
+    expect(state.document.subject_display_label).toBe("SYN-0001"); // unchanged
+  });
+
   it("says when there is nobody else to reassign the document to", async () => {
     serve({ document: assignedTo(alice), subjects: [alice] });
     renderWithProviders(<DocumentDetail documentId="d-1" />);

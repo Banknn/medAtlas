@@ -79,8 +79,8 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 | `synthetic` | `synthetic_batch` |
 | `document` | `document`, `document_subject_assignment`, `document_version`, `segment` |
 | `processing` | `processing_run` |
-| `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload` |
-| `fact` | `fact`, typed detail tables, `fact_revision`, `source_span`, `evidence_link`, `fact_relation` |
+| `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload`, `ai_invocation_rejection` (M5a) |
+| `fact` | `fact`, typed detail tables (M5a: `fact_condition`), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a built all but `fact_relation`) |
 | `terminology` | `terminology_system`, `concept`, `concept_mapping` |
 | `verification` | `verification_decision` |
 | `search` | `text_chunk`, `embedding` |
@@ -228,7 +228,16 @@ subject. The document row is locked while this is decided, so two people cannot 
 makes the history append-only (update and delete are refused) and checks the combinations above. The
 "no derived data" rule for reassignment has nothing to check in M2, because no derived data exists; **every
 milestone that introduces facts, chunks, embeddings, interpretations, or evidence links for a document must add
-its check to the reassign workflow (`document/service/assignment_service.py`), with a test, before it ships.**
+its check to the reassign workflow (`document/service/assignment_service.py`), with a test, before it ships.** *(Met for facts in M5a, below; it remains open for chunks, embeddings,
+and interpretations.)*
+
+**Implemented (M5a).** The check for facts is in place: `create_assignment` refuses a `reassign` with `409
+document_has_derived_data` when any fact comes from, or cites, the document (`fact_service.document_has_facts`, which
+looks at the producing run's version and at every evidence link). The document row is locked while this is decided, and
+the extract stage's commit locks the same row and re-reads the subject before it stores facts, so a fact can neither
+slip in between the check and the change nor be attributed to a subject the document no longer has (the attempt fails
+`source_unavailable` and is retried). Tests: `tests/db/test_extract_stage.py`, `tests/api/test_extraction.py`. The
+obligation stands for chunks, embeddings, and interpretations (M12 and later).
 
 ### 3.3 `document_version`
 
@@ -300,6 +309,11 @@ snapshot must equal the substring of the segment text at the offsets. The applic
 offsets; model output is never trusted for offsets (see AI-ARCHITECTURE §6).
 
 **Verification.** Not applicable.
+
+**Implemented (M5a).** `source_span (id, segment_id, start_offset, end_offset, quote, created_at)`. Offsets count Unicode code
+points, not UTF-16 units (the web app converts). A trigger requires `quote` to be the exact substring of the segment text
+at the offsets, so the database refuses a span the text does not contain. Unique by (segment, start, end): a second run
+that finds the same words reuses the span. Immutable (`document_reject_row_change`).
 
 ### 3.6 `fact`
 
@@ -426,6 +440,18 @@ a fact's evidence span must belong to a document of the same subject; `verified`
 decision row; for `human_entered` facts the deciding user differs from `entered_by`; typed detail row
 exists iff fact type matches; origin is never updated.
 
+**Implemented (M5a, [ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md), accepted 2026-10-14).** Conditions only.
+`fact (id, subject_id, fact_type 'condition', origin 'ai_extracted', verification_state 'unverified',
+processing_run_id, proposal_key, created_at)`: the CHECK constraints admit exactly those values, so no code path can
+store another origin or a verified fact before the milestone that adds it. `processing_run_id` must be an `extract`
+run (composite foreign key on a generated `run_stage`). `UNIQUE (subject_id, proposal_key)` makes re-extraction
+idempotent: `proposal_key` is a SHA-256 over the subject, the **document version**, the type, the normalised condition and attributes,
+and the quote, so a fact is one mention in one version and the same words elsewhere in that version are more evidence
+for it, while another document or a later version has its own fact (ADR-0015).
+Polarity, experiencer, modality, and certainty live on the revision. There is no `original_wording` column: the
+original is revision 1. Not built: other fact types, temporal fields, `entered_by`, `derivation_*`, confidence, the
+current-revision pointer (there is one revision), `fact_relation`.
+
 ### 3.7 `fact_revision`
 
 **Purpose.** History of a fact's content. A correction is a new revision, not an edit.
@@ -445,6 +471,12 @@ are human corrections. The original AI-produced content is always recoverable.
 *Design note (open):* whether typed detail is versioned per revision or whether revisions store a full
 copy is decided at the fact milestone; the conceptual requirement is only that every prior state remains
 inspectable.
+
+**Implemented (M5a).** `fact_revision (fact_id, revision_number, fact_type, polarity, experiencer, modality, certainty,
+created_by_run_id, created_at)` holds only revision 1, the original as extracted (CHECK `revision_number = 1`). The
+typed detail is `fact_condition (fact_id, revision_number, condition_text 1 to 500 characters)`. A deferred constraint
+trigger requires every fact to have revision 1, its condition content, and at least one evidence link by commit.
+All fact tables are immutable; corrections (revision 2 and later) arrive with M6.
 
 ### 3.8 Temporal context
 
@@ -481,6 +513,12 @@ quote-in-source check passes.
 
 **Verification.** A reviewer can confirm that the highlighted span truly supports the fact, as part of
 verifying the fact.
+
+**Implemented (M5a).** `evidence_link (id, fact_id, source_span_id, processing_run_id, role 'supports', created_at)`,
+unique per (fact, span, run). The run that found the evidence is recorded on the link, so a second run that finds the
+same fact adds its own link (corroboration) and creates no fact. Triggers require the span to lie in the parse that run
+read (`extract` run -> its parent parse -> the span's segment) and the span's document to belong to the fact's subject.
+The roles `refutes`, `context`, and links from interpretations are not built.
 
 ### 3.10 `ai_interpretation`
 
@@ -588,6 +626,15 @@ succeeded run exists per (stage, version, component name, component version); a 
 `queued -> running -> succeeded | failed`; a finished run and a run's identity never change; and no run is
 deleted. See [ADR-0013](adr/0013-processing-runs-and-the-worker.md) (Accepted).
 
+**Implemented (M5a).** Stage `extract` is added. A run of that stage records `parent_run_id` (the parse it read, a
+`parse` run of the same version, composite foreign keys), `prompt_version_id`, `provider`, `model`, `heartbeat_at`, and
+the validation summary `proposals_accepted`, `proposals_corroborated` (a subset of accepted), and `proposals_rejected`,
+set together and only on a `succeeded` run. CHECK constraints require the model identity for `extract` and forbid it for
+`parse`. The error codes added are `provider_unavailable`, `no_recorded_response`, `model_refused`, and
+`model_output_invalid`. The guard trigger keeps the identity columns immutable and the heartbeat monotonic; the live-run
+uniqueness includes parent, provider, and model, so the same extraction is one run while another model or parse is a
+new one. The lease is measured from `coalesce(heartbeat_at, started_at)` (ADR-0013 amendment).
+
 ### 3.15 `ai_invocation` and `prompt_version`
 
 **Purpose.** Record every model call, and the exact prompt used.
@@ -646,13 +693,17 @@ to answer "which model and prompt produced this".
 **Implemented (M4).** Built as `prompt_version`, `ai_invocation`, and `ai_invocation_payload` (migration `0008_ai`),
 with these refinements of the description above:
 
-- *No `processing_run` link yet.* M4 makes model calls only from a developer command that has no document version,
-  and a run requires one, so an invocation has no run. M5a, which calls a model from a stage, adds
-  `processing_run_id` by migration (`0010` or later; `0008` is applied). Until then an evaluation result is what points
-  at an invocation. This is one of the links the roadmap's clarification of 2026-10-13 assigns to later milestones.
+- *Run link (M5a).* `ai_invocation.processing_run_id` is nullable: a call made by a stage names its run (a composite
+  foreign key requires the run to use the same prompt version, a trigger requires the same provider); a call made by the
+  developer evaluation command has none. This closes the link the roadmap's clarification of 2026-10-13 assigned to M5a.
+- *`domain_invalid` and rejections (M5a).* A reply that passes the schema but has proposals the owning module rejected
+  has outcome `domain_invalid`, and the table `ai_invocation_rejection (invocation_id, proposal_index, layer
+  'evidence'|'domain', reason_code)` records each rejected proposal by position and code, never its words. It is
+  immutable, and a deferred trigger requires a `domain_invalid` invocation to have at least one rejection. A
+  `domain_invalid` call is not retried.
 - *Outcomes* are `ok`, `unparseable`, `schema_invalid`, `refused`, `output_too_large`, and `provider_error`.
   `refused` (the model declined) and `output_too_large` (the reply exceeded the size limit and its text was not kept)
-  are additions; `domain_invalid` is not built, because no module validates a domain yet. *Validation details* are
+  are additions; `domain_invalid` was added in M5a (above). *Validation details* are
   `reason_codes`: short codes of type `ai_reason_code`, a database domain checked on every element of the array, so
   no text fits in them. For `schema_invalid` they are pydantic error types; for `provider_error`, the failure code.
   A successful call has no codes and a failed one has at least one.
@@ -718,8 +769,8 @@ smaller than described above:
   its cases never change; changed content is a new version, and loading a file whose content differs from the stored
   version is refused.
 - `eval_case` has a stable `case_key` and the input text. **There is no expected output**: M4 scores the form of
-  answers and has no answer key. When one is added (M5a's golden set) it lives in evaluation tables or fixtures,
-  never in a table a pipeline reads. There are no tags yet.
+  answers and has no answer key. M5a's golden set (`extraction-golden-v1.json`) lives in a fixtures file, not in
+  these tables, and is read only by the evaluation, never by a pipeline (docs/EXTRACTION.md). There are no tags yet.
 - `eval_run` names the dataset, the prompt version under test, and the provider, with a start time and a finish time
   set once (empty if the run was cut short). The model is not on the run: it is reported per call.
 - `eval_result` is one row per case per run and holds the final outcome and the attempt count. Composite foreign

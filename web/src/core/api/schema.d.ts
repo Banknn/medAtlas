@@ -118,6 +118,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/versions/{version_id}/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract the conditions a parsed version mentions (in the background)
+         * @description Queues an extraction of the version's latest parse and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). The result is unverified, AI-extracted facts, never confirmed facts. If the same extraction (same parse, provider, and model) is already queued, running, or done, that run is returned instead: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if the document has no subject (`subject_required`) or the version has not been parsed (`parse_required`).
+         */
+        post: operations["startDocumentVersionExtraction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/versions/{version_id}/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The facts extracted from a version, in the order they were extracted
+         * @description Facts with evidence in this version, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. All of them are AI-extracted and unverified in this version of MedAtlas. The quotes are document content.
+         */
+        get: operations["listDocumentVersionFacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/versions/{version_id}/parse": {
         parameters: {
             query?: never;
@@ -150,6 +190,23 @@ export interface paths {
          * @description Segments of the latest successful parse, or of the parse named by `parse_run_id`. The response says which run produced them. Their text is document content.
          */
         get: operations["listDocumentVersionSegments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facts/{fact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One fact with all of its evidence */
+        get: operations["getFact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -449,6 +506,135 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /**
+         * FactEvidenceResponse
+         * @description What supports a fact. The quote is document content, as sensitive as the document.
+         */
+        FactEvidenceResponse: {
+            /** End Offset */
+            end_offset: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Parse Run Id
+             * Format: uuid
+             */
+            parse_run_id: string;
+            /**
+             * Processing Run Id
+             * Format: uuid
+             */
+            processing_run_id: string;
+            /** Quote */
+            quote: string;
+            /**
+             * Role
+             * @constant
+             */
+            role: "supports";
+            /**
+             * Segment Id
+             * Format: uuid
+             */
+            segment_id: string;
+            /** Segment Path */
+            segment_path: string;
+            /** Segment Text */
+            segment_text: string;
+            /** Start Offset */
+            start_offset: number;
+        };
+        /** FactPageResponse */
+        FactPageResponse: {
+            /** Items */
+            items: components["schemas"]["FactResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** FactProducerResponse */
+        FactProducerResponse: {
+            /** Component Name */
+            component_name: string;
+            /** Component Version */
+            component_version: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Model */
+            model: string | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /**
+         * FactResponse
+         * @description A fact with all three dimensions always present: origin, state, and certainty.
+         */
+        FactResponse: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /** Condition Text */
+            condition_text: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence */
+            evidence: components["schemas"]["FactEvidenceResponse"][];
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * Fact Type
+             * @constant
+             */
+            fact_type: "condition";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Origin
+             * @constant
+             */
+            origin: "ai_extracted";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            producer: components["schemas"]["FactProducerResponse"];
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /**
+             * Verification State
+             * @constant
+             */
+            verification_state: "unverified";
+        };
         /** FieldError */
         FieldError: {
             /** Code */
@@ -533,7 +719,7 @@ export interface components {
              */
             document_version_id: string;
             /** Error Code */
-            error_code: ("source_unavailable" | "limit_exceeded" | "component_unavailable" | "worker_lost" | "internal_error") | null;
+            error_code: ("source_unavailable" | "limit_exceeded" | "component_unavailable" | "worker_lost" | "internal_error" | "provider_unavailable" | "no_recorded_response" | "model_refused" | "model_output_invalid") | null;
             /** Finished At */
             finished_at: string | null;
             /**
@@ -541,6 +727,18 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Model */
+            model: string | null;
+            /** Parent Run Id */
+            parent_run_id: string | null;
+            /** Proposals Accepted */
+            proposals_accepted: number | null;
+            /** Proposals Corroborated */
+            proposals_corroborated: number | null;
+            /** Proposals Rejected */
+            proposals_rejected: number | null;
+            /** Provider */
+            provider: string | null;
             /**
              * Queued At
              * Format: date-time
@@ -550,9 +748,9 @@ export interface components {
             retry_of_run_id: string | null;
             /**
              * Stage
-             * @constant
+             * @enum {string}
              */
-            stage: "parse";
+            stage: "parse" | "extract";
             /** Started At */
             started_at: string | null;
             /**
@@ -1087,6 +1285,118 @@ export interface operations {
             };
         };
     };
+    startDocumentVersionExtraction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Already extracted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDocumentVersionFacts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactPageResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     startDocumentVersionParse: {
         parameters: {
             query?: never;
@@ -1182,6 +1492,46 @@ export interface operations {
             };
         };
     };
+    getFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -1215,7 +1565,7 @@ export interface operations {
         parameters: {
             query?: {
                 document_version_id?: string | null;
-                stage?: "parse" | null;
+                stage?: ("parse" | "extract") | null;
                 limit?: number;
                 cursor?: string | null;
             };

@@ -43,7 +43,12 @@
       "reason_required": "Give a reason for reassigning this document.",
       "subject_unchanged": "The document already belongs to that subject.",
       "invalid_birth_date": "The birth date is not valid.",
-      "stored_content_unavailable": "The stored file could not be verified, so it was not returned."
+      "stored_content_unavailable": "The stored file could not be verified, so it was not returned.",
+      "subject_required": "Assign this document to a subject first. Every fact belongs to a subject.",
+      "parse_required": "Parse this version first. Extraction reads the parsed text.",
+      "provider_not_configured": "No AI model is configured, so extraction is not available.",
+      "document_has_derived_data": "This document already has extracted conditions, so its subject can no longer be changed.",
+      "fact_not_found": "That condition no longer exists."
     }
   },
   "status": {
@@ -320,7 +325,11 @@
       "limit_exceeded": "The file has more sections and paragraphs than one parse can hold.",
       "component_unavailable": "The parser this run was queued for is no longer available.",
       "worker_lost": "The worker stopped before it finished.",
-      "internal_error": "Something went wrong while parsing."
+      "internal_error": "Something went wrong while parsing.",
+      "provider_unavailable": "The model service could not be used, so nothing was extracted.",
+      "no_recorded_response": "The recorded sample answers have none for this document, so nothing was extracted.",
+      "model_refused": "The model declined to answer, so nothing was extracted.",
+      "model_output_invalid": "The model's answer could not be used, so nothing was extracted."
     },
     "history": {
       "heading": "Parse history",
@@ -331,6 +340,111 @@
       "show": "Show this parse",
       "showing": "Showing",
       "showLabel": "Show the parse with {{parser}} from {{when}}"
+    }
+  },
+  "provenance": {
+    "origin": {
+      "label": "Origin",
+      "ai_extracted": "AI-extracted"
+    },
+    "verification": {
+      "label": "Verification",
+      "unverified": "Unverified"
+    },
+    "certainty": {
+      "label": "Certainty in the document",
+      "stated": "Stated",
+      "hedged": "Hedged",
+      "unknown": "Unclear"
+    },
+    "legend": {
+      "ai_extracted": "A model proposed this from the document text.",
+      "unverified": "No person has checked it.",
+      "stated": "The document states it plainly.",
+      "hedged": "The document itself is unsure (for example “possible”).",
+      "unknown": "The document does not make it clear."
+    }
+  },
+  "extraction": {
+    "heading": "Extraction",
+    "intro": "A model reads the parsed text and lists the medical conditions it mentions. Each result is an unverified suggestion with the exact words it came from. Nothing here is confirmed, and nothing here is advice.",
+    "status": {
+      "none": "Not extracted yet",
+      "queued": "Waiting for the worker",
+      "running": "Extracting…",
+      "succeeded": "Extracted",
+      "failed": "Extraction failed"
+    },
+    "attempt": "Attempt {{number}}",
+    "queuedHint": "A background worker picks this up. If the status does not change, the worker may not be running.",
+    "model": "Model",
+    "finished": "Finished",
+    "accepted": "Accepted",
+    "alreadyKnown": "Already known",
+    "rejected": "Rejected",
+    "rejectedHint": "Rejected proposals quoted words that are not in the document exactly once, or could not be used. They were not saved.",
+    "recordedNote": "This run used recorded sample answers, not a live model.",
+    "start": "Extract conditions",
+    "again": "Extract again",
+    "retry": "Try extracting again",
+    "starting": "Starting…",
+    "alreadyExtracted": "This version has already been extracted with this model. Nothing changed.",
+    "needsParse": "Parse this version first. Extraction reads the parsed text.",
+    "needsSubject": "Assign this document to a subject first. Every fact belongs to a subject.",
+    "assignLink": "Go to the document to assign a subject",
+    "loading": "Loading extractions…",
+    "loadError": "The extractions could not be loaded. Try again.",
+    "error": {
+      "source_unavailable": "The document could not be read for extraction, or it no longer has a subject, so nothing was extracted.",
+      "limit_exceeded": "The document is too large to extract in one run.",
+      "component_unavailable": "The model or prompt this run was queued for is not the one the worker has now.",
+      "worker_lost": "The worker stopped before it finished.",
+      "internal_error": "Something went wrong during extraction.",
+      "provider_unavailable": "The model service could not be used, so nothing was extracted.",
+      "no_recorded_response": "The recorded sample answers have none for this document, so nothing was extracted.",
+      "model_refused": "The model declined to answer, so nothing was extracted.",
+      "model_output_invalid": "The model's answer could not be used, so nothing was extracted."
+    }
+  },
+  "facts": {
+    "heading": "Conditions found",
+    "caption": "Conditions found in this version, in the order they were extracted",
+    "intro": "Each condition is a suggestion from a model, with the words in the document it points to. None has been verified by a person.",
+    "loading": "Loading conditions…",
+    "error": "The conditions could not be loaded. Try again.",
+    "empty": {
+      "title": "No conditions yet",
+      "description": "Extract this version to list the conditions it mentions."
+    },
+    "emptyAfterRun": {
+      "title": "No conditions found",
+      "description": "The extraction ran and found no condition it could point to in the document."
+    },
+    "pending": "The conditions will appear here when extraction has finished.",
+    "updating": "A new extraction is running. This list updates when it finishes.",
+    "fromDocument": "From the document",
+    "viewSource": "View source",
+    "hideSource": "Hide source",
+    "sourceHeading": "In the document",
+    "location": "Location {{path}}",
+    "detailsHeading": "How this was found",
+    "foundIn_one": "Found in {{count}} place in this version",
+    "foundIn_other": "Found in {{count}} places in this version",
+    "foundBy_one": "Found by {{count}} extraction",
+    "foundBy_other": "Found by {{count}} extractions",
+    "method": "Method",
+    "extractedAt": "Extracted",
+    "assertion": {
+      "label": "What the document says",
+      "affirmed": "Affirmed",
+      "negated": "Negated",
+      "subject": "About the subject",
+      "family_member": "About a family member",
+      "other": "About someone else",
+      "actual": "Current",
+      "historical": "Past",
+      "planned": "Planned",
+      "hypothetical": "Hypothetical"
     }
   },
   "notFound": {

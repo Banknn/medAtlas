@@ -21,13 +21,18 @@ def enqueue(
     document_version_id: UUID,
     component_name: str,
     component_version: str,
+    parent_run_id: UUID | None = None,
+    prompt_version_id: UUID | None = None,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> EnqueuedRun:
     """Queue a run, unless the same work is already queued, running, or done.
 
-    Work is "the same" when stage, version, and component (name and version) match. A failed run
-    does not count, so asking again after a failure queues a new one. The database allows only one
-    live run per work item; callers serialise their requests (the document module locks the
-    document row) so that two requests cannot both decide to insert.
+    Work is "the same" when stage, version, and component (name and version) match, and, for a run
+    that has them, the run whose output it uses and the provider and model. A failed run does not
+    count, so asking again after a failure queues a new one. The database allows only one live run
+    per work item; callers serialise their requests (the owning module locks the document row) so
+    that two requests cannot both decide to insert.
     """
     existing = run_repo.find_live(
         conn,
@@ -35,6 +40,9 @@ def enqueue(
         document_version_id=document_version_id,
         component_name=component_name,
         component_version=component_version,
+        parent_run_id=parent_run_id,
+        provider=provider,
+        model=model,
     )
     if existing is not None:
         return EnqueuedRun(run=existing, created=False)
@@ -44,6 +52,10 @@ def enqueue(
         document_version_id=document_version_id,
         component_name=component_name,
         component_version=component_version,
+        parent_run_id=parent_run_id,
+        prompt_version_id=prompt_version_id,
+        provider=provider,
+        model=model,
     )
     return EnqueuedRun(run=queued, created=True)
 

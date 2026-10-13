@@ -117,8 +117,6 @@ def test_hashes_are_lowercase_sha256_hex(conn: Connection) -> None:
 def test_the_outcome_is_one_of_the_known_values(conn: Connection) -> None:
     prompt = new_prompt(conn)
     with pytest.raises(errors.CheckViolation):
-        new_invocation(conn, prompt, outcome="domain_invalid", reason_codes=["x"])
-    with pytest.raises(errors.CheckViolation):
         new_invocation(conn, prompt, outcome="mystery", reason_codes=["x"])
 
 

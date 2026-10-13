@@ -163,3 +163,26 @@ def new_assignment(
     assert row is not None
     assignment_id: UUID = row["id"]
     return assignment_id
+
+
+def new_extract_run(
+    conn: Connection,
+    version_id: UUID,
+    parent_run_id: UUID,
+    prompt_version_id: UUID,
+    *,
+    status: str = "queued",
+    **columns: Any,
+) -> UUID:
+    """Insert an `extract` run on the output of `parent_run_id` (a parse of the same version)."""
+    values: dict[str, Any] = {
+        "stage": "extract",
+        "component_name": "extract_conditions",
+        "component_version": "1",
+        "parent_run_id": parent_run_id,
+        "prompt_version_id": prompt_version_id,
+        "provider": "replay",
+        "model": "recorded-model-1",
+        **columns,
+    }
+    return new_run(conn, version_id, status=status, **values)

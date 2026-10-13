@@ -98,3 +98,48 @@ machines in production, or a need to cancel runs.
   above are unchanged and no code changed. Before any model-backed stage ships, M5a must design and test a resolution
   and record it as an amendment to this ADR (or a superseding ADR) accepted by the project owner; the requirements are
   in ADR-0014, "Design constraint for M5a".
+
+## Amendments
+
+### 2026-10-13: two-phase stages, a heartbeat, and a runtime guard (M5a) — Accepted 2026-10-14
+**Status of this amendment:** Accepted (2026-10-14, confirmed by the project owner). Written as Proposed in M5a. It
+resolves the conflict recorded in ADR-0014 (a handler runs inside the transaction in which its run becomes
+`succeeded`, so it cannot call a model). The original decisions above are not edited.
+
+**Decision.**
+- A stage is either a single-phase handler (unchanged; short, no model call) or a **two-phase `Stage`**:
+  `prepare(run, context) -> prepared` runs with **no transaction open** (read input in short transactions, call the
+  model, validate, keep the proposals in memory); `commit(conn, run, prepared) -> StageOutcome` runs inside the
+  worker's transaction, which also marks the run `succeeded` and stores the outcome counts. Output and success are
+  committed together or not at all; a failure in either phase leaves no stage output.
+- **Heartbeat.** `context.heartbeat()` stamps `processing_run.heartbeat_at` in its own transaction; a stage calls it
+  before each slow step (each model call). The lease is measured from the last heartbeat (`coalesce(heartbeat_at,
+  started_at)`), so it measures silence, not total time. The 10-minute value is unchanged. A heartbeat for a run
+  that was already judged abandoned raises `RunAbandonedError`, and the worker discards the attempt.
+- **Runtime guard.** `Database.transaction()` counts open transactions per context;
+  `assert_no_transaction_open(action)` raises `TransactionOpenError`. `structured_output.generate` calls it before
+  every model call, so the rule of ADR-0014 is enforced, not only intended.
+- **Fencing.** The fence is the run row itself. Every state change (`heartbeat`, `succeeded`, `failed`) matches only a row
+  that is still `running`, and a retry is a new row (attempt n+1), never a revival of the old one. A worker that was
+  given up on therefore cannot commit: its `commit` runs in a transaction that rolls back when `mark_succeeded` finds the
+  run no longer `running`. It learns this at its next heartbeat (so it wastes at most one model call) or at its commit.
+- **Bounded steps.** The lease only means something if one step between heartbeats is shorter than it. A stage must
+  bound its slow steps; the Anthropic adapter does so with a wall-clock deadline per call (ADR-0016), checked by a test
+  against the 10-minute value.
+- A run records the prompt version, provider, and model it was queued for (`processing_run` columns, DB-checked for
+  `extract`); the stage refuses to run under a different one (`component_unavailable`).
+- **Tested through the worker** (`tests/db/test_two_phase_worker.py`, `tests/db/test_extract_stage.py`): no model call
+  inside a transaction, atomic commit and success, rollback on failure, abandoned-run discard, heartbeat.
+
+**Limits, accepted.** The guard counts `Database.transaction()` in the calling context: it does not see a raw database
+connection or a thread started inside a transaction. The worker finishes its current run before it stops, which can take
+minutes for a large extraction. Two runs inserting overlapping facts in opposite orders can deadlock; the database aborts
+one, which is retried.
+
+**Consequences.** Two phases cost a stage some structure. A worker that dies during `prepare` leaves nothing but
+invocation records (written in their own transactions). A stage's `commit` must re-check anything that can change
+during a long `prepare` (the extract stage re-reads the document's subject under the document lock).
+
+**Alternatives considered.** Holding a transaction across the model call (forbidden by ADR-0014); committing the
+output in one transaction and marking `succeeded` in another (a crash between them leaves output with no success);
+a per-stage lease (a heartbeat measures what actually matters).

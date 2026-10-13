@@ -1,0 +1,99 @@
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/states/EmptyState";
+import { ErrorState } from "@/components/states/ErrorState";
+import { LoadingState } from "@/components/states/LoadingState";
+import { ExtractionPanel } from "./ExtractionPanel";
+import { extractionState } from "./extractionState";
+import { FactList } from "./FactList";
+import { useExtractionRuns, useFacts, useSubjectState } from "./hooks";
+import styles from "./VersionFacts.module.css";
+
+/**
+ * What a version says about conditions: the extraction status (and the action that fits it), then
+ * the conditions found. Every condition is shown as an unverified suggestion with the words it
+ * came from. The list is read from stored facts, so it is the same whether the run was a moment
+ * ago or last week, and it is refreshed when an extraction finishes.
+ */
+export function VersionFacts({
+  documentId,
+  versionId,
+  parsed,
+}: {
+  documentId: string;
+  versionId: string;
+  /** Whether the version has a successful parse, which extraction reads. */
+  parsed: boolean;
+}) {
+  const { t } = useTranslation();
+  const subjectState = useSubjectState(documentId);
+  const runs = useExtractionRuns(documentId, versionId);
+  const state = extractionState(runs.data ?? []);
+  const facts = useFacts(documentId, versionId, state.latestSucceeded?.id, {
+    enabled: !runs.isPending,
+  });
+  const items = facts.data?.pages.flatMap((page) => page.items) ?? [];
+  const subjectAssigned = subjectState.data ? subjectState.data === "assigned" : undefined;
+
+  return (
+    <>
+      {runs.isPending ? (
+        <LoadingState label={t("extraction.loading")} />
+      ) : runs.isError ? (
+        <ErrorState message={t("extraction.loadError")} onRetry={() => void runs.refetch()} />
+      ) : (
+        <ExtractionPanel
+          documentId={documentId}
+          versionId={versionId}
+          runs={runs.data}
+          parsed={parsed}
+          subjectAssigned={subjectAssigned}
+        />
+      )}
+
+      <section aria-labelledby="facts-heading" className={styles.section}>
+        <h2 id="facts-heading">{t("facts.heading")}</h2>
+        <p className={styles.intro}>{t("facts.intro")}</p>
+
+        {facts.isPending ? (
+          <LoadingState label={t("facts.loading")} />
+        ) : facts.isError ? (
+          <ErrorState message={t("facts.error")} onRetry={() => void facts.refetch()} />
+        ) : items.length === 0 ? (
+          state.active ? (
+            <p role="status" className={styles.pending}>
+              {t("facts.pending")}
+            </p>
+          ) : state.latestSucceeded ? (
+            <EmptyState
+              title={t("facts.emptyAfterRun.title")}
+              description={t("facts.emptyAfterRun.description")}
+            />
+          ) : (
+            <EmptyState title={t("facts.empty.title")} description={t("facts.empty.description")} />
+          )
+        ) : (
+          <>
+            {state.active ? (
+              <p role="status" className={styles.pending}>
+                {t("facts.updating")}
+              </p>
+            ) : null}
+            <FactList facts={items} />
+            {facts.hasNextPage ? (
+              <div>
+                <Button
+                  variant="quiet"
+                  disabled={facts.isFetchingNextPage}
+                  onClick={() => void facts.fetchNextPage()}
+                >
+                  {facts.isFetchingNextPage ? t("common.loadingMore") : t("common.loadMore")}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+    </>
+  );
+}

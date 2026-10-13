@@ -21,6 +21,11 @@ const problemKeys = {
   subject_unchanged: "errors.problem.subject_unchanged",
   invalid_birth_date: "errors.problem.invalid_birth_date",
   stored_content_unavailable: "errors.problem.stored_content_unavailable",
+  subject_required: "errors.problem.subject_required",
+  parse_required: "errors.problem.parse_required",
+  provider_not_configured: "errors.problem.provider_not_configured",
+  document_has_derived_data: "errors.problem.document_has_derived_data",
+  fact_not_found: "errors.problem.fact_not_found",
 } as const;
 
 function isKnownCode(code: string): code is keyof typeof problemKeys {

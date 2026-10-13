@@ -4,17 +4,31 @@ Every setting is listed here, with its name, type, and default. There is no hidd
 """
 
 import os
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ENV_PREFIX = "MEDATLAS_"
 ENVIRONMENTS = ("development", "test", "production")
+# Which model provider the worker uses (ADR-0016). `replay` answers from recorded synthetic
+# interactions and needs no key; it is the default in development and the only one CI uses.
+AI_PROVIDERS = ("replay", "anthropic")
+DEFAULT_REPLAY_MODEL = "recorded-model-1"
+DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 # The repository root, so the default storage directory does not depend on the working directory.
 # `.local/` is git-ignored (ADR-0011).
 DEFAULT_STORAGE_DIR = Path(__file__).resolve().parents[4] / ".local" / "storage"
+# backend/fixtures/ai/extraction-recordings.json, found relative to this file.
+DEFAULT_RECORDINGS_FILE = (
+    Path(__file__).resolve().parents[3] / "fixtures" / "ai" / "extraction-recordings.json"
+)
+
+
+# A model identifier as providers report them (the same shape the database accepts for a model).
+_MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")
 
 
 class ConfigError(Exception):
@@ -33,6 +47,21 @@ class Settings:
     # How long the raw model output and captured input of AI calls are kept, in days. None keeps
     # them until a purge is run with an explicit window (DATA-MODEL 3.15).
     ai_payload_retention_days: int | None = None
+    # The model provider (ADR-0016). `ai_model` is required for `anthropic`; for `replay` it
+    # defaults to the model name the checked-in recordings carry. The key is secret: it is kept
+    # out of repr().
+    ai_provider: str = "replay"
+    ai_model: str | None = None
+    ai_recordings_file: Path = DEFAULT_RECORDINGS_FILE
+    anthropic_api_key: str | None = field(default=None, repr=False)
+    anthropic_base_url: str = DEFAULT_ANTHROPIC_BASE_URL
+
+    @property
+    def ai_run_model(self) -> str | None:
+        """The model a new model-backed run is queued for, or None if none is configured."""
+        if self.ai_model:
+            return self.ai_model
+        return DEFAULT_REPLAY_MODEL if self.ai_provider == "replay" else None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -80,6 +109,15 @@ class Settings:
             retention_days = read_positive_int("AI_PAYLOAD_RETENTION_DAYS", 1)
         storage_dir = Path(read("STORAGE_DIR") or DEFAULT_STORAGE_DIR)
 
+        ai_provider = (read("AI_PROVIDER", "replay") or "replay").lower()
+        if ai_provider not in AI_PROVIDERS:
+            problems.append(f"{ENV_PREFIX}AI_PROVIDER must be one of {', '.join(AI_PROVIDERS)}")
+        ai_model = read("AI_MODEL") or None
+        if ai_model is not None and not _MODEL_NAME.fullmatch(ai_model):
+            problems.append(f"{ENV_PREFIX}AI_MODEL must be a model name")
+            ai_model = None
+        anthropic_api_key = read("ANTHROPIC_API_KEY") or None
+
         if problems:
             raise ConfigError("; ".join(problems))
         return cls(
@@ -91,4 +129,9 @@ class Settings:
             storage_dir=storage_dir,
             max_upload_bytes=max_upload_bytes,
             ai_payload_retention_days=retention_days,
+            ai_provider=ai_provider,
+            ai_model=ai_model,
+            ai_recordings_file=Path(read("AI_RECORDINGS_FILE") or DEFAULT_RECORDINGS_FILE),
+            anthropic_api_key=anthropic_api_key,
+            anthropic_base_url=read("ANTHROPIC_BASE_URL") or DEFAULT_ANTHROPIC_BASE_URL,
         )

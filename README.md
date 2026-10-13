@@ -4,13 +4,14 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M4 (AI Foundation & Evaluation Harness) is complete.** You can create synthetic subjects, upload
-synthetic documents (text and Markdown), keep every version of a document exactly as uploaded, download the
-originals, assign documents to subjects with a recorded history, and have a background worker split a version
-into sections and paragraphs so it can be read in the app. Behind the scenes there is now a provider-neutral AI
-layer (offline fake and replay providers only; no real model is connected) and a small evaluation harness you
-run from the command line. Nothing in the application calls a model, and nothing is interpreted, extracted, or
-searched yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Status: **M5a (Condition Extraction) is implemented and awaiting the project owner's commit.** You can create
+synthetic subjects, upload synthetic documents (text and Markdown), keep every version exactly as uploaded, assign
+documents to subjects with a recorded history, have a background worker split a version into sections and paragraphs,
+and then ask a model to list the medical **conditions** the document mentions. Each result is shown as an **unverified,
+AI-extracted** suggestion with the exact words it came from; nothing can be verified or corrected yet, and the
+application never diagnoses or advises. By default the "model" is an offline replay of recorded sample answers; a real
+model (the Anthropic API) is optional and sends the document text off this machine, so use it only with synthetic
+documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -23,7 +24,8 @@ searched yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 | [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) | Conceptual data model |
 | [`docs/PARSING.md`](docs/PARSING.md) | How a document becomes sections and paragraphs: segment kinds, paths, parsers |
 | [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained, and the provider interface |
-| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval` |
+| [`docs/EXTRACTION.md`](docs/EXTRACTION.md) | How conditions are extracted, validated, and stored; the golden evaluation; limitations |
+| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval`, `make eval-extraction` |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestone plan |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
 | [`docs/milestones/`](docs/milestones/) | What each completed milestone delivered |
@@ -60,17 +62,18 @@ Then, in three terminals:
 
 ```bash
 make api                 # API on http://127.0.0.1:8000
-make worker              # the background worker that parses documents (needed for "Parse this version")
+make worker              # the background worker that parses and extracts (needed for "Parse this version" and "Extract conditions")
 make web                 # web app on http://127.0.0.1:5173
 ```
 
-If you already have a development database from an earlier milestone, run `make migrate` again: M4 adds seven
-tables (the record of AI calls and the evaluation harness), and the **System status** page reports the schema as
-out of date until you do.
+If you already have a development database from an earlier milestone, run `make migrate` again: M5a adds the fact
+tables and new columns on the run and AI-call tables (migrations 0010 to 0012), and the **System status** page reports
+the schema as out of date until you do.
 
 Open <http://127.0.0.1:5173>. The interface is in Thai by default; the **TH / EN** switch in the header changes
 it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages; open a
-document and press **Read** on a version to parse and read it (the worker must be running). The **System status**
+document and press **Read** on a version to parse and read it, then **Extract conditions** to list the conditions it
+mentions (the worker must be running; the document needs a subject). The **System status**
 page asks the API for `GET /api/v1/health`, which reports whether the database is reachable and migrations
 are applied. You can call the API directly:
 
@@ -80,6 +83,8 @@ curl -F "file=@note.txt;type=text/plain" -F document_type=note http://127.0.0.1:
 curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/parse   # 202: queued
 curl "http://127.0.0.1:8000/api/v1/processing-runs?document_version_id=<version-id>"             # its status
 curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/segments         # the result
+curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/extract # 202: queued (needs a subject)
+curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/facts           # the conditions found
 ```
 
 Developer commands for the AI layer (they need a migrated database; details in
@@ -87,6 +92,7 @@ Developer commands for the AI layer (they need a migrated database; details in
 
 ```bash
 make eval                                                           # run the toy dataset over recorded answers
+make eval-extraction                                                # score condition extraction on the golden notes (replay)
 cd backend && uv run python -m medatlas ai show <invocation-id>     # one AI call's record (add --payload for its text)
 cd backend && uv run python -m medatlas ai purge --older-than-days 30   # clear the stored text of old calls
 ```
@@ -107,8 +113,9 @@ Stop the database with `make db-stop`. `make db-reset` destroys and recreates it
 | `make lint` | Lint, format check, and type check |
 | `make migrate` | Apply pending migrations |
 | `make seed` | Load the synthetic fixtures in `backend/fixtures/synthetic/` (safe to repeat; run `make migrate` first) |
-| `make worker` | Run the worker that executes queued processing runs (parsing); Ctrl-C finishes the current run and stops |
+| `make worker` | Run the worker that executes queued processing runs (parsing, extraction); Ctrl-C finishes the current run and stops |
 | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
+| `make eval-extraction` | Score condition extraction on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
 | `make db-psql` | Open `psql` on the development database |
 

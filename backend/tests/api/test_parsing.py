@@ -158,6 +158,12 @@ def test_a_failed_run_says_why_with_a_code_and_nothing_else(
         "started_at",
         "finished_at",
         "error_code",
+        "parent_run_id",
+        "provider",
+        "model",
+        "proposals_accepted",
+        "proposals_corroborated",
+        "proposals_rejected",
     }
     assert segments(app_client, document).json()["code"] == "parse_not_found"
 
@@ -202,7 +208,7 @@ def test_runs_are_paged(app_client: TestClient) -> None:
 
 def test_bad_run_list_parameters_are_validation_errors(app_client: TestClient) -> None:
     for params in (
-        {"stage": "extract"},
+        {"stage": "chunk"},  # a stage that does not exist yet (M11)
         {"limit": 0},
         {"limit": 101},
         {"document_version_id": "x"},

@@ -12,7 +12,13 @@ from datetime import timedelta
 from uuid import UUID
 
 from medatlas.ai.repo import invocation_repo
-from medatlas.ai.type.invocation import Invocation, InvocationPayload, NewInvocation, PayloadState
+from medatlas.ai.type.invocation import (
+    Invocation,
+    InvocationPayload,
+    NewInvocation,
+    PayloadState,
+    ProposalRejection,
+)
 from medatlas.platform.db import Database
 from medatlas.platform.errors import AppError
 
@@ -25,8 +31,12 @@ def record(
     *,
     raw_output: str | None,
     captured_input: str | None,
+    rejections: tuple[ProposalRejection, ...] = (),
 ) -> Invocation:
     """Store one call and, if there is any text to keep, its payload, together.
+
+    A `domain_invalid` call is stored with the proposals that were rejected (the database checks
+    that it has some), in the same transaction.
 
     `raw_output` is what the model returned (when it is kept); `captured_input` is the rendered
     input, given only when the caller switched capture on. With neither, there is no payload row and
@@ -41,6 +51,8 @@ def record(
             invocation_repo.insert_payload(
                 conn, invocation.id, raw_output=raw_output, captured_input=captured_input
             )
+        if rejections:
+            invocation_repo.insert_rejections(conn, invocation.id, rejections)
     return invocation
 
 
@@ -50,6 +62,12 @@ def get_invocation(db: Database, invocation_id: UUID) -> Invocation:
     if invocation is None:
         raise AppError("invocation_not_found", "AI invocation not found", status_code=404)
     return invocation
+
+
+def list_rejections(db: Database, invocation_id: UUID) -> list[ProposalRejection]:
+    """The proposals of a `domain_invalid` call that were rejected, by position, with a code."""
+    with db.transaction() as conn:
+        return invocation_repo.list_rejections(conn, invocation_id)
 
 
 def get_payload(db: Database, invocation_id: UUID) -> InvocationPayload | None:

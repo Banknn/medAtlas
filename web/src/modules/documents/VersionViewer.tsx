@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/Button";
@@ -21,13 +22,19 @@ const PARSE_PARAM = "parse";
  * has the parse status (the action that fits it) and the text; the margin has the history of parses.
  * Which parse's text is shown is kept in the address (`?parse=`), so it can be shared and the back
  * button works. With none chosen, the latest successful parse is shown.
+ *
+ * `afterParse` is a place in the main column, right after the parse status, for what is built on the
+ * parse (the page puts the extraction there). It is told whether a parse has succeeded. This module
+ * does not know what is put there, so it depends on nothing that depends on it.
  */
 export function VersionViewer({
   documentId,
   versionId,
+  afterParse,
 }: {
   documentId: string;
   versionId: string;
+  afterParse?: (parse: { parsed: boolean }) => ReactNode;
 }) {
   const { t } = useTranslation();
   const version = useVersion(documentId, versionId);
@@ -91,6 +98,8 @@ export function VersionViewer({
           ) : (
             <ParseStatus documentId={documentId} versionId={versionId} runs={runs.data} />
           )}
+
+          {runs.isSuccess ? afterParse?.({ parsed: state.latestSucceeded !== undefined }) : null}
 
           <section aria-labelledby="text-heading" className={styles.section}>
             <h2 id="text-heading">{t("viewer.textHeading")}</h2>

@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from medatlas import __version__
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.controller import document_controller
+from medatlas.extraction.controller import extraction_controller
+from medatlas.fact.controller import fact_controller
 from medatlas.health.controller import health_controller
 from medatlas.platform.config import Settings
 from medatlas.platform.db import Database
@@ -54,5 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_controller.router, prefix=API_PREFIX)
     app.include_router(subject_controller.router, prefix=API_PREFIX)
     app.include_router(document_controller.router, prefix=API_PREFIX)
+    app.include_router(extraction_controller.router, prefix=API_PREFIX)
+    app.include_router(fact_controller.router, prefix=API_PREFIX)
     app.include_router(processing_controller.router, prefix=API_PREFIX)
     return app

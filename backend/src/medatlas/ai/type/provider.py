@@ -19,8 +19,17 @@ MODEL_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}"
 
 # Why a provider could not answer. A closed set, because the code is all that is recorded about the
 # failure. `no_recorded_response` is what the offline providers say when they have no answer for an
-# input; real adapters add their own codes when they exist.
-ProviderFailureCode = Literal["unavailable", "no_recorded_response"]
+# input. The others are what a hosted provider's adapter reports: `unavailable` (the service or the
+# network failed), `timeout`, `rate_limited`, `unauthorized` (the credential was refused), and
+# `rejected_request` (the provider found the request itself invalid, which no retry will fix).
+ProviderFailureCode = Literal[
+    "unavailable",
+    "no_recorded_response",
+    "timeout",
+    "rate_limited",
+    "unauthorized",
+    "rejected_request",
+]
 
 
 class UnsupportedCapabilityError(Exception):

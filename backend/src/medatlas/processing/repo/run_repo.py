@@ -11,11 +11,13 @@ from uuid import UUID
 
 from medatlas.platform.db import Connection
 from medatlas.platform.pagination import PageCursor
-from medatlas.processing.type.run import ProcessingRun
+from medatlas.processing.type.run import ProcessingRun, StageOutcome
 
 _COLUMNS = (
     "id, stage, document_version_id, status, attempt, retry_of_run_id, component_name, "
-    "component_version, queued_at, started_at, finished_at, error_code"
+    "component_version, queued_at, started_at, finished_at, error_code, parent_run_id, "
+    "prompt_version_id, provider, model, proposals_accepted, proposals_corroborated, "
+    "proposals_rejected"
 )
 
 
@@ -33,6 +35,13 @@ def _to_run(row: dict[str, Any]) -> ProcessingRun:
         started_at=row["started_at"],
         finished_at=row["finished_at"],
         error_code=row["error_code"],
+        parent_run_id=row["parent_run_id"],
+        prompt_version_id=row["prompt_version_id"],
+        provider=row["provider"],
+        model=row["model"],
+        proposals_accepted=row["proposals_accepted"],
+        proposals_corroborated=row["proposals_corroborated"],
+        proposals_rejected=row["proposals_rejected"],
     )
 
 
@@ -45,16 +54,31 @@ def insert_queued(
     component_version: str,
     attempt: int = 1,
     retry_of_run_id: UUID | None = None,
+    parent_run_id: UUID | None = None,
+    prompt_version_id: UUID | None = None,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> ProcessingRun:
     row = conn.execute(
         f"""
         INSERT INTO processing_run
             (stage, document_version_id, status, attempt, retry_of_run_id, component_name,
-             component_version)
-        VALUES (%s, %s, 'queued', %s, %s, %s, %s)
+             component_version, parent_run_id, prompt_version_id, provider, model)
+        VALUES (%s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING {_COLUMNS}
         """,  # noqa: S608  (constant column list, no user input)
-        (stage, document_version_id, attempt, retry_of_run_id, component_name, component_version),
+        (
+            stage,
+            document_version_id,
+            attempt,
+            retry_of_run_id,
+            component_name,
+            component_version,
+            parent_run_id,
+            prompt_version_id,
+            provider,
+            model,
+        ),
     ).fetchone()
     assert row is not None  # noqa: S101  (the statement always yields a row)
     return _to_run(row)
@@ -75,15 +99,33 @@ def find_live(
     document_version_id: UUID,
     component_name: str,
     component_version: str,
+    parent_run_id: UUID | None = None,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> ProcessingRun | None:
-    """The queued, running, or succeeded run for this work, if there is one (at most one exists)."""
+    """The queued, running, or succeeded run for this work, if there is one (at most one exists).
+
+    Work is identified by the stage, the version, the component, and, for a run that has them, the
+    run whose output it uses and the provider and model. `IS NOT DISTINCT FROM` makes "none" equal
+    to "none", as the database's unique index does.
+    """
     row = conn.execute(
         f"""
         SELECT {_COLUMNS} FROM processing_run
         WHERE stage = %s AND document_version_id = %s AND component_name = %s
           AND component_version = %s AND status IN ('queued', 'running', 'succeeded')
+          AND parent_run_id IS NOT DISTINCT FROM %s
+          AND provider IS NOT DISTINCT FROM %s AND model IS NOT DISTINCT FROM %s
         """,  # noqa: S608  (constant column list, no user input)
-        (stage, document_version_id, component_name, component_version),
+        (
+            stage,
+            document_version_id,
+            component_name,
+            component_version,
+            parent_run_id,
+            provider,
+            model,
+        ),
     ).fetchone()
     return _to_run(row) if row else None
 
@@ -155,13 +197,34 @@ def claim_next(conn: Connection) -> ProcessingRun | None:
     return _to_run(row) if row else None
 
 
-def mark_succeeded(conn: Connection, run_id: UUID) -> bool:
-    """Finish a running run. False if it was not running any more (another worker took it over)."""
+def mark_succeeded(conn: Connection, run_id: UUID, outcome: StageOutcome | None = None) -> bool:
+    """Finish a running run. False if it was not running any more (another worker took it over).
+
+    A stage that checks model proposals reports its counts here, so they are committed with the
+    success.
+    """
     result = conn.execute(
         """
-        UPDATE processing_run SET status = 'succeeded', finished_at = clock_timestamp()
+        UPDATE processing_run
+        SET status = 'succeeded', finished_at = clock_timestamp(),
+            proposals_accepted = %s, proposals_corroborated = %s, proposals_rejected = %s
         WHERE id = %s AND status = 'running'
         """,
+        (
+            outcome.proposals_accepted if outcome else None,
+            outcome.proposals_corroborated if outcome else None,
+            outcome.proposals_rejected if outcome else None,
+            run_id,
+        ),
+    )
+    return result.rowcount == 1
+
+
+def record_heartbeat(conn: Connection, run_id: UUID) -> bool:
+    """Say a running run is alive. False if it is not running any more (taken over by a worker)."""
+    result = conn.execute(
+        "UPDATE processing_run SET heartbeat_at = clock_timestamp() "
+        "WHERE id = %s AND status = 'running'",
         (run_id,),
     )
     return result.rowcount == 1
@@ -181,11 +244,15 @@ def mark_failed(conn: Connection, run_id: UUID, error_code: str) -> bool:
 
 
 def list_abandoned(conn: Connection, *, older_than: timedelta) -> list[ProcessingRun]:
-    """Running runs that started more than `older_than` ago, locked so one worker takes each."""
+    """Running runs silent for more than `older_than`, locked so that one worker takes each.
+
+    Silent means no heartbeat (or, for a run that never sent one, no start) in that long.
+    """
     rows = conn.execute(
         f"""
         SELECT {_COLUMNS} FROM processing_run
-        WHERE status = 'running' AND started_at < clock_timestamp() - %s
+        WHERE status = 'running'
+          AND coalesce(heartbeat_at, started_at) < clock_timestamp() - %s
         ORDER BY started_at, id
         FOR UPDATE SKIP LOCKED
         """,  # noqa: S608  (constant column list, no user input)

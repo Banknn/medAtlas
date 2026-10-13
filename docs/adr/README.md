@@ -23,8 +23,10 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0010](0010-code-first-openapi-contract.md) | Code-first OpenAPI contract with generated types | Accepted |
 | [0011](0011-local-development-and-repository-layout.md) | Monorepo layout and project-local PostgreSQL | Accepted |
 | [0012](0012-document-storage-content-addressed-local-files.md) | Document storage in a local, content-addressed directory | Accepted |
-| [0013](0013-processing-runs-and-the-worker.md) | Processing runs, the worker, and how stages are handed to it | Accepted (dated pointer to ADR-0014 added 2026-10-13) |
+| [0013](0013-processing-runs-and-the-worker.md) | Processing runs, the worker, and how stages are handed to it | Accepted (dated pointer to ADR-0014 added 2026-10-13; two-phase-stage amendment of 2026-10-13 accepted 2026-10-14) |
 | [0014](0014-ai-provider-interface-and-invocation-recording.md) | The AI provider interface, prompt registry, invocation recording, and evaluation harness | Accepted |
+| [0015](0015-fact-storage-and-extraction-idempotency.md) | Fact storage, evidence, and idempotent extraction | Accepted (2026-10-14) |
+| [0016](0016-model-provider-and-secrets.md) | The first model provider, its configuration, and where document text goes | Accepted (2026-10-14) |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -49,3 +51,9 @@ cannot call a model without breaking ADR-0014's rule that a model is never calle
 records that conflict and makes resolving it (by an accepted amendment to ADR-0013 or a superseding ADR, designed and
 tested) a requirement of M5a before any model-backed stage is implemented; ADR-0013 carries a dated pointer to it.
 Its decisions were not changed. It also records that M4 selects no real provider. No ADR is `Proposed` now.
+
+M5a wrote ADR-0015, ADR-0016, and an amendment to ADR-0013 (two-phase stages, heartbeat, fencing, runtime guard), all as
+`Proposed`, and the project owner accepted all three on 2026-10-14 after a review of their decision points. In ADR-0015 the
+owner chose that a fact is one mention in one document version (option B); ADR-0016 gained a per-call wall-clock deadline at
+the owner's request. ADR-0014's requirement (the ADR-0013 resolution accepted before a model-backed stage is relied on) is
+met. No ADR is `Proposed` now.

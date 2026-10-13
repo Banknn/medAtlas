@@ -7,17 +7,22 @@ import threading
 from datetime import timedelta
 from pathlib import Path
 from types import FrameType
+from typing import Any
 from uuid import UUID
 
 import uvicorn
 
+from medatlas.ai.client.anthropic_provider import AnthropicConfigError, AnthropicProvider
 from medatlas.ai.client.replay_provider import RecordingFileError, ReplayProvider
 from medatlas.ai.service import invocation_service
 from medatlas.ai.type.prompt import PromptChangedError
+from medatlas.ai.type.provider import Provider
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import parse_service
 from medatlas.evaluation.service import dataset_service, eval_service, smoke_task
 from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
+from medatlas.extraction.service import extract_stage, golden_eval
+from medatlas.extraction.type.golden import GoldenFileError
 from medatlas.platform import migrations
 from medatlas.platform.actor import get_actor
 from medatlas.platform.config import ConfigError, Settings
@@ -26,6 +31,7 @@ from medatlas.platform.errors import AppError
 from medatlas.platform.logging import configure_logging
 from medatlas.platform.terminal import escape_for_terminal
 from medatlas.processing.service import worker_service
+from medatlas.processing.type.run import Stage, StageHandler
 from medatlas.synthetic.service import fixture_service
 
 
@@ -62,6 +68,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="keep the rendered input of each call in its payload (off by default)",
     )
+    eval_extraction = eval_commands.add_parser(
+        "extraction",
+        help="score condition extraction on the golden notes (replay, or the configured provider)",
+    )
+    eval_extraction.add_argument("--golden-file", type=Path, default=golden_eval.GOLDEN_FILE)
+    eval_extraction.add_argument(
+        "--recordings-file",
+        type=Path,
+        default=golden_eval.RECORDINGS_FILE,
+        help="answers for the replay provider (ignored when MEDATLAS_AI_PROVIDER=anthropic)",
+    )
     serve = commands.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -95,7 +112,11 @@ def main(argv: list[str] | None = None) -> int:
         return _ai_show(settings, args) if args.subcommand == "show" else _ai_purge(settings, args)
 
     if args.command == "eval":
-        return _eval_run(settings, args)
+        return (
+            _eval_extraction(settings, args)
+            if args.subcommand == "extraction"
+            else _eval_run(settings, args)
+        )
 
     uvicorn.run(
         "medatlas.app:create_app",
@@ -234,8 +255,58 @@ def _eval_run(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_extraction(settings: Settings, args: argparse.Namespace) -> int:
+    """Score extraction on the golden notes and print the report (counts, never note text)."""
+    try:
+        golden = golden_eval.read_golden_file(args.golden_file)
+        if settings.ai_provider == "replay":
+            provider: Provider = ReplayProvider.from_file(args.recordings_file)
+        else:
+            provider, _ = _build_provider(settings)
+    except (GoldenFileError, RecordingFileError, AnthropicConfigError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    db = _open_database(settings)
+    try:
+        report = golden_eval.evaluate(db, provider, golden)
+    except PromptChangedError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+    print("\n".join(golden_eval.format_report(report)))
+    if isinstance(provider, ReplayProvider):
+        print(
+            "note: these scores describe the pipeline on hand-authored answers, "
+            "not the quality of any model"
+        )
+        if provider.unused_recordings:
+            print(f"note: {provider.unused_recordings} recording(s) were not used")
+    return 0
+
+
 def _format_rate(rate: float | None) -> str:
     return "n/a" if rate is None else f"{rate:.3f}"
+
+
+def _build_provider(settings: Settings) -> tuple[Provider, str]:
+    """The configured model provider and the model name runs are recorded with (ADR-0016).
+
+    `replay` answers from a recordings file and never touches the network (the default, and what
+    CI uses); `anthropic` calls the Anthropic API and needs an explicit model and a key.
+    """
+    model = settings.ai_run_model
+    if settings.ai_provider == "replay":
+        assert model is not None  # noqa: S101  (replay always has a default model name)
+        return ReplayProvider.from_file(settings.ai_recordings_file), model
+    if model is None or settings.anthropic_api_key is None:
+        raise AnthropicConfigError(
+            "the anthropic provider needs MEDATLAS_AI_MODEL and MEDATLAS_ANTHROPIC_API_KEY"
+        )
+    provider = AnthropicProvider(
+        api_key=settings.anthropic_api_key, model=model, base_url=settings.anthropic_base_url
+    )
+    return provider, model
 
 
 def _worker(settings: Settings) -> int:
@@ -246,12 +317,22 @@ def _worker(settings: Settings) -> int:
     before the worker stops.
     """
     configure_logging(settings.log_level)
+    try:
+        provider, model = _build_provider(settings)
+    except (AnthropicConfigError, RecordingFileError) as error:
+        # Refuse to start rather than run without the extract stage: queued extractions would
+        # otherwise sit failing with `component_unavailable` and the cause would be hard to find.
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     db = Database(
         settings.database_url,
         max_size=settings.db_pool_max_size,
         connect_timeout_seconds=settings.db_connect_timeout_seconds,
     )
-    handlers = {"parse": parse_service.stage_handler(BlobStore(settings.storage_dir))}
+    handlers: dict[str, Stage[Any] | StageHandler] = {
+        "parse": parse_service.stage_handler(BlobStore(settings.storage_dir)),
+        "extract": extract_stage.make_stage(provider, model=model),
+    }
     stop = threading.Event()
 
     def request_stop(_signal: int, _frame: FrameType | None) -> None:

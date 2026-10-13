@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M3
+Last updated for milestone: M5a
 
 <!--
 Maintainer notes (not shown to readers):
@@ -17,16 +17,20 @@ Maintainer notes (not shown to readers):
 ## What MedAtlas is for
 
 MedAtlas is a research platform for working with medical documents. In its current version it stores
-documents, keeps every version exactly as uploaded, organises them by synthetic subject, and can split a
-version into sections and paragraphs so you can read it in the app. That is all it does today.
+documents, keeps every version exactly as uploaded, organises them by synthetic subject, can split a
+version into sections and paragraphs so you can read it in the app, and can ask a model to list the medical
+conditions a version mentions.
 
-- It does not analyse, interpret, summarise, or extract medical information from your documents. Splitting a
-  document into sections and paragraphs only follows the structure the file itself has: its blank lines and,
-  for Markdown, its headings.
+- The only medical information it extracts is a list of **conditions** a model says a document mentions. Each one
+  is shown as an **AI-extracted** and **Unverified** suggestion, with the exact words it came from. Nobody can
+  verify, correct, or reject one yet, so none is ever shown as confirmed. MedAtlas does not otherwise analyse,
+  interpret, or summarise your documents. Splitting a document into sections and paragraphs only follows the
+  structure the file itself has: its blank lines and, for Markdown, its headings.
 - It is not a clinical tool. It does not diagnose, recommend treatment, prescribe medication, or support any
   clinical decision, and nothing it shows may be used for those purposes.
-- Everything it shows is either an original document you uploaded (its text, when you read it, is exactly what
-  the file says) or something a person typed in: a label, a recorded sex, a birth date, a document type, a
+- Everything it shows is an original document you uploaded (its text, when you read it, is exactly what
+  the file says), a list of conditions a model proposed from it (always labelled as such), or something a person
+  typed in: a label, a recorded sex, a birth date, a document type, a
   description, or a subject assignment. MedAtlas does not verify any of it.
 
 What you can do today:
@@ -39,6 +43,8 @@ What you can do today:
 - Read a version in the app, split into sections and paragraphs ([Read a version](#read-a-version)), after asking
   for it to be parsed ([Parse a version](#parse-a-version)), and see every parse of it
   ([Choose which parse to read](#choose-which-parse-to-read)).
+- Ask for the conditions a parsed version mentions ([Extract conditions](#extract-conditions)) and read them with
+  the words they came from ([Read the conditions found](#read-the-conditions-found)).
 
 ## Synthetic data only
 
@@ -283,6 +289,8 @@ You will see:
   as written in the original file; nothing is interpreted or added.**
 - **Parsing**: where the latest parse of this version stands, with the one button that fits
   (see [Parse a version](#parse-a-version)).
+- **Extraction** and **Conditions found**, between the parsing status and the text
+  (see [Extract conditions](#extract-conditions) and [Read the conditions found](#read-the-conditions-found)).
 - **Text**: the version's text as sections and paragraphs, once it has been parsed. A line such as **Parsed with
   markdown 1, finished Oct 13, 2026, 1:48:09 AM GMT+7.** says which parser produced it and when.
 - **Parse history**, on the right (below the text on a phone). See
@@ -378,6 +386,116 @@ shows its reason.
 
 *Done when:* the line under **Text** names the parser and time you chose.
 
+### Extract conditions
+
+*Start from:* **Read** on a version, in the **Extraction** panel.
+
+A model reads the parsed text and lists the medical conditions it mentions. The panel says so: **A model reads the
+parsed text and lists the medical conditions it mentions. Each result is an unverified suggestion with the exact words
+it came from. Nothing here is confirmed, and nothing here is advice.** Like parsing, it runs in the background in the
+worker, so the worker must be running.
+
+Before you can start:
+
+- The version must be parsed. If it is not, the panel says **Parse this version first. Extraction reads the parsed
+  text.** and the button is off.
+- The document must have a subject, because every fact belongs to a subject. If it has none, the panel says **Assign
+  this document to a subject first. Every fact belongs to a subject.** with a link, **Go to the document to assign a
+  subject**, and the button is off.
+
+1. Press **Extract conditions**.
+2. The status changes to **Waiting for the worker**, then **Extracting…**, then **Extracted**. The page checks by
+   itself every two seconds.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| **Not extracted yet** | Nobody has asked for this version to be extracted | Press **Extract conditions** |
+| **Waiting for the worker** | The request is queued | Wait; if it never changes, ask whoever runs MedAtlas to start the worker |
+| **Extracting…** | The worker is working on it | Wait |
+| **Extracted** | The conditions are listed under **Conditions found** | Read them. **Extract again** is offered |
+| **Extraction failed** | It did not work, and the page says why | Read the reason, then press **Try extracting again** |
+
+After a run you see the **Model** (for example `replay · recorded-model-1`), when it was **Finished**, and three
+counts: **Accepted** (proposals that passed every check), **Already known** (of those, how many matched a condition an
+earlier extraction had already found, so nothing new was added), and **Rejected**. Rejected proposals quoted words that
+are not in the document exactly once, or could not be used; the page says **Rejected proposals quoted words that are
+not in the document exactly once, or could not be used. They were not saved.** A rejected proposal is never shown as a
+condition.
+
+If the model's provider is `replay`, the page adds **This run used recorded sample answers, not a live model.** That is the
+default: MedAtlas answers from a file of sample answers written for the sample documents, and a document that is not
+in it fails with **The recorded sample answers have none for this document, so nothing was extracted.** A live model
+is optional and has to be set up by whoever runs MedAtlas; its use sends the document's text off the computer, so
+use it only with synthetic documents.
+
+Why an extraction can fail, and what the page says:
+
+| What the page says | What it means |
+|---|---|
+| **The document could not be read for extraction, or it no longer has a subject, so nothing was extracted.** | The stored text could not be read, or the document's subject changed while it ran (that case is tried again by itself) |
+| **The document is too large to extract in one run.** | A section is over 20,000 characters or the document needs more than 40 passes. It is not cut. Not retried |
+| **The model or prompt this run was queued for is not the one the worker has now.** | MedAtlas was reconfigured after the request. Press **Try extracting again** |
+| **The worker stopped before it finished.** | Make sure the worker is running, then press **Try extracting again** |
+| **Something went wrong during extraction.** | An unexpected problem on every attempt. Try again later, or ask whoever runs MedAtlas |
+| **The model service could not be used, so nothing was extracted.** | The service was unavailable or refused the request. Tried again by itself unless the key was refused |
+| **The recorded sample answers have none for this document, so nothing was extracted.** | See above. Not retried |
+| **The model declined to answer, so nothing was extracted.** | Not retried |
+| **The model's answer could not be used, so nothing was extracted.** | The answer was not in the required form on every attempt |
+
+A failed or partly failed extraction never leaves some conditions behind: a run stores all of its conditions or none.
+
+**Extract again** is offered once a version is extracted. Asking again with the same model changes nothing: **This
+version has already been extracted with this model. Nothing changed.** A different model (or a changed parse) is a new
+extraction; conditions it finds again are not duplicated, the earlier condition simply gains the new run as further
+evidence (**Found by 2 extractions**).
+
+If no model is set up: **No AI model is configured, so extraction is not available.**
+
+*Done when:* the status says **Extracted** and the conditions appear under **Conditions found**.
+
+### Read the conditions found
+
+*Start from:* **Conditions found**, below the **Extraction** panel.
+
+**Conditions found** lists what the extraction found, in the order it found them, under **Each condition is a suggestion
+from a model, with the words in the document it points to. None has been verified by a person.** Each entry shows:
+
+- The condition, worded as the document words it (abbreviations are not expanded).
+- A line of what the document says about it, such as **Affirmed · About the subject · Current** or **Negated · About a
+  family member · Past**. **Negated** means the document says the condition is absent or ruled out. The others are
+  **Affirmed**; **About the subject**, **About a family member**, **About someone else**; **Current**, **Past**,
+  **Planned**, **Hypothetical**.
+- Three labels that are always present and mean different things: **AI-extracted** (a model proposed it),
+  **Unverified** (no person has checked it; there is no way to check one yet), and the document's own certainty:
+  **Stated**, **Hedged** (the document itself is unsure, for example “possible”), or **Unclear**.
+- **From the document:** the exact words it came from.
+- **View source**, which opens the paragraph with those words marked in place, where they are (**Location s1/p2**),
+  the **Method** and **Model** that found it, when it was **Extracted**, and a one-line explanation of each label.
+  **Hide source** closes it. It also opens with the keyboard (Tab to it, then Enter or Space).
+
+What you see when there are none, or when something is wrong:
+
+- Never extracted: **No conditions yet** with **Extract this version to list the conditions it mentions.**
+- Extracted, but nothing found: **No conditions found** with **The extraction ran and found no condition it could point
+  to in the document.** This is a real result, not a failure.
+- Waiting or running: **The conditions will appear here when extraction has finished.** If earlier conditions exist, they
+  stay and the page adds **A new extraction is running. This list updates when it finishes.**
+- Loading: **Loading conditions…**. If they cannot be loaded: **The conditions could not be loaded. Try again.**
+- A long list is loaded in pages: press **Load more**.
+
+What these conditions are not:
+
+- They are not diagnoses, and MedAtlas does not say what to do about any of them.
+- A model can be wrong in ways nothing checks: it can mark a negated condition as present, miss a condition, list
+  something that is not a condition, or repeat an order written inside the document. The checks only guarantee that the
+  quoted words really are in the document, exactly once. Always read the source.
+- The same words in one version are one condition, however many places say them. If a note repeats them (for example
+  **no chest pain** in two paragraphs), you see one entry, and **View source** shows each place (**Found in 2 places in
+  this version**). Another document of the same subject, or a later version of the same document, gets its own entry, even
+  with the same words.
+
+*Done when:* you can see each condition, its labels, and the words in the document it points to.
+
 ### Assign a document to a subject
 
 *Start from:* an open **Unassigned** document, in the **Subject assignment** panel.
@@ -415,8 +533,11 @@ Restrictions:
 - A subject and a reason are both required: **Choose a subject.** and **Give a reason for reassigning this
   document.**
 - The previous assignment is never removed. It stays in the history.
-- The panel states that reassigning is only possible while nothing has been derived from the document.
-  MedAtlas currently derives nothing from documents, so this does not stop a reassignment today.
+- The panel states that reassigning is only possible while nothing has been derived from the document. Extracting
+  conditions derives something: once a document has any condition, reassigning it is refused with **This document
+  already has extracted conditions, so its subject can no longer be changed.** Parsing alone does not stop a
+  reassignment. If a document was assigned wrongly after conditions were extracted, upload the file again as a new
+  document under the right subject.
 - If the document's current subject is the only subject that exists, there is nothing to choose, and the panel
   says **There are no subjects yet.** with **Create a subject**. Create another subject first.
 - If the page is out of date: **The document already belongs to that subject.** or **This document has no
@@ -453,22 +574,31 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **The document already belongs to that subject.** | You chose the document's current subject | Reload the page and choose another subject |
 | **That subject no longer exists.** | The subject is gone | Choose another subject |
 | **That document no longer exists.** | The document is gone | Return to **Documents** |
+| **This document already has extracted conditions, so its subject can no longer be changed.** | Reassigning a document that has conditions | Upload the file again as a new document under the right subject |
+| **Parse this version first. Extraction reads the parsed text.** | Extracting a version that is not parsed | Parse it first |
+| **Assign this document to a subject first. Every fact belongs to a subject.** | Extracting a document with no subject | Assign a subject on the document page |
+| **No AI model is configured, so extraction is not available.** | Extraction was requested but MedAtlas has no model set up | Ask whoever runs MedAtlas |
 | **Some of the information is not valid. Check the fields and try again.** | The server rejected the request for another reason | Check the fields |
 | **The server could not be reached. Check that the backend is running, then try again.** | Your browser got no response at all, for example because the connection dropped | Check your connection and that MedAtlas is running, then try again |
 | **The request could not be completed. Try again.** | Any other failure, including a save attempted while the web app is running but its backend is stopped | Try again; if it keeps happening, check that the backend is running |
 | **Subjects could not be loaded**, **Documents could not be loaded**, **The document could not be loaded**, **The version could not be loaded** | A list or page failed to load | Press **Try again** |
 | **Something went wrong** with a line such as **The versions could not be loaded. Try again.**, **The history could not be loaded. Try again.**, or **The subjects could not be loaded. Try again.** | Part of a page (the versions, the history, or the subject list in an assignment form) failed to load | Press **Try again** |
 
-Messages about parsing are explained in [Parse a version](#parse-a-version).
+Messages about parsing are explained in [Parse a version](#parse-a-version), and messages about extraction in
+[Extract conditions](#extract-conditions) and [Read the conditions found](#read-the-conditions-found).
 
 Nothing you enter is lost when an upload or save fails; correct the problem and press the button again.
 
 ## Current limitations
 
 - *File types:* only UTF-8 text and Markdown. No PDFs, images, scans, or Word files.
-- *No interpretation:* MedAtlas splits a document into sections and paragraphs and shows them as written. It
-  does not search, summarise, or extract medical information from documents, and shows nothing derived from
-  them beyond that structure.
+- *Conditions only:* MedAtlas lists conditions a model says a document mentions. It does not extract
+  measurements, medications, procedures, or dates, does not name standard codes for conditions, and does not
+  search, summarise, or interpret documents. Nothing it lists is verified, and there is no way yet to verify,
+  correct, or reject a condition.
+- *Extraction needs the worker, a parsed version, and a subject:* it runs only when you ask. By default it uses
+  recorded sample answers that exist only for the sample documents; any other document needs a live model set up
+  by whoever runs MedAtlas, which sends the text off the computer.
 - *Parsing needs the worker:* a version is parsed only when you ask, and only while a worker is running. It is
   not done automatically on upload.
 - *Reading is exact, not tidy:* Markdown is shown as typed, not rendered, and the line breaks of the original
@@ -523,6 +653,14 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Parsed | แยกโครงสร้างแล้ว |
 | Parse history | ประวัติการแยกโครงสร้าง |
 | Text | ข้อความ |
+| Extraction | การสกัดข้อมูล |
+| Extract conditions | สกัดภาวะทางการแพทย์ |
+| Conditions found | ภาวะที่พบ |
+| AI-extracted | สกัดโดย AI |
+| Unverified | ยังไม่ได้ตรวจสอบ |
+| Stated; Hedged; Unclear | ระบุชัดเจน; ไม่แน่ใจ; ไม่ชัดเจน |
+| View source | ดูต้นฉบับ |
+| Affirmed; Negated | ยืนยันว่ามี; ปฏิเสธว่าไม่มี |
 | Refresh | รีเฟรช |
 | Load more | โหลดเพิ่มเติม |
 | Try again | ลองอีกครั้ง |

@@ -9,6 +9,7 @@ from uuid import UUID
 from medatlas.document.repo import assignment_repo, document_repo
 from medatlas.document.service import document_service
 from medatlas.document.type.document import DocumentAssignment
+from medatlas.fact.service import fact_service
 from medatlas.platform.actor import Actor
 from medatlas.platform.db import Database
 from medatlas.platform.errors import AppError
@@ -61,8 +62,16 @@ def create_assignment(
             previous_subject_id = state.subject_id
             # Reassignment is allowed only while no subject-attributed derived data exists for the
             # document (no facts, chunks, embeddings, interpretations, or evidence links; DATA-MODEL
-            # 3.2a). M2 creates no such data, so there is nothing to check yet. Every milestone that
-            # introduces one of those must add its check here, with a test, before it ships.
+            # 3.2a). Facts exist since M5a; every later milestone that introduces another kind of
+            # derived data must add its check here, with a test, before it ships. The document row
+            # is locked, and extraction takes the same lock before it stores facts, so a fact
+            # cannot appear between this check and the change.
+            if fact_service.document_has_facts(conn, document_id):
+                raise AppError(
+                    "document_has_derived_data",
+                    "The document already has extracted facts, so its subject can no longer change",
+                    status_code=409,
+                )
 
         subject_service.ensure_exists(conn, subject_id)
         assignment = assignment_repo.insert(

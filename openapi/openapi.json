@@ -491,6 +491,266 @@
         "title": "DocumentVersionResponse",
         "type": "object"
       },
+      "FactEvidenceResponse": {
+        "description": "What supports a fact. The quote is document content, as sensitive as the document.",
+        "properties": {
+          "end_offset": {
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "format": "uuid",
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "processing_run_id": {
+            "format": "uuid",
+            "title": "Processing Run Id",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "role": {
+            "const": "supports",
+            "title": "Role",
+            "type": "string"
+          },
+          "segment_id": {
+            "format": "uuid",
+            "title": "Segment Id",
+            "type": "string"
+          },
+          "segment_path": {
+            "title": "Segment Path",
+            "type": "string"
+          },
+          "segment_text": {
+            "title": "Segment Text",
+            "type": "string"
+          },
+          "start_offset": {
+            "title": "Start Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "processing_run_id",
+          "segment_id",
+          "segment_path",
+          "parse_run_id",
+          "start_offset",
+          "end_offset",
+          "quote",
+          "segment_text"
+        ],
+        "title": "FactEvidenceResponse",
+        "type": "object"
+      },
+      "FactPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FactResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "FactPageResponse",
+        "type": "object"
+      },
+      "FactProducerResponse": {
+        "properties": {
+          "component_name": {
+            "title": "Component Name",
+            "type": "string"
+          },
+          "component_version": {
+            "title": "Component Version",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "component_name",
+          "component_version",
+          "provider",
+          "model",
+          "finished_at"
+        ],
+        "title": "FactProducerResponse",
+        "type": "object"
+      },
+      "FactResponse": {
+        "description": "A fact with all three dimensions always present: origin, state, and certainty.",
+        "properties": {
+          "certainty": {
+            "enum": [
+              "stated",
+              "hedged",
+              "unknown"
+            ],
+            "title": "Certainty",
+            "type": "string"
+          },
+          "condition_text": {
+            "title": "Condition Text",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FactEvidenceResponse"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "experiencer": {
+            "enum": [
+              "subject",
+              "family_member",
+              "other"
+            ],
+            "title": "Experiencer",
+            "type": "string"
+          },
+          "fact_type": {
+            "const": "condition",
+            "title": "Fact Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "modality": {
+            "enum": [
+              "actual",
+              "planned",
+              "hypothetical",
+              "historical"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
+          "origin": {
+            "const": "ai_extracted",
+            "title": "Origin",
+            "type": "string"
+          },
+          "polarity": {
+            "enum": [
+              "affirmed",
+              "negated"
+            ],
+            "title": "Polarity",
+            "type": "string"
+          },
+          "producer": {
+            "$ref": "#/components/schemas/FactProducerResponse"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "verification_state": {
+            "const": "unverified",
+            "title": "Verification State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "fact_type",
+          "origin",
+          "verification_state",
+          "certainty",
+          "polarity",
+          "experiencer",
+          "modality",
+          "condition_text",
+          "revision_number",
+          "created_at",
+          "producer",
+          "evidence"
+        ],
+        "title": "FactResponse",
+        "type": "object"
+      },
       "FieldError": {
         "properties": {
           "code": {
@@ -700,7 +960,11 @@
                   "limit_exceeded",
                   "component_unavailable",
                   "worker_lost",
-                  "internal_error"
+                  "internal_error",
+                  "provider_unavailable",
+                  "no_recorded_response",
+                  "model_refused",
+                  "model_output_invalid"
                 ],
                 "type": "string"
               },
@@ -727,6 +991,73 @@
             "title": "Id",
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "proposals_accepted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposals Accepted"
+          },
+          "proposals_corroborated": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposals Corroborated"
+          },
+          "proposals_rejected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposals Rejected"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
           "queued_at": {
             "format": "date-time",
             "title": "Queued At",
@@ -745,7 +1076,10 @@
             "title": "Retry Of Run Id"
           },
           "stage": {
-            "const": "parse",
+            "enum": [
+              "parse",
+              "extract"
+            ],
             "title": "Stage",
             "type": "string"
           },
@@ -784,7 +1118,13 @@
           "queued_at",
           "started_at",
           "finished_at",
-          "error_code"
+          "error_code",
+          "parent_run_id",
+          "provider",
+          "model",
+          "proposals_accepted",
+          "proposals_corroborated",
+          "proposals_rejected"
         ],
         "title": "ProcessingRunResponse",
         "type": "object"
@@ -1643,6 +1983,192 @@
         ]
       }
     },
+    "/api/v1/documents/{document_id}/versions/{version_id}/extract": {
+      "post": {
+        "description": "Queues an extraction of the version's latest parse and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). The result is unverified, AI-extracted facts, never confirmed facts. If the same extraction (same parse, provider, and model) is already queued, running, or done, that run is returned instead: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if the document has no subject (`subject_required`) or the version has not been parsed (`parse_required`).",
+        "operationId": "startDocumentVersionExtraction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRunResponse"
+                }
+              }
+            },
+            "description": "Already extracted"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Extract the conditions a parsed version mentions (in the background)",
+        "tags": [
+          "extraction"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/versions/{version_id}/facts": {
+      "get": {
+        "description": "Facts with evidence in this version, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. All of them are AI-extracted and unverified in this version of MedAtlas. The quotes are document content.",
+        "operationId": "listDocumentVersionFacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "The facts extracted from a version, in the order they were extracted",
+        "tags": [
+          "facts"
+        ]
+      }
+    },
     "/api/v1/documents/{document_id}/versions/{version_id}/parse": {
       "post": {
         "description": "Queues a parse and returns the run with 202; the worker does the parsing, so poll the run (`getProcessingRun`). If this version is already queued, running, or parsed with the current parser, that run is returned instead and nothing is queued: with 202 while it is unfinished and 200 once it has succeeded. A newer parser version queues a new run and keeps the segments of the earlier one.",
@@ -1826,6 +2352,59 @@
         ]
       }
     },
+    "/api/v1/facts/{fact_id}": {
+      "get": {
+        "operationId": "getFact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "One fact with all of its evidence",
+        "tags": [
+          "facts"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -1886,7 +2465,10 @@
             "schema": {
               "anyOf": [
                 {
-                  "const": "parse",
+                  "enum": [
+                    "parse",
+                    "extract"
+                  ],
                   "type": "string"
                 },
                 {

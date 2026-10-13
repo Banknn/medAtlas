@@ -12,14 +12,15 @@ from medatlas.ai.type.invocation import (
     InvocationPayload,
     NewInvocation,
     PayloadState,
+    ProposalRejection,
 )
 from medatlas.platform.db import Connection
 
 _COLUMNS = (
-    "id, prompt_version_id, provider, model, temperature, max_output_tokens, attempt, "
-    "retry_of_invocation_id, input_ids, input_hash, output_hash, output_chars, input_tokens, "
-    "output_tokens, latency_ms, outcome, reason_codes::text[] AS reason_codes, payload_state, "
-    "created_at"
+    "id, prompt_version_id, processing_run_id, provider, model, temperature, max_output_tokens, "
+    "attempt, retry_of_invocation_id, input_ids, input_hash, output_hash, output_chars, "
+    "input_tokens, output_tokens, latency_ms, outcome, reason_codes::text[] AS reason_codes, "
+    "payload_state, created_at"
 )
 # `reason_codes` is an array of a domain type, which the driver would hand back as one string.
 
@@ -28,6 +29,7 @@ def _to_invocation(row: dict[str, Any]) -> Invocation:
     return Invocation(
         id=row["id"],
         prompt_version_id=row["prompt_version_id"],
+        processing_run_id=row["processing_run_id"],
         provider=row["provider"],
         model=row["model"],
         temperature=row["temperature"],
@@ -52,14 +54,16 @@ def insert(conn: Connection, new: NewInvocation, payload_state: PayloadState) ->
     row = conn.execute(
         f"""
         INSERT INTO ai_invocation
-            (prompt_version_id, provider, model, temperature, max_output_tokens, attempt,
-             retry_of_invocation_id, input_ids, input_hash, output_hash, output_chars,
+            (prompt_version_id, processing_run_id, provider, model, temperature, max_output_tokens,
+             attempt, retry_of_invocation_id, input_ids, input_hash, output_hash, output_chars,
              input_tokens, output_tokens, latency_ms, outcome, reason_codes, payload_state)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s::uuid[], %s, %s, %s, %s, %s, %s, %s, %s::text[], %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::uuid[], %s, %s, %s, %s, %s, %s, %s,
+                %s::text[], %s)
         RETURNING {_COLUMNS}
         """,  # noqa: S608  (constant column list, no user input)
         (
             new.prompt_version_id,
+            new.processing_run_id,
             new.provider,
             new.model,
             new.temperature,
@@ -80,6 +84,34 @@ def insert(conn: Connection, new: NewInvocation, payload_state: PayloadState) ->
     ).fetchone()
     assert row is not None  # noqa: S101  (the statement always yields a row)
     return _to_invocation(row)
+
+
+def insert_rejections(
+    conn: Connection, invocation_id: UUID, rejections: tuple[ProposalRejection, ...]
+) -> None:
+    """Store which proposals of a `domain_invalid` reply were rejected, and why (codes only)."""
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO ai_invocation_rejection (invocation_id, proposal_index, layer, reason_code)
+            VALUES (%s, %s, %s, %s)
+            """,
+            [(invocation_id, r.proposal_index, r.layer, r.reason_code) for r in rejections],
+        )
+
+
+def list_rejections(conn: Connection, invocation_id: UUID) -> list[ProposalRejection]:
+    rows = conn.execute(
+        "SELECT proposal_index, layer, reason_code::text AS reason_code "
+        "FROM ai_invocation_rejection WHERE invocation_id = %s ORDER BY proposal_index",
+        (invocation_id,),
+    ).fetchall()
+    return [
+        ProposalRejection(
+            proposal_index=row["proposal_index"], layer=row["layer"], reason_code=row["reason_code"]
+        )
+        for row in rows
+    ]
 
 
 def insert_payload(

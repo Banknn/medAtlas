@@ -10,7 +10,10 @@ interface, the fake and replay providers, the prompt registry, the structured-ou
 invocation recording, payload purge, closed-world id checking, and a minimal evaluation harness (sections 3, 4, 6.1,
 10, 13, and 13.1 carry **Implemented (M4)** notes; [ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md),
 [`EVALUATION.md`](EVALUATION.md)). Nothing medical is built on it yet: no extraction, normalization, retrieval,
-answering, or agent. **No real AI provider or framework is chosen**; that decision requires an ADR at M5a.
+answering, or agent. **M5a (condition extraction) is the first medical use**: sections 5, 6, 10, and 13 carry **Implemented
+(M5a)** notes, with [`EXTRACTION.md`](EXTRACTION.md), [ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md), and
+[ADR-0016](adr/0016-model-provider-and-secrets.md). The one real provider is the Anthropic Messages API through a thin
+standard-library adapter; no framework or SDK is used, and the default provider is the offline replay.
 
 ---
 
@@ -119,7 +122,9 @@ Rules:
   - **Replay provider:** replays recorded (synthetic) interactions; used for regression and evaluation in CI.
 - **A model is never called while a database transaction is open** (ADR-0014). Each call is recorded in a
   transaction of its own, after it returns. A pipeline stage that calls a model must therefore be designed so that
-  no transaction is open during the call (see ADR-0014, "Design constraint for M5a").
+  no transaction is open during the call (see ADR-0014, "Design constraint for M5a"). **Implemented (M5a):** a two-phase
+  stage (`prepare` with no transaction, `commit` with the run's success), a heartbeat, and a runtime guard that makes
+  `generate` refuse a call while a transaction is open (ADR-0013 amendment, accepted 2026-10-14).
 - Switching provider or model changes configuration plus (possibly) prompt versions, and is detected by
   evaluation (§10), not by hope.
 - **Where data goes.** Because prompts contain document text, each adapter is classified by whether
@@ -246,7 +251,11 @@ no coercion ("3" is not an integer), no unknown field, no rescue of code fences 
 (more than 100,000 characters; the text is not kept), `provider_error`. A reply that is unparseable or schema-invalid
 is asked for again once (two calls by default, three at most) with the *codes* of the problem appended, never the
 model's words; the other outcomes are not retried. The reasons recorded are pydantic error *types* only (never
-locations, which can be keys the model invented). `domain_invalid` and the evidence layers arrive with M5a.
+locations, which can be keys the model invented). **Implemented (M5a):** `domain_invalid` is an outcome for a reply
+whose proposals the owning module rejected, each recorded by position, layer (`evidence` or `domain`), and reason code in
+`ai_invocation_rejection`, never by its words; the calling module judges each proposal on its own (a closed-world check of
+the segment label, a quote that must occur exactly once, a condition that must appear in its own quote), so one bad
+proposal does not discard the good ones. A `domain_invalid` call is not retried.
 
 ### 6.3 Evidence grounding
 
@@ -471,7 +480,8 @@ render a fact without them.
 (as reported, checked to be a name), parameters, which attempt and which call it retried, the opaque input ids the
 caller supplied, the input hash and the output hash and length, token counts and latency, the outcome and the reason
 codes, and the payload state. Not yet answerable, because there are no documents, facts, or runs behind a call:
-the document location, the `processing_run`, validation by layer beyond schema, and verification state.
+the document location, the `processing_run`, validation by layer beyond schema, and verification state. (M5a adds the run
+link, the rejections, and the fact and evidence entities behind most of these; see below.)
 
 M4 verifies the questions its own entities answer (model and provider; prompt and version; input; what the model
 returned; when and how long; and, per call, validation outcome and layer) and leaves the rest to the milestones that
@@ -479,6 +489,13 @@ introduce the entities they depend on, as the roadmap clarified on 2026-10-13 ([
 (`ai_invocation.processing_run_id`, "which extraction method") and the run-level validation summary, M5a; the
 document location (`fact`, `source_span`, `evidence_link`), M5a; verification and current state, M6 and M5a.
 `tests/db/test_provenance_conformance.py` holds the map of all ten questions and checks it against the table above.
+
+**Implemented (M5a).** Nine of the ten questions are now answered by following stored links from a fact: its evidence names
+the segment, path, offsets, and quote (document, section, location); its producing run names the component, prompt
+version, provider, and model (extraction method), and the calls that run made; the run's accepted, corroborated, and
+rejected counts and the invocation's rejections answer validation by layer; `origin`, `verification_state`, and
+`certainty` answer the current state. **Only "Was it verified or corrected? By whom?" remains**: nothing in M5a can
+verify or correct a fact, and the database admits only `unverified` and revision 1 until M6 adds `verification_decision`.
 
 Observability for AI pipelines records stage, model, prompt version, validation outcome, duration, error
 class, and verification state, and never medical text, in logs or metrics.

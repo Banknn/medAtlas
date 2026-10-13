@@ -6,6 +6,7 @@ Rows come back as dicts (``dict_row``), so SQL column names are visible at the c
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import psycopg
@@ -13,6 +14,24 @@ from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
 Connection = psycopg.Connection[DictRow]
+
+# How many transactions opened through `Database.transaction()` are open in the current thread. It
+# exists so that code that must never run inside a transaction (a model call, ADR-0014) can check,
+# and fail loudly if it does, instead of relying on every caller remembering.
+_open_transactions: ContextVar[int] = ContextVar("medatlas_open_transactions", default=0)
+
+
+class TransactionOpenError(RuntimeError):
+    """Something that must not run inside a database transaction was run inside one."""
+
+
+def assert_no_transaction_open(action: str) -> None:
+    """Raise `TransactionOpenError` if this thread has a transaction open.
+
+    `action` is a short fixed phrase naming what was attempted ("a model call"), never data.
+    """
+    if _open_transactions.get() > 0:
+        raise TransactionOpenError(f"{action} must not run while a database transaction is open")
 
 
 class Database:
@@ -60,4 +79,8 @@ class Database:
             self._pool.connection(timeout=self._connect_timeout_seconds) as conn,
             conn.transaction(),
         ):
-            yield conn
+            token = _open_transactions.set(_open_transactions.get() + 1)
+            try:
+                yield conn
+            finally:
+                _open_transactions.reset(token)

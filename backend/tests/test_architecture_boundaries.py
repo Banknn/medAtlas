@@ -138,3 +138,43 @@ def test_no_module_imports_a_model_provider_sdk() -> None:
             if imported.split(".")[0] in sdks:
                 violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
     assert not violations, "\n".join(violations)
+
+
+def _modules_imported_by(module: str) -> dict[str, set[str]]:
+    """For one module, the other modules it imports, mapped to the files that import them."""
+    found: dict[str, set[str]] = {}
+    for path in sorted((PACKAGE / module).rglob("*.py")):
+        for imported in _imports(path):
+            parts = imported.split(".")
+            if parts[0] == "medatlas" and len(parts) > 1 and parts[1] != module:
+                found.setdefault(parts[1], set()).add(str(path.relative_to(PACKAGE)))
+    return found
+
+
+def test_fact_depends_only_on_platform() -> None:
+    """Facts are stored and read by the `fact` module alone; it knows nothing about who produces
+    them (extraction) or about documents beyond ids. Producers call it, so if it imported one of
+    them there would be a cycle (docs/ARCHITECTURE.md section 3.3, ADR-0015).
+    """
+    assert set(_modules_imported_by("fact")) <= {"platform"}
+
+
+def test_extraction_depends_only_on_the_modules_it_coordinates() -> None:
+    """Extraction reads a parse (document), asks a model (ai), stores facts (fact), and runs as a
+    stage (processing). It does not reach into subjects, evaluation, or synthetic data.
+    """
+    allowed = {"ai", "document", "fact", "processing", "platform"}
+    assert set(_modules_imported_by("extraction")) <= allowed
+
+
+def test_the_only_thing_document_takes_from_fact_is_the_reassignment_check() -> None:
+    """A document may not change subject once facts cite it (ADR-0005), so the assignment service
+    asks `fact` whether any do. Nothing else in `document` may depend on `fact`.
+    """
+    files = _modules_imported_by("document").get("fact", set())
+    assert files <= {"document/service/assignment_service.py"}
+
+
+def test_document_does_not_depend_on_extraction() -> None:
+    """The extraction endpoint lives in `extraction`, not `document`, to keep this one-way."""
+    assert "extraction" not in _modules_imported_by("document")

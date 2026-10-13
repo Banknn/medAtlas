@@ -121,3 +121,19 @@ def new_result(
         **columns,
     }
     return _insert(conn, "eval_result", values)
+
+
+def new_rejection(conn: Connection, invocation_id: UUID, **columns: Any) -> None:
+    values: dict[str, Any] = {
+        "invocation_id": invocation_id,
+        "proposal_index": 0,
+        "layer": "evidence",
+        "reason_code": "quote_not_found",
+        **columns,
+    }
+    names = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    conn.execute(
+        f"INSERT INTO ai_invocation_rejection ({names}) VALUES ({marks})",  # noqa: S608  (constant names, no user input)
+        list(values.values()),
+    )

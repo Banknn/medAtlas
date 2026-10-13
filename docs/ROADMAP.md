@@ -4,7 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 to M4 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1 to M4 are complete (see [`milestones/`](milestones/)). M5a is implemented, its ADRs are accepted, and it awaits the project owner's commit ([`milestones/M5a.md`](milestones/M5a.md)); everything after it is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -279,6 +279,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 ---
 
 ### M5a: Structured Extraction: Conditions End to End
+
+*Status: implemented (2026-10-13); its three ADRs were accepted by the project owner on 2026-10-14; awaiting the owner's commit. See [`milestones/M5a.md`](milestones/M5a.md).*
 
 - **Objective.** Prove the full extraction pipeline on one fact type: validated, evidence-linked,
   unverified `condition` facts.
@@ -766,6 +768,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-13 | ADR-0013 (processing runs and the worker) and the typeface amendment to ADR-0009 (IBM Plex, already shipped in M2) accepted by the project owner at the close of M3, after checking them against the implementation; no technical decision changed. |
 | 2026-10-13 | M4 completed. ADR-0014 (the AI provider interface, prompt registry, invocation recording, and evaluation harness) was accepted by the project owner the same day, on condition that it record its conflict with ADR-0013's worker-handler contract and the design constraint that places on M5a (see the next entry). **Work explicitly deferred out of M4**, not built and not removed from the plan: (1) the run link, `ai_invocation.processing_run_id`, to M5a; (2) the document-location link (`fact`, `source_span`, `evidence_link`), to M5a; (3) the verification link (`verification_decision`, to M6; `fact_revision` and fact state, to M5a); (4) the run-level validation summary on `processing_run`, to M5a. Also built smaller than the scope's ceiling: no real provider adapter (optional in the roadmap; selecting one is an ADR at M5a) and embeddings as a declared capability flag only, with no `embed` method (M12). |
 | 2026-10-13 | **Clarification of M4's test line** "invocation records contain what AI-ARCHITECTURE §13 requires", approved by the project owner. It is verified for the §13 questions whose answer lives in an entity M4 builds (`ai_invocation`, `prompt_version`, `ai_invocation_payload`): which model and provider; which prompt and version; what was provided as input; what the model returned; when and how long; and, per call, whether it passed validation and which layer rejected it. The other questions are answered through entities that the earliest-milestone table (§3) assigns to later milestones, so each link is verified by the milestone that introduces the entity, not by M4: which extraction method (the run link) and the run-level validation summary, M5a; which document and location, M5a; verified or corrected and by whom, M6 (with `fact_revision`, M5a); current state, M5a. The criterion is not lowered or dropped: `tests/db/test_provenance_conformance.py` holds the map of all ten questions, checked against §13, so a question cannot be added or forgotten without a test failing. M5a inherits the run link and the run-level summary (see its entry) and must resolve the ADR-0013/ADR-0014 transaction conflict before any model-backed stage ships. |
+| 2026-10-13 | M5a implemented. Refinements recorded here, none adding scope: (1) `fact` has no `original_wording` column; the original wording is revision 1 of the fact and its evidence quote. (2) The extract endpoint lives in the `extraction` module, not `document`, so the two modules do not depend on each other (ARCHITECTURE §4). (3) `document` now depends on `fact` for one call, the reassignment check (the standing obligation of M2). (4) The model provider is the Anthropic Messages API through a standard-library adapter, built without an API key and never run against the real service (ADR-0016, Proposed). (5) The golden evaluation scores a hand-authored replay, so it tests the validation and scoring code, not a model. The ADR-0013 amendment (two-phase stages), ADR-0015, and ADR-0016 were written as Proposed and accepted on 2026-10-14 (next row). |
+| 2026-10-14 | M5a closure review, decisions by the project owner. (1) **The ADR-0013 amendment, ADR-0015, and ADR-0016 are Accepted.** (2) **Fact identity (ADR-0015, option B):** a fact is one mention in one document version; the same wording at several places in a version is one fact with every place as evidence, and another document or a later version has its own fact. This replaced the first-built rule (wording-based, subject-wide), which merged separate visits and rejected a repeat within a document. It changes code and tests, not the schema. (3) **Adapter deadline (ADR-0016):** a 300-second wall-clock deadline per model call, retries included. (4) Migrations 0010 to 0012 were applied to the development database (see `milestones/M5a.md`). |
 
 ---
 
@@ -792,20 +796,20 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 ## 8. Next Milestone to Implement
 
-**M5a: Structured Extraction: Conditions End to End.** Not started.
+**M5a: Structured Extraction: Conditions End to End.** Implemented and its ADRs accepted; awaiting the project owner's commit. The next milestone to implement after it is closed is **M5b**; it has not been started.
 
-M1 to M4 are complete. M5a is the first milestone that makes a model call from a pipeline stage. Things its plan
-should pick up from earlier reports (information; the binding statements are in its entry and in §6):
+M1 to M4 are complete. M5a is implemented and awaiting the project owner's commit (see [`milestones/M5a.md`](milestones/M5a.md)).
+What a plan for the next milestone should pick up from it (information; the binding statements are in the entries and §6):
 
-- **ADR-0014 is Accepted** (2026-10-13) and M5a builds on it. M4 selected no real provider, so M5a must select the first
-  provider and model, and decide whether any AI framework is used, by ADR.
-- **The transaction conflict is M5a's to resolve first.** ADR-0013's worker runs a stage handler inside the
-  transaction that marks the run `succeeded`; ADR-0014 forbids a model call inside any transaction. M5a must design
-  and test the resolution, record it as an accepted amendment to ADR-0013 (or a superseding ADR), and only then
-  implement a model-backed stage. The rule is not relaxed. The fixed 10-minute lease is part of the same design.
-- `ai_invocation` has no `processing_run_id` yet; M5a adds it, the run-level validation summary, and the
-  `domain_invalid` outcome, by migration (`0010` or later: `0008` and `0009` are applied).
-- The standing obligation from M2 and M3 applies: facts are the first subject-attributed derived data, so M5a must add
-  its check to the reassign workflow (`document/service/assignment_service.py`) with a test.
-- The interface has not met a real provider; expect to amend it (ADR-0014 lists what may be missing).
-- `tests/db/test_provenance_conformance.py` must be updated in the same commit that adds the run link.
+- **The three M5a ADRs are Accepted** (2026-10-14): the ADR-0013 amendment (two-phase stages, heartbeat, fencing, runtime
+  guard), ADR-0015 (fact storage, evidence; a fact is one mention in one document version), and ADR-0016 (the Anthropic
+  provider, with a per-call deadline).
+- **The Anthropic adapter has never run against the real service** (no key was available). Run the opt-in live check
+  (`uv run pytest -m live tests/live`) before depending on it; expect to amend it.
+- **Reassignment is refused once facts exist** (the standing obligation from M2 and M3 now covers facts). Chunks,
+  embeddings, and interpretations must add their own check, with a test, when they arrive.
+- **M5b** extends the same pipeline (`extract` stage, prompt and schema, `fact` tables, golden set) to observations and
+  medication statements and adds temporal context. Facts today have only one revision and cannot be verified; M6 adds
+  `verification_decision`, corrections, and revision 2 and later.
+- The golden set's scores are from hand-authored recordings and test the validation code, not a model. A recorder for live
+  answers is not built.

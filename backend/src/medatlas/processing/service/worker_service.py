@@ -3,12 +3,16 @@
 The worker is generic. It does not know what any stage does: the entry point hands it one handler
 per stage (ADR-0013), so `processing` never imports the modules whose work it runs.
 
-One run at a time goes through three transactions:
+One run at a time goes through these steps:
 
 1. claim: the run becomes `running` (committed straight away, so other workers and the UI see it);
-2. execute: the handler does its work and the run becomes `succeeded` in the *same* transaction, so
-   the work and the success are committed together or not at all;
-3. on failure only, record it: the run becomes `failed` with an error code, and, when trying again
+2. prepare (two-phase stages only): the stage does its slow work, including calls to a model, with
+   **no transaction open**, calling `heartbeat` before each slow step so that the lease measures
+   silence rather than total time (ADR-0013 amendment, ADR-0014);
+3. commit: the stage writes its output and the run becomes `succeeded` in the *same* transaction, so
+   the output and the success are committed together or not at all. A single-phase handler (short,
+   no model call) does all its work here;
+4. on failure only, record it: the run becomes `failed` with an error code, and, when trying again
    could help and attempts remain, a new queued attempt is linked to it.
 
 Logs carry identifiers, counts, and durations, never input or exception messages
@@ -24,20 +28,53 @@ from typing import Any
 
 from medatlas.platform.db import Connection, Database
 from medatlas.processing.repo import run_repo
-from medatlas.processing.type.run import ProcessingRun, RunErrorCode, StageError, StageHandler
+from medatlas.processing.type.run import (
+    ProcessingRun,
+    RunAbandonedError,
+    RunErrorCode,
+    Stage,
+    StageContext,
+    StageError,
+    StageHandler,
+)
 
 logger = logging.getLogger("medatlas.worker")
 
+# What the entry point gives the worker for a stage: a two-phase `Stage`, or a single-phase handler.
+StageSpec = Stage[Any] | StageHandler
+
 # Three attempts in all: the first, and two retries.
 MAX_ATTEMPTS = 3
-# A run that has been `running` this long is assumed to belong to a worker that died. A parse takes
-# seconds, so this is generous; it only has to be longer than the slowest stage.
+# A run that has been silent this long (no heartbeat since, or no start for a run that never sent
+# one) is assumed to belong to a worker that died. A stage that makes slow calls sends a heartbeat
+# before each, so this only has to be longer than the longest single step, not the whole stage.
 ABANDONED_AFTER = timedelta(minutes=10)
 POLL_INTERVAL_SECONDS = 2.0
 
 
 class _NoLongerRunningError(Exception):
     """The run was finished by someone else (judged abandoned) while this worker still held it."""
+
+
+def _as_stage(spec: StageSpec) -> Stage[Any]:
+    """A single-phase handler is a stage with nothing to prepare, whose commit is the handler."""
+    if isinstance(spec, Stage):
+        return spec
+    handler = spec
+    return Stage(
+        prepare=lambda run, context: None,
+        commit=lambda conn, run, _prepared: handler(conn, run) or None,
+    )
+
+
+def _context_for(db: Database, run: ProcessingRun) -> StageContext:
+    def heartbeat() -> None:
+        with db.transaction() as conn:
+            alive = run_repo.record_heartbeat(conn, run.id)
+        if not alive:
+            raise RunAbandonedError
+
+    return StageContext(db=db, heartbeat=heartbeat)
 
 
 def _fields(run: ProcessingRun, **extra: Any) -> dict[str, dict[str, Any]]:
@@ -68,6 +105,10 @@ def _record_failure(
         component_version=run.component_version,
         attempt=run.attempt + 1,
         retry_of_run_id=run.id,
+        parent_run_id=run.parent_run_id,
+        prompt_version_id=run.prompt_version_id,
+        provider=run.provider,
+        model=run.model,
     )
     return True, retry
 
@@ -95,7 +136,7 @@ def recover_abandoned(
 
 def run_next(
     db: Database,
-    handlers: Mapping[str, StageHandler],
+    handlers: Mapping[str, StageSpec],
     *,
     max_attempts: int = MAX_ATTEMPTS,
     abandoned_after: timedelta = ABANDONED_AFTER,
@@ -112,15 +153,18 @@ def run_next(
     code: RunErrorCode
     retryable: bool
     try:
+        spec = handlers.get(run.stage)
+        if spec is None:
+            raise StageError("component_unavailable", retryable=False)
+        stage = _as_stage(spec)
+        prepared = stage.prepare(run, _context_for(db, run))  # no transaction is open here
         with db.transaction() as conn:
-            handler = handlers.get(run.stage)
-            if handler is None:
-                raise StageError("component_unavailable", retryable=False)
-            handler(conn, run)
-            if not run_repo.mark_succeeded(conn, run.id):
+            outcome = stage.commit(conn, run, prepared)
+            if not run_repo.mark_succeeded(conn, run.id, outcome):
                 raise _NoLongerRunningError
-    except _NoLongerRunningError:
-        # Its output was rolled back with the transaction, so nothing from this attempt remains.
+    except (_NoLongerRunningError, RunAbandonedError):
+        # Its output was rolled back with the transaction (or never written), so nothing from this
+        # attempt remains.
         logger.warning("run was finished by another worker; discarded", extra=_fields(run))
         return True
     except StageError as error:
@@ -152,7 +196,7 @@ def run_next(
 
 def run_forever(
     db: Database,
-    handlers: Mapping[str, StageHandler],
+    handlers: Mapping[str, StageSpec],
     stop: threading.Event,
     *,
     poll_interval: float = POLL_INTERVAL_SECONDS,

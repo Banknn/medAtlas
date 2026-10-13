@@ -89,6 +89,12 @@ export function processingRun(overrides: Partial<Schemas["ProcessingRunResponse"
     started_at: "2026-10-13T09:00:01Z",
     finished_at: "2026-10-13T09:00:02Z",
     error_code: null,
+    parent_run_id: null,
+    provider: null,
+    model: null,
+    proposals_accepted: null,
+    proposals_corroborated: null,
+    proposals_rejected: null,
     ...overrides,
   } satisfies Schemas["ProcessingRunResponse"];
 }
@@ -117,4 +123,64 @@ export function segment(overrides: Partial<Schemas["SegmentResponse"]> = {}) {
 /** The body of an RFC 9457 problem response the way the API sends it. */
 export function problem(status: number, code: string) {
   return { type: "about:blank", title: "Server wording", status, code };
+}
+
+/** An extraction run that finished, with the counts it reports. */
+export function extractionRun(overrides: Partial<Schemas["ProcessingRunResponse"]> = {}) {
+  return processingRun({
+    id: "x-1",
+    stage: "extract",
+    component_name: "extract_conditions",
+    component_version: "1",
+    parent_run_id: "r-1",
+    provider: "replay",
+    model: "recorded-model-1",
+    proposals_accepted: 2,
+    proposals_corroborated: 0,
+    proposals_rejected: 1,
+    ...overrides,
+  });
+}
+
+export function factEvidence(overrides: Partial<Schemas["FactEvidenceResponse"]> = {}) {
+  return {
+    id: "e-1",
+    role: "supports" as const,
+    processing_run_id: "x-1",
+    segment_id: "seg-1",
+    segment_path: "p1",
+    parse_run_id: "r-1",
+    start_offset: 16,
+    end_offset: 40,
+    quote: "type 2 diabetes mellitus",
+    segment_text: "The patient has type 2 diabetes mellitus and no chest pain.",
+    ...overrides,
+  } satisfies Schemas["FactEvidenceResponse"];
+}
+
+export function fact(overrides: Partial<Schemas["FactResponse"]> = {}) {
+  return {
+    id: "f-1",
+    subject_id: "s-1",
+    fact_type: "condition" as const,
+    origin: "ai_extracted" as const,
+    verification_state: "unverified" as const,
+    certainty: "stated" as const,
+    polarity: "affirmed" as const,
+    experiencer: "subject" as const,
+    modality: "actual" as const,
+    condition_text: "type 2 diabetes mellitus",
+    revision_number: 1,
+    created_at: "2026-10-13T09:05:00Z",
+    producer: {
+      run_id: "x-1",
+      component_name: "extract_conditions",
+      component_version: "1",
+      provider: "replay",
+      model: "recorded-model-1",
+      finished_at: "2026-10-13T09:05:00Z",
+    },
+    evidence: [factEvidence()],
+    ...overrides,
+  } satisfies Schemas["FactResponse"];
 }

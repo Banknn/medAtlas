@@ -107,3 +107,22 @@ export const AlertIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M10 8.25v3.5M10 13.75v.01" />
   </Icon>
 );
+
+export const SparkIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 2.75 11.9 8.1 17.25 10l-5.35 1.9L10 17.25 8.1 11.9 2.75 10l5.35-1.9L10 2.75Z" />
+  </Icon>
+);
+
+export const DashedCircleIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props} strokeDasharray="2.4 2.6">
+    <circle cx="10" cy="10" r="7.25" />
+  </Icon>
+);
+
+export const QuoteIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M4.5 13.5v-3.25a3.5 3.5 0 0 1 3.5-3.5M11 13.5v-3.25a3.5 3.5 0 0 1 3.5-3.5" />
+    <path d="M4.5 13.5h3v-3h-3zM11 13.5h3v-3h-3z" />
+  </Icon>
+);
