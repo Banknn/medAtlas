@@ -1,0 +1,63 @@
+{
+  "parser": {
+    "name": "plain_text",
+    "version": "1"
+  },
+  "source": "lab-report-syn-0001.txt",
+  "segments": [
+    {
+      "kind": "paragraph",
+      "path": "p1",
+      "parent_path": null,
+      "text": "SYNTHETIC DOCUMENT. Fictional patient, laboratory, and results. For software testing only."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p2",
+      "parent_path": null,
+      "text": "EXAMPLE GENERAL HOSPITAL: CLINICAL LABORATORY\nLABORATORY REPORT"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p3",
+      "parent_path": null,
+      "text": "Patient identifier: SYN-0001\nCollected: 2024-03-04 08:15\nReported: 2024-03-04 10:02"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p4",
+      "parent_path": null,
+      "text": "HAEMATOLOGY\nTest                          Result    Unit       Reference range    Flag\nHaemoglobin                   118       g/L        120 - 155          Low\nWhite cell count              13.8      x10^9/L    4.0 - 11.0         High\nNeutrophils                   10.9      x10^9/L    1.8 - 7.5          High\nPlatelets                     312       x10^9/L    150 - 400"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p5",
+      "parent_path": null,
+      "text": "BIOCHEMISTRY\nTest                          Result    Unit       Reference range    Flag\nSodium                        136       mmol/L     135 - 145\nPotassium                     4.3       mmol/L     3.5 - 5.2\nCreatinine                    104       umol/L     45 - 90            High\neGFR                          52        mL/min/1.73m2   >= 60         Low\nGlucose (random)              11.2      mmol/L     3.9 - 7.8          High\nC-reactive protein            146       mg/L       < 5                High"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p6",
+      "parent_path": null,
+      "text": "Comment: Raised inflammatory markers are consistent with the clinical picture of infection. The\ncreatinine may reflect dehydration; repeat when well."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p7",
+      "parent_path": null,
+      "text": "Collected: 2024-03-18 09:40\nReported: 2024-03-18 11:30"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p8",
+      "parent_path": null,
+      "text": "Test                          Result    Unit       Reference range    Flag\nCreatinine                    92        umol/L     45 - 90            High\neGFR                          61        mL/min/1.73m2   >= 60\nHbA1c                         58        mmol/mol   < 48               High\nC-reactive protein            6         mg/L       < 5                High"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p9",
+      "parent_path": null,
+      "text": "Synthetic report. Values were invented and are not derived from any real person."
+    }
+  ]
+}

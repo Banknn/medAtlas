@@ -5,7 +5,7 @@ import { HttpResponse, http } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { setLanguage } from "@/core/i18n";
 import { createQueryClient } from "@/core/query/queryClient";
-import { apiPath, document, page, subject } from "@/core/test/fixtures";
+import { apiPath, document, page, subject, version } from "@/core/test/fixtures";
 import { API_ORIGIN, server } from "@/core/test/server";
 import { routes } from "./routes";
 
@@ -88,6 +88,33 @@ describe("routes", () => {
     renderAt("/documents?state=proposed");
     await screen.findByRole("heading", { name: "No documents yet" });
     expect(requested).toEqual([null]);
+  });
+
+  it("renders the version viewer at /documents/:id/versions/:id, from a link on the document", async () => {
+    const base = apiPath("/api/v1/documents/d-1");
+    server.use(
+      http.get(base, () => HttpResponse.json(document())),
+      http.get(`${base}/versions`, () => HttpResponse.json(page([version()]))),
+      http.get(`${base}/assignments`, () => HttpResponse.json(page([]))),
+      http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([]))),
+      http.get(`${base}/versions/v-1`, () => HttpResponse.json(version())),
+      http.get(apiPath("/api/v1/processing-runs"), () => HttpResponse.json(page([]))),
+    );
+    renderAt("/documents/d-1");
+    await userEvent.click(
+      await screen.findByRole("link", { name: "Read discharge-summary.txt, version 1" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "discharge-summary.txt" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Not parsed yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to document" })).toHaveAttribute(
+      "href",
+      "/documents/d-1",
+    );
+    // The document list in the menu stays the current section while one of its versions is read.
+    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute("aria-current", "page");
   });
 
   it("renders the subjects page with its list and creation form at /subjects", async () => {

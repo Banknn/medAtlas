@@ -14,6 +14,7 @@ from medatlas.platform.db import Database
 from medatlas.platform.errors import install_error_handlers
 from medatlas.platform.logging import configure_logging
 from medatlas.platform.request_context import RequestContextMiddleware
+from medatlas.processing.controller import processing_controller
 from medatlas.subject.controller import subject_controller
 
 API_PREFIX = "/api/v1"
@@ -53,4 +54,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_controller.router, prefix=API_PREFIX)
     app.include_router(subject_controller.router, prefix=API_PREFIX)
     app.include_router(document_controller.router, prefix=API_PREFIX)
+    app.include_router(processing_controller.router, prefix=API_PREFIX)
     return app

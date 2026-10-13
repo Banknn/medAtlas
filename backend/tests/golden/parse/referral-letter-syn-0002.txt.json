@@ -1,0 +1,93 @@
+{
+  "parser": {
+    "name": "plain_text",
+    "version": "1"
+  },
+  "source": "referral-letter-syn-0002.txt",
+  "segments": [
+    {
+      "kind": "paragraph",
+      "path": "p1",
+      "parent_path": null,
+      "text": "SYNTHETIC DOCUMENT. Fictional patient, clinicians, and clinic. For software testing only."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p2",
+      "parent_path": null,
+      "text": "Riverside Example Clinic\n12 Placeholder Street, Exampleville"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p3",
+      "parent_path": null,
+      "text": "2024-06-18"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p4",
+      "parent_path": null,
+      "text": "To: Cardiology outpatient service, Example General Hospital\nFrom: Dr. B. Placeholder"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p5",
+      "parent_path": null,
+      "text": "Re: SYN-0002, born June 1971"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p6",
+      "parent_path": null,
+      "text": "Dear colleague,"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p7",
+      "parent_path": null,
+      "text": "Thank you for seeing this 52-year-old man, whom I am referring for assessment of exertional chest\ntightness."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p8",
+      "parent_path": null,
+      "text": "He first noticed the tightness about three weeks ago, when climbing stairs. It settles within a few\nminutes of rest. It is likely to be related to exertion, but I cannot exclude an ischaemic cause. He\nhas had no rest pain and no syncope. An electrocardiogram in clinic last week was reported as normal,\nwith no evidence of acute ischaemia."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p9",
+      "parent_path": null,
+      "text": "Background: hypertension since 2015, type 2 diabetes since 2019, and a past history of smoking\n(stopped around 2014). There is a family history of heart disease: his father had a myocardial\ninfarction at 58."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p10",
+      "parent_path": null,
+      "text": "Current medication: amlodipine 10 mg once daily (increased last month), metformin 1000 mg twice\ndaily, and aspirin 75 mg once daily, which I started yesterday pending your review."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p11",
+      "parent_path": null,
+      "text": "I would be grateful for your assessment and advice on further investigation. He has no known drug\nallergies."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p12",
+      "parent_path": null,
+      "text": "Yours sincerely,"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p13",
+      "parent_path": null,
+      "text": "Dr. B. Placeholder\nRiverside Example Clinic"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p14",
+      "parent_path": null,
+      "text": "Synthetic letter. Invented content."
+    }
+  ]
+}

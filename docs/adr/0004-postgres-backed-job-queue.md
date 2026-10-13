@@ -21,3 +21,8 @@ status. Retries create new attempts linked to the same task. The same row is the
 - **Message broker or task queue service:** extra moving parts and a second source of truth for status.
 - **In-process background threads in the API:** lost on restart, hard to observe, couples API lifetime
   to long work.
+
+## Amendments
+- **2026-10-13:** this ADR left the exact claiming technique and the way attempts are linked to M3. They are
+  recorded in [ADR-0013](0013-processing-runs-and-the-worker.md) (Accepted 2026-10-13): `FOR UPDATE SKIP LOCKED`, and one
+  row per attempt linked by `retry_of_run_id`. The decision above is unchanged.

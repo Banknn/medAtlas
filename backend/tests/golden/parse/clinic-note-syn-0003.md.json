@@ -1,0 +1,87 @@
+{
+  "parser": {
+    "name": "markdown",
+    "version": "1"
+  },
+  "source": "clinic-note-syn-0003.md",
+  "segments": [
+    {
+      "kind": "paragraph",
+      "path": "p1",
+      "parent_path": null,
+      "text": "> **SYNTHETIC DOCUMENT.** Fictional patient and practice. For software testing only."
+    },
+    {
+      "kind": "section",
+      "path": "s1",
+      "parent_path": null,
+      "text": "Follow-up note"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/p1",
+      "parent_path": "s1",
+      "text": "**Lakeside Example Practice**\n**Patient identifier:** SYN-0003\n**Visit date:** 2024-09-10"
+    },
+    {
+      "kind": "section",
+      "path": "s1/s1",
+      "parent_path": "s1",
+      "text": "Summary"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s1/p1",
+      "parent_path": "s1/s1",
+      "text": "Follow-up for asthma. Symptoms improved since the last visit in July. Uses the reliever inhaler\nabout once a week, mostly after exercise. No night-time waking. No emergency visits or oral steroid\ncourses in the past year."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s2",
+      "parent_path": "s1",
+      "text": "Medication"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s2/p1",
+      "parent_path": "s1/s2",
+      "text": "- Budesonide-formoterol inhaler, 1 puff twice daily (maintenance)\n- Salbutamol inhaler as needed (reliever)"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s2/p2",
+      "parent_path": "s1/s2",
+      "text": "Inhaler technique was reviewed and is correct. She stopped taking the oral contraceptive pill in\nAugust; this is unrelated to the asthma."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s3",
+      "parent_path": "s1",
+      "text": "Examination"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s3/p1",
+      "parent_path": "s1/s3",
+      "text": "Peak flow 480 L/min (predicted about 500 L/min). Chest clear, no wheeze."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s4",
+      "parent_path": "s1",
+      "text": "Plan"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s4/p1",
+      "parent_path": "s1/s4",
+      "text": "Continue current treatment. Review in six months, or sooner if symptoms worsen."
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s4/p2",
+      "parent_path": "s1/s4",
+      "text": "_Synthetic note. Invented content._"
+    }
+  ]
+}

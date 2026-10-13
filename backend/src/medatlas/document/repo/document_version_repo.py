@@ -80,6 +80,14 @@ def get_by_hash(conn: Connection, document_id: UUID, content_hash: str) -> Docum
     return to_version(row) if row else None
 
 
+def get_by_id(conn: Connection, version_id: UUID) -> DocumentVersion | None:
+    row = conn.execute(
+        f"SELECT {_COLUMNS} FROM document_version WHERE id = %s",  # noqa: S608  (constant column list, no user input)
+        (version_id,),
+    ).fetchone()
+    return to_version(row) if row else None
+
+
 def get(conn: Connection, document_id: UUID, version_id: UUID) -> DocumentVersion | None:
     row = conn.execute(
         f"SELECT {_COLUMNS} FROM document_version WHERE document_id = %s AND id = %s",  # noqa: S608  (constant column list, no user input)

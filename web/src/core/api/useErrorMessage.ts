@@ -13,6 +13,8 @@ const problemKeys = {
   empty_file: "errors.problem.empty_file",
   subject_not_found: "errors.problem.subject_not_found",
   document_not_found: "errors.problem.document_not_found",
+  document_version_not_found: "errors.problem.document_version_not_found",
+  parse_not_found: "errors.problem.parse_not_found",
   document_already_assigned: "errors.problem.document_already_assigned",
   document_not_assigned: "errors.problem.document_not_assigned",
   reason_required: "errors.problem.reason_required",

@@ -4,10 +4,11 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M2 (Medical Document Ingestion) is complete.** You can create synthetic subjects, upload synthetic
-documents (text and Markdown), keep every version of a document exactly as uploaded, download the originals,
-and assign documents to subjects with a recorded history. Nothing is parsed, extracted, or searched yet. See
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+Status: **M3 (Document Parsing & Processing Runs) is complete.** You can create synthetic subjects, upload
+synthetic documents (text and Markdown), keep every version of a document exactly as uploaded, download the
+originals, assign documents to subjects with a recorded history, and have a background worker split a version
+into sections and paragraphs so it can be read in the app. Nothing is interpreted, extracted, or searched yet.
+See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -18,6 +19,7 @@ and assign documents to subjects with a recorded history. Nothing is parsed, ext
 | [`docs/PROJECT.md`](docs/PROJECT.md) | What MedAtlas is and why it exists |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System, modules, API, testing, local development |
 | [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) | Conceptual data model |
+| [`docs/PARSING.md`](docs/PARSING.md) | How a document becomes sections and paragraphs: segment kinds, paths, parsers |
 | [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestone plan |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
@@ -26,7 +28,7 @@ and assign documents to subjects with a recorded history. Nothing is parsed, ext
 ## Repository layout
 
 ```text
-backend/    Python API (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/, tests/
+backend/    Python API and worker (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/, tests/
 web/        TypeScript app (src/{core,components,modules,pages})
 openapi/    the committed API contract (generated from the backend)
 scripts/    db.sh: the project-local PostgreSQL
@@ -51,21 +53,29 @@ make migrate             # apply database migrations
 make seed                # optional: load a small set of hand-authored synthetic documents
 ```
 
-Then, in two terminals:
+Then, in three terminals:
 
 ```bash
 make api                 # API on http://127.0.0.1:8000
+make worker              # the background worker that parses documents (needed for "Parse this version")
 make web                 # web app on http://127.0.0.1:5173
 ```
 
+If you already have a development database from an earlier milestone, run `make migrate` again: M3 adds two
+tables, and the **System status** page reports the schema as out of date until you do.
+
 Open <http://127.0.0.1:5173>. The interface is in Thai by default; the **TH / EN** switch in the header changes
-it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages. The **System status**
+it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages; open a
+document and press **Read** on a version to parse and read it (the worker must be running). The **System status**
 page asks the API for `GET /api/v1/health`, which reports whether the database is reachable and migrations
 are applied. You can call the API directly:
 
 ```bash
 curl http://127.0.0.1:8000/api/v1/health
 curl -F "file=@note.txt;type=text/plain" -F document_type=note http://127.0.0.1:8000/api/v1/documents
+curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/parse   # 202: queued
+curl "http://127.0.0.1:8000/api/v1/processing-runs?document_version_id=<version-id>"             # its status
+curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/segments         # the result
 ```
 
 The API contract is [`openapi/openapi.json`](openapi/openapi.json). Uploaded files are kept in
@@ -84,6 +94,7 @@ Stop the database with `make db-stop`. `make db-reset` destroys and recreates it
 | `make lint` | Lint, format check, and type check |
 | `make migrate` | Apply pending migrations |
 | `make seed` | Load the synthetic fixtures in `backend/fixtures/synthetic/` (safe to repeat; run `make migrate` first) |
+| `make worker` | Run the worker that executes queued processing runs (parsing); Ctrl-C finishes the current run and stops |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
 | `make db-psql` | Open `psql` on the development database |
 

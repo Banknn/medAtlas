@@ -36,6 +36,8 @@
       "empty_file": "The file is empty.",
       "subject_not_found": "That subject no longer exists.",
       "document_not_found": "That document no longer exists.",
+      "document_version_not_found": "That version no longer exists.",
+      "parse_not_found": "That parse was not found.",
       "document_already_assigned": "This document already has a subject. Reassign it instead.",
       "document_not_assigned": "This document has no subject yet. Assign it instead.",
       "reason_required": "Give a reason for reassigning this document.",
@@ -202,7 +204,9 @@
         "hash": "Content hash (SHA-256)"
       },
       "download": "Download",
-      "downloadLabel": "Download {{name}}, version {{number}}"
+      "downloadLabel": "Download {{name}}, version {{number}}",
+      "read": "Read",
+      "readLabel": "Read {{name}}, version {{number}}"
     },
     "assignment": {
       "heading": "Subject assignment",
@@ -259,6 +263,75 @@
       "action": "New version"
     },
     "action": "Upload document"
+  },
+  "viewer": {
+    "back": "Back to document",
+    "intro": "Version {{number}}, read as sections and paragraphs. The text is shown as written in the original file; nothing is interpreted or added.",
+    "loading": "Loading version…",
+    "notFound": {
+      "title": "Version not found",
+      "description": "This version does not exist."
+    },
+    "loadError": {
+      "title": "The version could not be loaded",
+      "message": "The version could not be loaded. Try again."
+    },
+    "textHeading": "Text",
+    "textLoading": "Loading text…",
+    "textError": "The text could not be loaded. Try again.",
+    "textPending": "The text will appear here when parsing has finished.",
+    "segmentsCaption": "Sections and paragraphs, in reading order",
+    "none": {
+      "title": "Nothing to read yet",
+      "description": "Parse this version to read it here as sections and paragraphs."
+    },
+    "empty": {
+      "title": "This parse found no text",
+      "description": "The file has no text other than blank lines, so there are no sections or paragraphs to show."
+    },
+    "parseMissing": {
+      "title": "That parse was not found",
+      "description": "It may belong to another version. Choose a parse from the history."
+    },
+    "parseCaption": "Parsed with {{parser}}, finished {{when}}.",
+    "earlierParse": "This is not the most recent successful parse."
+  },
+  "processing": {
+    "heading": "Parsing",
+    "intro": "Parsing splits the original file into sections and paragraphs. It runs in the background, in a separate worker. The original file is never changed.",
+    "status": {
+      "none": "Not parsed yet",
+      "queued": "Waiting for the worker",
+      "running": "Parsing…",
+      "succeeded": "Parsed",
+      "failed": "Parsing failed"
+    },
+    "attempt": "Attempt {{number}}",
+    "queuedHint": "A background worker picks this up. If the status does not change, the worker may not be running.",
+    "parser": "Parser",
+    "finished": "Finished",
+    "start": "Parse this version",
+    "again": "Parse again",
+    "retry": "Try parsing again",
+    "starting": "Starting…",
+    "alreadyParsed": "This version is already parsed with the current parser. Nothing changed.",
+    "error": {
+      "source_unavailable": "The stored file could not be read, or it no longer matches its recorded content hash, so it was not parsed.",
+      "limit_exceeded": "The file has more sections and paragraphs than one parse can hold.",
+      "component_unavailable": "The parser this run was queued for is no longer available.",
+      "worker_lost": "The worker stopped before it finished.",
+      "internal_error": "Something went wrong while parsing."
+    },
+    "history": {
+      "heading": "Parse history",
+      "caption": "Parses of this version, newest first",
+      "empty": "This version has not been parsed yet.",
+      "loading": "Loading history…",
+      "error": "The history could not be loaded. Try again.",
+      "show": "Show this parse",
+      "showing": "Showing",
+      "showLabel": "Show the parse with {{parser}} from {{when}}"
+    }
   },
   "notFound": {
     "title": "Page not found",

@@ -43,11 +43,13 @@ seed: ## Load the hand-authored synthetic fixtures (safe to repeat; needs migrat
 	cd backend && uv run python -m medatlas seed
 
 # --- Run -----------------------------------------------------------------------------------------
-.PHONY: api web
+.PHONY: api web worker
 api: ## Run the API with auto-reload on http://127.0.0.1:8000
 	cd backend && uv run python -m medatlas serve --reload
 web: ## Run the web dev server on http://127.0.0.1:5173 (proxies /api to the API)
 	cd web && pnpm dev --host 127.0.0.1
+worker: ## Run the worker that executes queued processing runs, such as parsing (Ctrl-C to stop)
+	cd backend && uv run python -m medatlas worker
 
 # --- API contract --------------------------------------------------------------------------------
 .PHONY: api-spec

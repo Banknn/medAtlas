@@ -79,3 +79,19 @@ def test_services_and_repos_contain_no_http_concerns() -> None:
                 if imported.split(".")[0] in HTTP_LIBRARIES:
                     violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
     assert not violations, "\n".join(violations)
+
+
+def test_processing_depends_only_on_platform() -> None:
+    """The worker runs stages it knows nothing about; the entry point gives it their handlers.
+
+    `processing` is called by the modules that need work done, so if it imported one of them there
+    would be a cycle (docs/ARCHITECTURE.md section 3.3, ADR-0013).
+    """
+    allowed = {"processing", "platform"}
+    violations = []
+    for path in sorted((PACKAGE / "processing").rglob("*.py")):
+        for imported in _imports(path):
+            parts = imported.split(".")
+            if parts[0] == "medatlas" and len(parts) > 1 and parts[1] not in allowed:
+                violations.append(f"{path.relative_to(PACKAGE)} imports {imported}")
+    assert not violations, "\n".join(violations)

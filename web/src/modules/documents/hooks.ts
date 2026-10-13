@@ -3,15 +3,21 @@ import {
   createAssignment,
   type DocumentFilters,
   getDocument,
+  getVersion,
   listAssignments,
   listDocuments,
+  listParseRuns,
+  listSegments,
   listSubjectOptions,
   listVersions,
   type NewAssignment,
   type NewDocument,
+  startParse,
   uploadDocument,
   uploadVersion,
 } from "./api";
+import { parseState } from "./parseState";
+import { PARSE_POLL_INTERVAL_MS } from "./polling";
 
 // Query keys start with the resource name, so invalidating ["documents"] refreshes every list and
 // detail view of documents at once.
@@ -82,5 +88,63 @@ export function useCreateAssignment(documentId: string) {
   return useMutation({
     mutationFn: (assignment: NewAssignment) => createAssignment(documentId, assignment),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
+  });
+}
+
+export function useVersion(documentId: string, versionId: string) {
+  return useQuery({
+    queryKey: ["documents", documentId, "versions", versionId],
+    queryFn: ({ signal }) => getVersion(documentId, versionId, signal),
+  });
+}
+
+const parseRunsKey = (documentId: string, versionId: string) =>
+  ["documents", documentId, "versions", versionId, "parse-runs"] as const;
+
+/** A version's parses, asked for again every few seconds for as long as one is unfinished. */
+export function useParseRuns(documentId: string, versionId: string) {
+  return useQuery({
+    queryKey: parseRunsKey(documentId, versionId),
+    queryFn: ({ signal }) => listParseRuns(versionId, signal),
+    refetchInterval: (query) =>
+      query.state.data && parseState(query.state.data).active ? PARSE_POLL_INTERVAL_MS : false,
+  });
+}
+
+/**
+ * The segments of one parse (the latest successful one when `parseRunId` is undefined). The key holds
+ * the latest success too, so when a new parse finishes the text is fetched again.
+ */
+export function useSegments(
+  documentId: string,
+  versionId: string,
+  parseRunId: string | undefined,
+  latestSucceededId: string | undefined,
+  { enabled }: { enabled: boolean },
+) {
+  return useInfiniteQuery({
+    queryKey: [
+      "documents",
+      documentId,
+      "versions",
+      versionId,
+      "segments",
+      parseRunId ?? "current",
+      latestSucceededId ?? null,
+    ],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      listSegments(documentId, versionId, parseRunId, pageParam, signal),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    enabled,
+  });
+}
+
+export function useStartParse(documentId: string, versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => startParse(documentId, versionId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: parseRunsKey(documentId, versionId) }),
   });
 }

@@ -71,7 +71,10 @@
   color: var(--color-text);
 }
 
-.download {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   grid-column: 2;
   justify-self: start;
 }
@@ -82,7 +85,7 @@
     align-items: center;
   }
 
-  .download {
+  .actions {
     grid-column: auto;
   }
 }

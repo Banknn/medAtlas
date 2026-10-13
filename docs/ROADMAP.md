@@ -4,7 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 and M2 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1, M2, and M3 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -206,6 +206,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 ---
 
 ### M3: Document Parsing & Processing Runs
+
+*Status: complete (2026-10-13). See [`milestones/M3.md`](milestones/M3.md).*
 
 - **Objective.** Introduce asynchronous processing and turn document versions into addressable segments.
 - **Value.** *User:* read a parsed document with its structure. *Developer:* the job/run machinery and
@@ -749,6 +751,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-03 | Thai UI and a TH/EN language switch (Thai by default) added at the project owner's request, pulled forward from section 7 ("multi-language UI"). Smallest slice: translated UI strings and the switch; documents, the API, and date and number formatting are unchanged. No milestone depends on it. |
 | 2026-10-03 | Visual refresh of the whole interface at the project owner's request: side-bar shell, new tokens and components, lists and a history timeline instead of wide tables, form panels opened from the page header, and an IBM Plex typeface (ADR-0009 amendment, **Proposed**). No behaviour, API, or data change; no milestone depends on it. |
 | 2026-10-03 | `docs/PLAYBOOK.md` added: a user guide to the application as implemented through M2. From now on every milestone updates it when users see something different, and its report says whether it did (the "Playbook gate" in the milestone skill, mirrored in section 1). No application, API, or data change. |
+| 2026-10-13 | M3 completed. The claiming technique and attempt representation that ADR-0004 left to M3 are written up in ADR-0013 (written as Proposed; accepted the same day, see below). Text-based PDF parsing was not built (no ADR-approved library) and is listed in section 7. No scope added or removed. |
+| 2026-10-13 | ADR-0013 (processing runs and the worker) and the typeface amendment to ADR-0009 (IBM Plex, already shipped in M2) accepted by the project owner at the close of M3, after checking them against the implementation; no technical decision changed. |
 
 ---
 
@@ -766,6 +770,7 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
   2026-10-03; another UI language only needs a locale file)
 - Inferred-fact production (rules defined in DATA-MODEL 3.6; no milestone produces them yet)
 - Human-entered facts (rules defined in DATA-MODEL 3.6; no milestone produces them yet)
+- Text-based PDF parsing (the M3 entry allows it only through a small, ADR-approved library; none is approved)
 - Subject suggestion for unassigned documents; "move and re-derive" for wrongly assigned documents
 - Multi-tenancy, SSO, formal compliance work
 - Any handling of real patient data (requires its own security, privacy, and legal design)
@@ -774,8 +779,9 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 ## 8. Next Milestone to Implement
 
-**M3: Document Parsing & Processing Runs.** Not started.
+**M4: AI Foundation & Evaluation Harness.** Not started.
 
-M1 and M2 are complete. M3 adds the processing run and job queue, the worker process, the deterministic parse
-stage, segments, and the document viewer, on top of M2's documents and versions. ADR-0012 (document storage) is
-accepted; the typeface amendment to ADR-0009 is still `Proposed`.
+M1, M2, and M3 are complete. M4 adds the provider-neutral AI layer, fake and replay providers, the prompt registry,
+invocation records, and the minimal evaluation harness, on top of M3's processing runs. No ADR is `Proposed`:
+ADR-0013 and the typeface amendment to ADR-0009 were accepted on 2026-10-13. M4 should read ADR-0013's note that
+the fixed run lease suits only stages shorter than ten minutes (M5a, which makes model calls, must revisit it).

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { buttonClassName } from "@/components/Button";
-import { DownloadIcon } from "@/components/icons";
+import { DownloadIcon, ReadIcon } from "@/components/icons";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
 import { formatBytes, formatDateTime } from "@/core/format";
@@ -65,18 +66,31 @@ export function VersionList({ documentId }: { documentId: string }) {
               </code>
             </span>
           </div>
-          <a
-            href={contentUrl(documentId, version.id)}
-            download={version.original_filename}
-            className={buttonClassName("secondary", styles.download)}
-            aria-label={t("documents.detail.downloadLabel", {
-              name: version.original_filename,
-              number: version.version_number,
-            })}
-          >
-            <DownloadIcon />
-            {t("documents.detail.download")}
-          </a>
+          <div className={styles.actions}>
+            <Link
+              to={`/documents/${documentId}/versions/${version.id}`}
+              className={buttonClassName("secondary")}
+              aria-label={t("documents.detail.readLabel", {
+                name: version.original_filename,
+                number: version.version_number,
+              })}
+            >
+              <ReadIcon />
+              {t("documents.detail.read")}
+            </Link>
+            <a
+              href={contentUrl(documentId, version.id)}
+              download={version.original_filename}
+              className={buttonClassName("secondary")}
+              aria-label={t("documents.detail.downloadLabel", {
+                name: version.original_filename,
+                number: version.version_number,
+              })}
+            >
+              <DownloadIcon />
+              {t("documents.detail.download")}
+            </a>
+          </div>
         </li>
       ))}
     </ol>

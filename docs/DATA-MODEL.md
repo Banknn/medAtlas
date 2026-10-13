@@ -7,10 +7,10 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M2):** `app_user`,
-`synthetic_batch`, `subject`, `document`, `document_subject_assignment`, and `document_version`. Where building
-an entity refined this model, the section carries an **Implemented (M2)** note. Everything else here is still
-design only.
+Entities are introduced by the milestone that needs them. **Implemented so far (M3):** `app_user`,
+`synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2), and
+`processing_run` and `segment` (M3). Where building an entity refined this model, the section carries an
+**Implemented (M2)** or **Implemented (M3)** note. Everything else here is still design only.
 
 ---
 
@@ -216,6 +216,10 @@ Returning a document to `unassigned` is not supported.
 **Provenance.** Who assigned, when, from what, and why is always recoverable; the ingestion actor and time
 are on the first version. Introduced in M2, the first milestone with unassigned documents.
 
+**Implemented (M3).** M3 adds parse output (segments). As specified above, it is subject-independent and does
+not block reassignment; a test parses a document and then assigns and reassigns it. The standing obligation
+below is unchanged: segments are not "derived data" in the sense of this rule, so M3 adds no check.
+
 **Implemented (M2).** An upload *with* a subject also writes an `assign` row (no reason), so the history holds
 every change of ownership, including the first, and the document's subject always equals the latest row's
 subject. `assign` needs an unassigned document; `reassign` needs an assigned one, a reason, and a different
@@ -267,6 +271,15 @@ is determined by the latest successful parse run.
 **Provenance.** Parser name and version, via the parse run.
 
 **Verification.** Not applicable. Parser errors are handled by re-parsing, not editing.
+
+**Implemented (M3).** The parsers, kinds, paths, and rules are in [`PARSING.md`](PARSING.md). Stored: `kind`
+(`section` or `paragraph` only), a 1-based `ordinal`, `path`, `parent_id`, `text`, the document version, and the
+parse run. Layout data (page, bounding box) is not stored: nothing produces it yet. The database enforces that a
+segment's version is the version its run parsed; that its parent is a *section* of the *same run* (a composite
+foreign key on a generated `parent_kind` column); that it has a parent exactly when its path has more than one
+step; that its path's last step matches its kind; that ordinal and path are unique within a run; and that
+segments cannot be updated or deleted. A segment's text is an exact, in-order piece of the normalised source,
+which parser tests check. "Current parse" is the most recently finished successful run of stage `parse`.
 
 ### 3.5 `source_span`
 
@@ -558,6 +571,22 @@ Retries create new attempts linked to the same logical task.
 
 **Provenance.** The anchor of "how was this produced". No medical text in error messages.
 
+**Implemented (M3).** Only stage `parse` and the statuses `queued`, `running`, `succeeded`, and `failed` exist;
+`cancelled`, `parent run`, and the validation summary arrive with the milestones that use them. The target is
+the document version (`document_version_id`); other targets are added by migration when a stage needs them. A
+run records its component as `component_name` and `component_version` (the parser and its version) and its
+times as `queued_at`, `started_at`, `finished_at`. **The sanitized error is a code, not a message:**
+`error_code` is one of a closed set (`source_unavailable`, `limit_exceeded`, `component_unavailable`,
+`worker_lost`, `internal_error`) that the database enforces, so no text can be stored in it.
+
+*Retry attempts* (the question left open here) are separate rows: attempt 1 has no predecessor and attempt *n*
+names the failed attempt before it in `retry_of_run_id`, for the same document version. A new request for
+work that failed is a new task, attempt 1. The database enforces: timestamps and the error code agree with the
+status; the retry link agrees with the attempt number and the version; at most one queued, running, or
+succeeded run exists per (stage, version, component name, component version); a run only moves
+`queued -> running -> succeeded | failed`; a finished run and a run's identity never change; and no run is
+deleted. See [ADR-0013](adr/0013-processing-runs-and-the-worker.md) (Accepted).
+
 ### 3.15 `ai_invocation` and `prompt_version`
 
 **Purpose.** Record every model call, and the exact prompt used.
@@ -690,7 +719,7 @@ role changes). Introduced with authentication; not required earlier.
    than `entered_by` (3.6).
 6. **Time zones and precision.** Timestamps in UTC; clinical dates carry precision, never fake
    midnight values.
-7. **Privacy of derived stores.** Raw model output (and any captured input), chunks, and embeddings
+7. **Privacy of derived stores.** Segments, raw model output (and any captured input), chunks, and embeddings
    contain medical text derived from documents and are treated with the same sensitivity as the
    documents themselves. Retention rules are in 3.15.
 8. **JSONB allowlist.** `ai_invocation_payload.raw_output`, provider-specific response metadata, and
@@ -724,7 +753,6 @@ Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
 - Exact schema of typed fact detail and revision storage (fact milestone).
 - Automatic subject suggestion for unassigned documents, and a "move and re-derive" workflow for wrongly
   assigned documents (both unscheduled; see 3.2a).
-- How retry attempts are linked to the same logical task in `processing_run` (M3).
 - Whether verification of document-level attributes uses `verification_decision` or `audit_event`.
 - Terminology systems chosen and loaded (normalization milestone).
 - Knowledge graph representation: begins as relational edges derived from facts and evidence; a

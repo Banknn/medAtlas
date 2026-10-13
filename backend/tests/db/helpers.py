@@ -1,6 +1,7 @@
 """Small SQL helpers for database tests. They insert valid rows so each test can break one rule."""
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -69,6 +70,74 @@ def new_version(
     assert row is not None
     version_id: UUID = row["id"]
     return version_id
+
+
+_QUEUED_AT = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+
+
+def new_run(
+    conn: Connection,
+    version_id: UUID,
+    *,
+    status: str = "queued",
+    **columns: Any,
+) -> UUID:
+    """Insert a processing run in `status` with timestamps and an error code that agree with it."""
+    values: dict[str, Any] = {
+        "stage": "parse",
+        "document_version_id": version_id,
+        "status": status,
+        "attempt": 1,
+        "component_name": "plain_text",
+        "component_version": "1",
+        "queued_at": _QUEUED_AT,
+        "started_at": None if status == "queued" else _QUEUED_AT + timedelta(minutes=1),
+        "finished_at": (
+            _QUEUED_AT + timedelta(minutes=2) if status in {"succeeded", "failed"} else None
+        ),
+        "error_code": "internal_error" if status == "failed" else None,
+        **columns,
+    }
+    names = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    row = conn.execute(
+        f"INSERT INTO processing_run ({names}) VALUES ({marks}) RETURNING id",  # noqa: S608  (constant column list, no user input)
+        list(values.values()),
+    ).fetchone()
+    assert row is not None
+    run_id: UUID = row["id"]
+    return run_id
+
+
+def new_segment(
+    conn: Connection,
+    version_id: UUID,
+    run_id: UUID,
+    *,
+    kind: str = "paragraph",
+    ordinal: int = 1,
+    path: str = "p1",
+    text: str = "Synthetic paragraph.",
+    **columns: Any,
+) -> UUID:
+    values: dict[str, Any] = {
+        "document_version_id": version_id,
+        "parse_run_id": run_id,
+        "kind": kind,
+        "ordinal": ordinal,
+        "path": path,
+        "text": text,
+        **columns,
+    }
+    names = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    row = conn.execute(
+        f"INSERT INTO segment ({names}) VALUES ({marks}) RETURNING id",  # noqa: S608  (constant column list, no user input)
+        list(values.values()),
+    ).fetchone()
+    assert row is not None
+    segment_id: UUID = row["id"]
+    return segment_id
 
 
 def new_assignment(

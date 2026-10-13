@@ -134,6 +134,10 @@ describe("DocumentDetail: the document and its versions", () => {
       "http://api.test/api/v1/documents/d-1/versions/v-1/content",
     );
     expect(download).toHaveAttribute("download", "first.txt");
+    // Each version can also be read in the app, as sections and paragraphs.
+    expect(
+      within(items[1] as HTMLElement).getByRole("link", { name: "Read latest.txt, version 2" }),
+    ).toHaveAttribute("href", "/documents/d-1/versions/v-2");
     // The whole content hash is available to assistive technology, not just the shortened one.
     expect(screen.getAllByText(version().content_hash)).toHaveLength(2);
     expect(screen.getByText(/Original files are never changed/)).toBeInTheDocument();

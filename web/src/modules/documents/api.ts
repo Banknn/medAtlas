@@ -6,6 +6,9 @@ import { type UploadOptions, uploadForm } from "@/core/api/upload";
 export type Document = components["schemas"]["DocumentResponse"];
 export type DocumentVersion = components["schemas"]["DocumentVersionResponse"];
 export type Assignment = components["schemas"]["AssignmentResponse"];
+export type ProcessingRun = components["schemas"]["ProcessingRunResponse"];
+export type Segment = components["schemas"]["SegmentResponse"];
+export type RunErrorCode = NonNullable<ProcessingRun["error_code"]>;
 export type DocumentType = Document["document_type"];
 export type SubjectState = Document["subject_state"];
 export type AssignmentAction = components["schemas"]["CreateAssignmentRequest"]["action"];
@@ -17,6 +20,9 @@ export const DOCUMENT_TYPES: readonly DocumentType[] = [
   "letter",
   "other",
 ];
+
+/** How many parses of one version the history shows. A version has few; it does not page. */
+export const PARSE_HISTORY_LIMIT = 100;
 
 /** How many subjects a picker loads. A picker is not a list: it does not page. */
 export const SUBJECT_OPTIONS_LIMIT = 100;
@@ -141,4 +147,60 @@ export async function listSubjectOptions(signal?: AbortSignal) {
     }),
   );
   return { subjects: page.items, truncated: page.next_cursor !== null };
+}
+
+export async function getVersion(documentId: string, versionId: string, signal?: AbortSignal) {
+  return unwrap(
+    await api.GET("/api/v1/documents/{document_id}/versions/{version_id}", {
+      params: { path: { document_id: documentId, version_id: versionId } },
+      signal,
+    }),
+  );
+}
+
+/**
+ * Ask for a version to be parsed. The API queues a run for the background worker and answers with it,
+ * or answers with the run that already exists for the same parser (queued, running, or finished).
+ */
+export async function startParse(documentId: string, versionId: string): Promise<ProcessingRun> {
+  return unwrap(
+    await api.POST("/api/v1/documents/{document_id}/versions/{version_id}/parse", {
+      params: { path: { document_id: documentId, version_id: versionId } },
+    }),
+  );
+}
+
+/** Every parse of a version, newest first. */
+export async function listParseRuns(versionId: string, signal?: AbortSignal) {
+  const page = unwrap(
+    await api.GET("/api/v1/processing-runs", {
+      params: {
+        query: { document_version_id: versionId, stage: "parse", limit: PARSE_HISTORY_LIMIT },
+      },
+      signal,
+    }),
+  );
+  return page.items;
+}
+
+/**
+ * A page of a parse's segments. Without `parseRunId` the API answers with the latest successful
+ * parse; the response says which run it was.
+ */
+export async function listSegments(
+  documentId: string,
+  versionId: string,
+  parseRunId: string | undefined,
+  cursor: string | undefined,
+  signal?: AbortSignal,
+) {
+  return unwrap(
+    await api.GET("/api/v1/documents/{document_id}/versions/{version_id}/segments", {
+      params: {
+        path: { document_id: documentId, version_id: versionId },
+        query: { parse_run_id: parseRunId, cursor },
+      },
+      signal,
+    }),
+  );
 }

@@ -1,0 +1,51 @@
+{
+  "parser": {
+    "name": "plain_text",
+    "version": "1"
+  },
+  "source": "unattributed-discharge-summary.txt",
+  "segments": [
+    {
+      "kind": "paragraph",
+      "path": "p1",
+      "parent_path": null,
+      "text": "SYNTHETIC DOCUMENT. Fictional patient and hospital. For software testing only."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p2",
+      "parent_path": null,
+      "text": "EXAMPLE GENERAL HOSPITAL\nDISCHARGE SUMMARY"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p3",
+      "parent_path": null,
+      "text": "Patient identifier: (not legible on the scanned cover sheet)\nAdmitted: 2024-07-02\nDischarged: 2024-07-05"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p4",
+      "parent_path": null,
+      "text": "DIAGNOSES\n1. Acute exacerbation of asthma.\n2. No evidence of pneumonia on chest radiograph."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p5",
+      "parent_path": null,
+      "text": "SUMMARY\nPresented with wheeze and breathlessness after a viral illness. Treated with nebulised salbutamol\nand a short course of oral prednisolone 40 mg daily for five days. Peak flow improved from 210 to\n390 L/min. Discharged on her usual inhalers."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p6",
+      "parent_path": null,
+      "text": "FOLLOW-UP\nReview with the family physician within one week."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p7",
+      "parent_path": null,
+      "text": "Which patient this belongs to is not stated in the source. It must be assigned by a person.\nSynthetic text. Invented content."
+    }
+  ]
+}

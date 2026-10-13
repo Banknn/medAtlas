@@ -3,7 +3,11 @@
 from typing import Any
 
 import httpx2
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from medatlas.document.service import parse_service
+from medatlas.processing.service import worker_service
 
 API = "/api/v1"
 
@@ -69,3 +73,25 @@ def history(client: TestClient, document_id: str) -> list[dict[str, Any]]:
     assert response.status_code == 200, response.text
     items: list[dict[str, Any]] = response.json()["items"]
     return items
+
+
+def run_worker(client: TestClient) -> int:
+    """Run the worker over the app's own database until nothing is queued. Returns runs executed."""
+    app: FastAPI = client.app  # type: ignore[assignment]
+    handlers = {"parse": parse_service.stage_handler(app.state.blob_store)}
+    executed = 0
+    while worker_service.run_next(app.state.db, handlers):
+        executed += 1
+    return executed
+
+
+def start_parse(client: TestClient, document: dict[str, Any]) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.post(f"{API}/documents/{document['id']}/versions/{version_id}/parse")
+
+
+def segments(client: TestClient, document: dict[str, Any], **params: Any) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.get(
+        f"{API}/documents/{document['id']}/versions/{version_id}/segments", params=params
+    )

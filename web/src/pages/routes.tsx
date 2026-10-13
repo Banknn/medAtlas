@@ -3,6 +3,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DevStatesPage } from "./DevStatesPage";
 import { DocumentDetailPage } from "./DocumentDetailPage";
 import { DocumentsPage } from "./DocumentsPage";
+import { DocumentVersionPage } from "./DocumentVersionPage";
 import { NotFoundPage } from "./NotFoundPage";
 import { StatusPage } from "./StatusPage";
 import { SubjectDetailPage } from "./SubjectDetailPage";
@@ -19,6 +20,7 @@ export const routes: RouteObject[] = [
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
       { path: "documents", element: <DocumentsPage /> },
       { path: "documents/:documentId", element: <DocumentDetailPage /> },
+      { path: "documents/:documentId/versions/:versionId", element: <DocumentVersionPage /> },
       ...(import.meta.env.DEV ? [{ path: "dev/states", element: <DevStatesPage /> }] : []),
       { path: "*", element: <NotFoundPage /> },
     ],

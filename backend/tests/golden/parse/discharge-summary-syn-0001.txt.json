@@ -1,0 +1,75 @@
+{
+  "parser": {
+    "name": "plain_text",
+    "version": "1"
+  },
+  "source": "discharge-summary-syn-0001.txt",
+  "segments": [
+    {
+      "kind": "paragraph",
+      "path": "p1",
+      "parent_path": null,
+      "text": "SYNTHETIC DOCUMENT. Fictional patient, hospital, and events. For software testing only."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p2",
+      "parent_path": null,
+      "text": "EXAMPLE GENERAL HOSPITAL\nDISCHARGE SUMMARY"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p3",
+      "parent_path": null,
+      "text": "Patient identifier: SYN-0001\nSex: Female\nYear of birth: 1958\nAdmitted: 2024-03-04\nDischarged: 2024-03-09\nAttending physician: Dr. A. Placeholder"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p4",
+      "parent_path": null,
+      "text": "REASON FOR ADMISSION\nFour days of productive cough, fever, and breathlessness on exertion. She reported feeling\nunwell for about a week before presenting."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p5",
+      "parent_path": null,
+      "text": "DIAGNOSES\n1. Community-acquired pneumonia, right lower lobe.\n2. Type 2 diabetes mellitus (known, diagnosed 2016).\n3. Hypertension (known).\n4. Possible mild chronic kidney disease; to be confirmed with repeat creatinine as an outpatient."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p6",
+      "parent_path": null,
+      "text": "HOSPITAL COURSE\nChest radiograph on admission showed right lower lobe consolidation. There was no pleural effusion.\nShe was treated with intravenous amoxicillin-clavulanate for three days and then switched to oral\ntherapy. Fever resolved by day 3. Oxygen saturation improved from 91% on room air to 96% on room air\nat discharge. Blood cultures showed no growth. There was no evidence of sepsis."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p7",
+      "parent_path": null,
+      "text": "Metformin was held on admission because of reduced oral intake and restarted on 2024-03-07.\nHer blood pressure was 148/92 mmHg on admission and 132/80 mmHg at discharge."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p8",
+      "parent_path": null,
+      "text": "MEDICATIONS ON DISCHARGE\n- Amoxicillin-clavulanate 500 mg / 125 mg orally three times daily for 4 more days\n- Metformin 500 mg orally twice daily (resumed)\n- Ramipril 5 mg orally once daily (dose increased from 2.5 mg during this admission)\n- Atorvastatin 20 mg orally at night (unchanged)"
+    },
+    {
+      "kind": "paragraph",
+      "path": "p9",
+      "parent_path": null,
+      "text": "ALLERGIES\nPenicillin allergy was recorded as \"none known\" on admission. No reaction occurred during treatment."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p10",
+      "parent_path": null,
+      "text": "FOLLOW-UP\nReview with the family physician in two weeks. Repeat chest radiograph in six weeks to confirm\nresolution. Repeat serum creatinine and HbA1c at the first follow-up visit."
+    },
+    {
+      "kind": "paragraph",
+      "path": "p11",
+      "parent_path": null,
+      "text": "Dictated and signed electronically. Synthetic text."
+    }
+  ]
+}

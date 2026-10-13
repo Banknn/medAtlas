@@ -1,0 +1,99 @@
+{
+  "parser": {
+    "name": "markdown",
+    "version": "1"
+  },
+  "source": "progress-note-syn-0002.md",
+  "segments": [
+    {
+      "kind": "paragraph",
+      "path": "p1",
+      "parent_path": null,
+      "text": "> **SYNTHETIC DOCUMENT.** Fictional patient and clinic. For software testing only."
+    },
+    {
+      "kind": "section",
+      "path": "s1",
+      "parent_path": null,
+      "text": "Outpatient progress note"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/p1",
+      "parent_path": "s1",
+      "text": "**Riverside Example Clinic**\n**Patient identifier:** SYN-0002\n**Visit date:** 2024-05-21\n**Clinician:** Dr. B. Placeholder"
+    },
+    {
+      "kind": "section",
+      "path": "s1/s1",
+      "parent_path": "s1",
+      "text": "Reason for visit"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s1/p1",
+      "parent_path": "s1/s1",
+      "text": "Routine review of blood pressure and diabetes. Reports occasional headaches over the last month.\nNo chest pain, no palpitations, no visual disturbance."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s2",
+      "parent_path": "s1",
+      "text": "History"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s2/p1",
+      "parent_path": "s1/s2",
+      "text": "- Hypertension, diagnosed 2015.\n- Type 2 diabetes mellitus, diagnosed 2019.\n- Appendectomy in 1989.\n- Ex-smoker; stopped about ten years ago."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s3",
+      "parent_path": "s1",
+      "text": "Examination"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s3/p1",
+      "parent_path": "s1/s3",
+      "text": "| Measure | Value |\n|---|---|\n| Blood pressure | 152/96 mmHg |\n| Heart rate | 78 beats per minute, regular |\n| Weight | 94 kg |\n| BMI | 31.2 kg/m2 |"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s3/p2",
+      "parent_path": "s1/s3",
+      "text": "Heart sounds normal. Chest clear. No peripheral oedema."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s4",
+      "parent_path": "s1",
+      "text": "Assessment"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s4/p1",
+      "parent_path": "s1/s4",
+      "text": "1. Hypertension, **not at target**. Headaches are possibly related to elevated blood pressure.\n2. Type 2 diabetes, HbA1c 64 mmol/mol at the last check, above target.\n3. Obesity."
+    },
+    {
+      "kind": "section",
+      "path": "s1/s5",
+      "parent_path": "s1",
+      "text": "Plan"
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s5/p1",
+      "parent_path": "s1/s5",
+      "text": "- Increase amlodipine from 5 mg to 10 mg once daily.\n- Continue metformin 1000 mg twice daily.\n- Dietary advice given. Home blood pressure diary for two weeks.\n- Repeat HbA1c in three months.\n- Review in four weeks."
+    },
+    {
+      "kind": "paragraph",
+      "path": "s1/s5/p2",
+      "parent_path": "s1/s5",
+      "text": "_Synthetic note. Invented content._"
+    }
+  ]
+}

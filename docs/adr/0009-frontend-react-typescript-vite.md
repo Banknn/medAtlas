@@ -59,9 +59,10 @@ becoming a maintenance burden, or `openapi-typescript` supporting TypeScript 7.
 ## Amendments
 
 ### 2026-10-03: typeface changed from Inter to the IBM Plex family
-*Status: **Proposed**, awaiting confirmation by the project owner. The owner asked for a more modern, worldwide
-interface; the typeface is the part of that request that touches this ADR. The rest of the visual refresh
-(layout, colour, components) is not an architecture decision and is described in ARCHITECTURE section 5.*
+*Status: **Accepted** (2026-10-13, confirmed by the project owner; proposed 2026-10-03). The owner asked for a more
+modern, worldwide interface; the typeface is the part of that request that touches this ADR. The rest of the
+visual refresh (layout, colour, components) is not an architecture decision and is described in ARCHITECTURE
+section 5. The fonts had already shipped with M2; accepting the amendment changed no code.*
 
 - **Decision.** The self-hosted typeface changes from Inter (`@fontsource-variable/inter`) to **IBM Plex Sans**
   (`@fontsource-variable/ibm-plex-sans`) for Latin, **IBM Plex Sans Thai** (`@fontsource/ibm-plex-sans-thai`,

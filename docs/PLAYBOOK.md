@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M2
+Last updated for milestone: M3
 
 <!--
 Maintainer notes (not shown to readers):
@@ -17,15 +17,17 @@ Maintainer notes (not shown to readers):
 ## What MedAtlas is for
 
 MedAtlas is a research platform for working with medical documents. In its current version it stores
-documents, keeps every version exactly as uploaded, and organises them by synthetic subject. That is all it
-does today.
+documents, keeps every version exactly as uploaded, organises them by synthetic subject, and can split a
+version into sections and paragraphs so you can read it in the app. That is all it does today.
 
-- It does not analyse, interpret, summarise, or extract anything from your documents.
+- It does not analyse, interpret, summarise, or extract medical information from your documents. Splitting a
+  document into sections and paragraphs only follows the structure the file itself has: its blank lines and,
+  for Markdown, its headings.
 - It is not a clinical tool. It does not diagnose, recommend treatment, prescribe medication, or support any
   clinical decision, and nothing it shows may be used for those purposes.
-- Everything it shows is either an original document you uploaded or something a person typed in: a label, a
-  recorded sex, a birth date, a document type, a description, or a subject assignment. MedAtlas does not
-  verify any of it.
+- Everything it shows is either an original document you uploaded (its text, when you read it, is exactly what
+  the file says) or something a person typed in: a label, a recorded sex, a birth date, a document type, a
+  description, or a subject assignment. MedAtlas does not verify any of it.
 
 What you can do today:
 
@@ -34,6 +36,9 @@ What you can do today:
 - Upload text and Markdown documents, with or without a subject, and add new versions ([Documents](#documents)).
 - Download the original of any version.
 - Assign a document to a subject, reassign it with a reason, and read its assignment history.
+- Read a version in the app, split into sections and paragraphs ([Read a version](#read-a-version)), after asking
+  for it to be parsed ([Parse a version](#parse-a-version)), and see every parse of it
+  ([Choose which parse to read](#choose-which-parse-to-read)).
 
 ## Synthetic data only
 
@@ -225,7 +230,7 @@ The page title is the file name of the latest version. You will see:
   (**Assigned** or **Unassigned**), **Subject** (a link, or **No subject**), **Created**, and
   **Synthetic document**.
 - **Versions**: every version, oldest first. Each shows its number, file name, type, size, when it was added,
-  and its SHA-256 content hash, with a **Download** button.
+  and its SHA-256 content hash, with **Read** and **Download** buttons.
 - **Subject assignment**: the form to assign or reassign.
 - **Assignment history**: every assignment so far.
 
@@ -266,7 +271,112 @@ downloaded file.
 Before sending a file, MedAtlas checks it against the hash recorded when it was uploaded. If the stored file
 is missing or does not match, MedAtlas does not send it and the download does not complete.
 
-There is no in-app viewer; to read a document, download it.
+To read a version in the app instead, see [Read a version](#read-a-version).
+
+### Read a version
+
+*Start from:* an open document, then **Read** next to the version you want. **Back to document** returns to it.
+
+You will see:
+
+- The file name as the page title, and the line **Version 1, read as sections and paragraphs. The text is shown
+  as written in the original file; nothing is interpreted or added.**
+- **Parsing**: where the latest parse of this version stands, with the one button that fits
+  (see [Parse a version](#parse-a-version)).
+- **Text**: the version's text as sections and paragraphs, once it has been parsed. A line such as **Parsed with
+  markdown 1, finished Oct 13, 2026, 1:48:09 AM GMT+7.** says which parser produced it and when.
+- **Parse history**, on the right (below the text on a phone). See
+  [Choose which parse to read](#choose-which-parse-to-read).
+
+How the text is shown:
+
+- A section is a heading, and the paragraphs in it are indented under it. A section inside a section is indented
+  further. Markdown documents have sections (from their `#` headings); plain-text documents have paragraphs only,
+  because plain text has no headings to follow.
+- Each part carries a small label such as `s1/p2` (the second paragraph of the first section). It is the part's
+  location in the document.
+- The text is exactly what the file says. Markdown is not rendered, so `**bold**` appears as typed. Lines break
+  where the file broke them, and nothing is added, corrected, or interpreted.
+- A long document is loaded in pages: press **Load more**.
+
+What you see when there is no text yet:
+
+- Not parsed yet: **Nothing to read yet** and **Parse this version to read it here as sections and paragraphs.**
+- Parsing waiting or running: **The text will appear here when parsing has finished.**
+- A file with only blank lines: **This parse found no text**, with **The file has no text other than blank lines,
+  so there are no sections or paragraphs to show.**
+- If the text cannot be loaded: **The text could not be loaded. Try again.** with **Try again**.
+- If the version does not exist: **Version not found** and **This version does not exist.**
+
+*Done when:* the text appears under **Text**.
+
+### Parse a version
+
+*Start from:* **Read** on a version.
+
+Parsing splits the original file into sections and paragraphs so it can be read here. It runs in the
+background, in a separate program called the worker, and it never changes the original file. Nothing happens
+until a worker picks the request up, so whoever runs MedAtlas must have the worker running (see the
+[README](../README.md#first-run)). Parsing works for an unassigned document too, and does not affect which
+subject a document belongs to.
+
+1. Press **Parse this version**.
+2. The status changes to **Waiting for the worker**, then **Parsing…**, then **Parsed**. The page checks by
+   itself every two seconds; you do not need to reload it.
+
+What each status means:
+
+| Status | Meaning | What to do |
+|---|---|---|
+| **Not parsed yet** | Nobody has asked for this version to be parsed | Press **Parse this version** |
+| **Waiting for the worker** | The request is queued. The page adds **A background worker picks this up. If the status does not change, the worker may not be running.** | Wait; if it never changes, ask whoever runs MedAtlas to start the worker |
+| **Parsing…** | The worker is working on it | Wait |
+| **Parsed** | The text is ready, under **Text** | Read it. **Parse again** is offered |
+| **Parsing failed** | It did not work, and the page says why | Read the reason, then press **Try parsing again** |
+
+Next to the status you see the **Parser** that did the work (for example `markdown 1`) and, once it has
+finished, when (**Finished**). If a parse fails in a way that might be temporary, the worker tries again by
+itself, up to three attempts in all. A retry shows as **Attempt 2** (or 3), and every attempt is listed in the
+history.
+
+Why a parse can fail, and what the page says:
+
+| What the page says | What it means |
+|---|---|
+| **The stored file could not be read, or it no longer matches its recorded content hash, so it was not parsed.** | The stored original is missing or has changed since it was uploaded. This is not retried |
+| **The file has more sections and paragraphs than one parse can hold.** | The file is far larger in structure than a document should be (the limit is 50,000 parts). This is not retried |
+| **The parser this run was queued for is no longer available.** | MedAtlas was updated after the request was made. Press **Try parsing again** |
+| **The worker stopped before it finished.** | The worker was stopped or crashed during every attempt (each is retried by itself first). Make sure the worker is running, then press **Try parsing again** |
+| **Something went wrong while parsing.** | An unexpected problem that happened on every attempt (each is retried by itself first). Press **Try parsing again** later, or ask whoever runs MedAtlas |
+
+A failed parse never leaves partial text behind.
+
+**Parse again** is offered once a version is parsed. Parsing the same version with the same parser always gives
+the same result, so MedAtlas does not repeat it: you see **This version is already parsed with the current
+parser. Nothing changed.** A new parse appears only when MedAtlas itself has a newer version of its parser.
+Earlier parses are kept and stay readable.
+
+If you ask for a version that no longer exists to be parsed: **That version no longer exists.**
+
+*Done when:* the status says **Parsed** and the text appears under **Text**.
+
+### Choose which parse to read
+
+*Start from:* **Parse history** on a version's page.
+
+Every attempt to parse the version is listed, newest first, with its status, the parser (for example
+`plain_text 1`), and when it finished. A retry after a failure is its own entry (**Attempt 2**). A failed entry
+shows its reason.
+
+- The parse whose text is on screen is marked **Showing**.
+- Any other successful parse has **Show this parse**. Pressing it shows that parse's text, and the line **This is
+  not the most recent successful parse.** appears under **Text** if it is not the newest.
+- The choice is kept in the page's address, so you can bookmark it or use the browser's back button.
+- If an address names a parse that does not exist (or belongs to another version), the page says **That parse was
+  not found**.
+- A version that has never been parsed says **This version has not been parsed yet.**
+
+*Done when:* the line under **Text** names the parser and time you chose.
 
 ### Assign a document to a subject
 
@@ -346,18 +456,26 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **Some of the information is not valid. Check the fields and try again.** | The server rejected the request for another reason | Check the fields |
 | **The server could not be reached. Check that the backend is running, then try again.** | Your browser got no response at all, for example because the connection dropped | Check your connection and that MedAtlas is running, then try again |
 | **The request could not be completed. Try again.** | Any other failure, including a save attempted while the web app is running but its backend is stopped | Try again; if it keeps happening, check that the backend is running |
-| **Subjects could not be loaded**, **Documents could not be loaded**, **The document could not be loaded** | A list or page failed to load | Press **Try again** |
+| **Subjects could not be loaded**, **Documents could not be loaded**, **The document could not be loaded**, **The version could not be loaded** | A list or page failed to load | Press **Try again** |
 | **Something went wrong** with a line such as **The versions could not be loaded. Try again.**, **The history could not be loaded. Try again.**, or **The subjects could not be loaded. Try again.** | Part of a page (the versions, the history, or the subject list in an assignment form) failed to load | Press **Try again** |
+
+Messages about parsing are explained in [Parse a version](#parse-a-version).
 
 Nothing you enter is lost when an upload or save fails; correct the problem and press the button again.
 
 ## Current limitations
 
 - *File types:* only UTF-8 text and Markdown. No PDFs, images, scans, or Word files.
-- *No content features:* MedAtlas does not read, parse, search, summarise, or extract information from
-  documents, and shows no information derived from them. It stores and organises documents.
-- *No viewer:* a document can only be downloaded, not read in the app.
-- *No editing or deleting:* subjects, documents, versions, and history entries cannot be edited or removed.
+- *No interpretation:* MedAtlas splits a document into sections and paragraphs and shows them as written. It
+  does not search, summarise, or extract medical information from documents, and shows nothing derived from
+  them beyond that structure.
+- *Parsing needs the worker:* a version is parsed only when you ask, and only while a worker is running. It is
+  not done automatically on upload.
+- *Reading is exact, not tidy:* Markdown is shown as typed, not rendered, and the line breaks of the original
+  are kept. A file that was hard-wrapped at about 100 characters therefore shows ragged lines on a narrow
+  screen. Plain-text documents have no sections.
+- *No editing or deleting:* subjects, documents, versions, history entries, and parses cannot be edited or
+  removed.
   To correct a subject's label or demographics, create a new subject and reassign documents to it.
 - *Lists:* newest first only. The only filter is **All** / **Unassigned** / **Assigned** on the
   **Documents** page; there is no search or sorting, and subjects cannot be filtered.
@@ -399,6 +517,12 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | New version | เวอร์ชันใหม่ |
 | Add version | เพิ่มเวอร์ชัน |
 | Download | ดาวน์โหลด |
+| Read | อ่าน |
+| Parsing | การแยกโครงสร้าง |
+| Parse this version | แยกโครงสร้างเวอร์ชันนี้ |
+| Parsed | แยกโครงสร้างแล้ว |
+| Parse history | ประวัติการแยกโครงสร้าง |
+| Text | ข้อความ |
 | Refresh | รีเฟรช |
 | Load more | โหลดเพิ่มเติม |
 | Try again | ลองอีกครั้ง |

@@ -118,6 +118,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/versions/{version_id}/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse a version into sections and paragraphs (in the background)
+         * @description Queues a parse and returns the run with 202; the worker does the parsing, so poll the run (`getProcessingRun`). If this version is already queued, running, or parsed with the current parser, that run is returned instead and nothing is queued: with 202 while it is unfinished and 200 once it has succeeded. A newer parser version queues a new run and keeps the segments of the earlier one.
+         */
+        post: operations["startDocumentVersionParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/versions/{version_id}/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sections and paragraphs of a parsed version, in reading order
+         * @description Segments of the latest successful parse, or of the parse named by `parse_run_id`. The response says which run produced them. Their text is document content.
+         */
+        get: operations["listDocumentVersionSegments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -127,6 +167,43 @@ export interface paths {
         };
         /** Report whether the service can serve requests */
         get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/processing-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List processing runs, newest first
+         * @description A run is one attempt at one stage. Filter by `document_version_id` to see the history of work done on a version. A run's `error_code`, when it failed, is the whole error.
+         */
+        get: operations["listProcessingRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/processing-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one processing run */
+        get: operations["getProcessingRun"];
         put?: never;
         post?: never;
         delete?: never;
@@ -434,6 +511,90 @@ export interface components {
              * @default about:blank
              */
             type: string;
+        };
+        /** ProcessingRunPageResponse */
+        ProcessingRunPageResponse: {
+            /** Items */
+            items: components["schemas"]["ProcessingRunResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ProcessingRunResponse */
+        ProcessingRunResponse: {
+            /** Attempt */
+            attempt: number;
+            /** Component Name */
+            component_name: string;
+            /** Component Version */
+            component_version: string;
+            /**
+             * Document Version Id
+             * Format: uuid
+             */
+            document_version_id: string;
+            /** Error Code */
+            error_code: ("source_unavailable" | "limit_exceeded" | "component_unavailable" | "worker_lost" | "internal_error") | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Retry Of Run Id */
+            retry_of_run_id: string | null;
+            /**
+             * Stage
+             * @constant
+             */
+            stage: "parse";
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
+        };
+        /**
+         * SegmentPageResponse
+         * @description One page of the segments of one parse, with the run that produced them.
+         */
+        SegmentPageResponse: {
+            /** Items */
+            items: components["schemas"]["SegmentResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            parse_run: components["schemas"]["ProcessingRunResponse"];
+        };
+        /**
+         * SegmentResponse
+         * @description A segment as the API shows it. Its text is document content, as sensitive as the document.
+         */
+        SegmentResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "section" | "paragraph";
+            /** Ordinal */
+            ordinal: number;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Path */
+            path: string;
+            /** Text */
+            text: string;
         };
         /** SubjectPageResponse */
         SubjectPageResponse: {
@@ -926,6 +1087,101 @@ export interface operations {
             };
         };
     };
+    startDocumentVersionParse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Already parsed with this parser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDocumentVersionSegments: {
+        parameters: {
+            query?: {
+                parse_run_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SegmentPageResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -951,6 +1207,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    listProcessingRuns: {
+        parameters: {
+            query?: {
+                document_version_id?: string | null;
+                stage?: "parse" | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunPageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProcessingRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

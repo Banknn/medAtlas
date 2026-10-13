@@ -58,6 +58,12 @@ export const DownloadIcon = (props: SVGProps<SVGSVGElement>) => (
   </Icon>
 );
 
+export const ReadIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 5.25C8.75 4.25 6.75 3.75 3.5 3.75v11c3.25 0 5.25.5 6.5 1.5 1.25-1 3.25-1.5 6.5-1.5v-11c-3.25 0-5.25.5-6.5 1.5ZM10 5.25v11" />
+  </Icon>
+);
+
 export const PlusIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M10 4.25v11.5M4.25 10h11.5" />

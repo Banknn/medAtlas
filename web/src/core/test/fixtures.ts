@@ -75,6 +75,45 @@ export function assignment(overrides: Partial<Schemas["AssignmentResponse"]> = {
   } satisfies Schemas["AssignmentResponse"];
 }
 
+export function processingRun(overrides: Partial<Schemas["ProcessingRunResponse"]> = {}) {
+  return {
+    id: "r-1",
+    stage: "parse" as const,
+    document_version_id: "v-1",
+    status: "succeeded" as const,
+    attempt: 1,
+    retry_of_run_id: null,
+    component_name: "plain_text",
+    component_version: "1",
+    queued_at: "2026-10-13T09:00:00Z",
+    started_at: "2026-10-13T09:00:01Z",
+    finished_at: "2026-10-13T09:00:02Z",
+    error_code: null,
+    ...overrides,
+  } satisfies Schemas["ProcessingRunResponse"];
+}
+
+/** A run still waiting for the worker: it has not started or finished. */
+export function queuedRun(overrides: Partial<Schemas["ProcessingRunResponse"]> = {}) {
+  return processingRun({ status: "queued", started_at: null, finished_at: null, ...overrides });
+}
+
+export function failedRun(overrides: Partial<Schemas["ProcessingRunResponse"]> = {}) {
+  return processingRun({ status: "failed", error_code: "internal_error", ...overrides });
+}
+
+export function segment(overrides: Partial<Schemas["SegmentResponse"]> = {}) {
+  return {
+    id: "seg-1",
+    kind: "paragraph" as const,
+    ordinal: 1,
+    path: "p1",
+    parent_id: null,
+    text: "First paragraph.",
+    ...overrides,
+  } satisfies Schemas["SegmentResponse"];
+}
+
 /** The body of an RFC 9457 problem response the way the API sends it. */
 export function problem(status: number, code: string) {
   return { type: "about:blank", title: "Server wording", status, code };

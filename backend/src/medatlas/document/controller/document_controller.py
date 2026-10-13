@@ -15,6 +15,8 @@ from medatlas.document.service import (
     assignment_service,
     document_service,
     ingestion_service,
+    parse_service,
+    segment_service,
 )
 from medatlas.document.type.document import (
     AssignmentListResponse,
@@ -31,12 +33,17 @@ from medatlas.document.type.document import (
     SubjectState,
     UploadedFile,
 )
+from medatlas.document.type.segment import Segment, SegmentPageResponse, SegmentResponse
 from medatlas.platform.actor import Actor, get_actor
 from medatlas.platform.config import Settings
 from medatlas.platform.db import Database
 from medatlas.platform.deps import get_database, get_settings
 from medatlas.platform.errors import problem_responses
 from medatlas.platform.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+from medatlas.processing.type.run import ProcessingRunResponse
+
+DEFAULT_SEGMENT_PAGE_SIZE = 200
+MAX_SEGMENT_PAGE_SIZE = 500
 
 router = APIRouter(prefix="/documents", tags=["documents"], responses=problem_responses(422))
 
@@ -90,6 +97,17 @@ def _assignment_response(assignment: DocumentAssignment) -> AssignmentResponse:
         assigned_by=assignment.assigned_by,
         assigned_at=assignment.assigned_at,
         reason=assignment.reason,
+    )
+
+
+def _segment_response(segment: Segment) -> SegmentResponse:
+    return SegmentResponse(
+        id=segment.id,
+        kind=segment.kind,
+        ordinal=segment.ordinal,
+        path=segment.path,
+        parent_id=segment.parent_id,
+        text=segment.text,
     )
 
 
@@ -271,6 +289,67 @@ def download_document_version(
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",  # medical content: never cached
         },
+    )
+
+
+@router.post(
+    "/{document_id}/versions/{version_id}/parse",
+    operation_id="startDocumentVersionParse",
+    summary="Parse a version into sections and paragraphs (in the background)",
+    description=(
+        "Queues a parse and returns the run with 202; the worker does the parsing, so poll the run "
+        "(`getProcessingRun`). If this version is already queued, running, or parsed with the "
+        "current parser, that run is returned instead and nothing is queued: with 202 while it is "
+        "unfinished and 200 once it has succeeded. A newer parser version queues a new run and "
+        "keeps the segments of the earlier one."
+    ),
+    status_code=202,
+    response_model=ProcessingRunResponse,
+    responses={
+        **problem_responses(404),
+        200: {"model": ProcessingRunResponse, "description": "Already parsed with this parser"},
+    },
+)
+def start_document_version_parse(
+    document_id: UUID,
+    version_id: UUID,
+    response: Response,
+    db: Annotated[Database, Depends(get_database)],
+) -> ProcessingRunResponse:
+    started = parse_service.start_parse(db, document_id, version_id)
+    if started.run.status == "succeeded":
+        response.status_code = 200
+    return ProcessingRunResponse.from_run(started.run)
+
+
+@router.get(
+    "/{document_id}/versions/{version_id}/segments",
+    operation_id="listDocumentVersionSegments",
+    summary="The sections and paragraphs of a parsed version, in reading order",
+    description=(
+        "Segments of the latest successful parse, or of the parse named by `parse_run_id`. The "
+        "response says which run produced them. Their text is document content."
+    ),
+    response_model=SegmentPageResponse,
+    responses=problem_responses(404),
+)
+def list_document_version_segments(
+    document_id: UUID,
+    version_id: UUID,
+    response: Response,
+    db: Annotated[Database, Depends(get_database)],
+    parse_run_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_SEGMENT_PAGE_SIZE)] = DEFAULT_SEGMENT_PAGE_SIZE,
+    cursor: str | None = None,
+) -> SegmentPageResponse:
+    page = segment_service.list_segments(
+        db, document_id, version_id, parse_run_id=parse_run_id, limit=limit, cursor=cursor
+    )
+    response.headers["Cache-Control"] = "private, no-store"  # medical content: never cached
+    return SegmentPageResponse(
+        parse_run=ProcessingRunResponse.from_run(page.run),
+        items=[_segment_response(segment) for segment in page.items],
+        next_cursor=page.next_cursor,
     )
 
 

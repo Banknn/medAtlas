@@ -4,8 +4,9 @@ Technical architecture for MedAtlas. Product intent is in [`PROJECT.md`](PROJECT
 data model is in [`DATA-MODEL.md`](DATA-MODEL.md); AI design is in [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md);
 engineering rules are in [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** a design that is implemented one milestone at a time. M1 (foundation) and M2 (document
-ingestion) are implemented; everything else described here is still a plan. What exists is in
+**Status:** a design that is implemented one milestone at a time. M1 (foundation), M2 (document
+ingestion), and M3 (parsing and processing runs) are implemented; everything else described here is still a
+plan. What exists is in
 [`milestones/`](milestones/). Modules, tables, and endpoints are created **only at the milestone that needs
 them** (AGENTS.md §3). Where this document names a technology as a "default", it is a proposal that must be
 confirmed by an ADR before use.
@@ -105,8 +106,8 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `user` | Users/reviewers, later roles and audit events | Minimal local user at first; extended by the access-control milestone. **Not created yet:** M2 seeds the one local `app_user` row in a migration and resolves the actor in `platform/actor.py`; the module appears when it has code. |
 | `health` | Health/readiness report (database reachable, migrations applied) | Operational, not a domain module; the reference example of the layer layout. |
 | `subject` | Synthetic subjects | Small. Identity rules in DATA-MODEL. Implemented in M2. |
-| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implements documents, assignment history, versions, and blob storage; parsing and segments arrive in M3. |
-| `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine. |
+| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implemented documents, assignment history, versions, and blob storage; M3 added the parsers, segments, and the parse endpoints ([`PARSING.md`](PARSING.md)). |
+| `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine or documents. **Implemented in M3** ([ADR-0013](adr/0013-processing-runs-and-the-worker.md)): the run and its lifecycle, the claim, bounded retry, and the worker loop. It is handed a handler per stage by the entry point; a test checks that it imports only `platform`. |
 | `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. |
 | `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. |
 | `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. |
@@ -176,7 +177,10 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 - **Pagination:** cursor-based for lists that can grow (documents, facts, runs). Filtering via query
   parameters, defined as filter types in `type/`.
 - **Long-running work is asynchronous.** Starting extraction, embedding, or evaluation returns `202`
-  plus a `processing_run` resource the client can poll. The API never blocks on a model call.
+  plus a `processing_run` resource the client can poll. The API never blocks on a model call. Parsing
+  (M3) already works this way: `POST .../versions/{id}/parse` queues a run and answers `202`; the worker does
+  the parsing; the client polls `GET /processing-runs`. Asking again while a run is queued, running, or done
+  for the same parser returns that run (`202` while unfinished, `200` once it has succeeded).
 - **Idempotency:** document upload is idempotent by content hash within a document (same bytes for the
   same document yield the existing version, not a duplicate; the API answers `200` instead of `201`).
   Identical bytes uploaded as a *new* document create a new document, because re-ingesting under the
@@ -281,8 +285,8 @@ POST document  ->  controller  ->  document service
       retained but blocked from subject-dependent stages; see DATA-MODEL 3.2a)
    4. return 201 with the version
 
-Ingestion itself enqueues nothing. Parsing is started explicitly (M3); automatic chaining after upload
-would be a later, explicit decision.
+Ingestion itself enqueues nothing. Parsing is started explicitly (`POST .../versions/{id}/parse`, M3);
+automatic chaining after upload would be a later, explicit decision.
 ```
 
 ### 6.2 Document processing flow
@@ -304,7 +308,13 @@ parse  ->  extract  ->  normalize  ->  (verification queue)
 | `embed` | Model call | Vectors for chunks (only when search milestone needs it) |
 
 Parsing is re-runnable: a new parser version produces a new set of segments for the same version; old
-segments and facts that reference them remain valid and traceable.
+segments and facts that reference them remain valid and traceable. (Implemented in M3: see
+[`PARSING.md`](PARSING.md). Asking for the same parser on the same version again changes nothing.)
+
+How a run is executed (M3, ADR-0013): the worker claims the oldest queued run (`FOR UPDATE SKIP LOCKED`),
+runs the handler for its stage, and records `succeeded` in the same transaction as the handler's output; a
+failure rolls the output back and is recorded as an error code, with up to three attempts for failures worth
+retrying. A run whose worker disappeared is failed and retried after ten minutes.
 
 ### 6.3 AI processing flow
 
@@ -412,8 +422,8 @@ Goal: a new engineer runs the full system with synthetic data, offline, in a few
 - Default AI provider in development is the **fake/replay provider**: deterministic, offline, free.
   Real providers require explicit configuration and are never needed for tests.
 - Document storage is a local directory ignored by version control (`.local/storage`; ADR-0012).
-- One documented command each for: set up, migrate, seed synthetic data, run API, run worker, run web,
-  run tests, run lint/format.
+- One documented command each for: set up, migrate, seed synthetic data, run API, run worker (`make worker`,
+  M3), run web, run tests, run lint/format. Parsing needs the worker running next to the API.
 - Seed data comes from the `synthetic` module. Since M2, `make seed` loads the checked-in, hand-authored
   synthetic fixtures (`backend/fixtures/synthetic/`); the deterministic generator with a fixed seed arrives
   in M10. Nothing is downloaded from real sources.
@@ -447,7 +457,7 @@ M1: ADR-0006 to ADR-0011 (accepted 2026-10-03).
 
 | Decision | Needed by |
 |---|---|
-| Exact row-locking technique and retry-attempt representation (queue approach decided in ADR-0004) | M3 |
+| ~~Exact row-locking technique and retry-attempt representation~~ | Decided in M3: [ADR-0013](adr/0013-processing-runs-and-the-worker.md) (accepted 2026-10-13) |
 | ~~Document storage implementation~~ | Decided in M2: ADR-0012 (accepted 2026-10-03) |
 | Full-text and vector search approach (default proposal: Postgres built-ins plus a vector extension) | Search milestone |
 | Terminology systems and licensing | Normalization milestone |
