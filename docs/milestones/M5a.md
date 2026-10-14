@@ -1,9 +1,10 @@
 # M5a: Structured Extraction: Conditions End to End: milestone report
 
-**Status:** implemented 2026-10-13; closure review 2026-10-14. The three ADRs were **accepted by the project owner on
-2026-10-14**, migrations 0010 to 0012 are **applied to the development database**, and the work **awaits the owner's commit**.
-Not committed, staged, or pushed (the working tree is on `main` at `510efc5`, plus this milestone's uncommitted changes).
-Roadmap entry: [`../ROADMAP.md`](../ROADMAP.md) (M5a).
+**Status:** complete and closed, 2026-10-14. Implemented 2026-10-13 and reviewed at closure on 2026-10-14. Committed as
+`8056b78` (`feat: add condition extraction and evidence-backed facts`) on top of `510efc5` (the tree was clean when M5a
+started). The three ADRs were accepted by the project owner on 2026-10-14, and migrations 0010 to 0012 are applied to the
+development database. The push to `origin/main` and the result of CI are **not recorded in this report**. Roadmap entry:
+[`../ROADMAP.md`](../ROADMAP.md) (M5a).
 
 **Playbook updated:** sections *What MedAtlas is for*, *Read a version*, the new *Extract conditions* and *Read the
 conditions found*, *Reassign a document*, *Messages and what to do*, *Current limitations*, and *Terms*; "Last updated for
@@ -215,5 +216,5 @@ in this version; no facts view outside the version page; per-run history of reje
 
 ## Next milestone
 
-M5b (observations, medications, temporal context) extends the same pipeline. It has not been started. Before it: the owner commits
-M5a, and runs the live check if a real provider is wanted.
+M5b (observations, medications, temporal context) extends the same pipeline. It has not been started. Run the live check first
+if a real provider is wanted.
