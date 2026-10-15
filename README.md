@@ -4,8 +4,7 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M5b (Observations, Medication Statements, and Temporal Context) is implemented** and awaits the project owner's
-review and commit (its two ADRs were accepted on 2026-10-15). You can create
+Status: **M5b (Observations, Medication Statements, and Temporal Context) is complete.** You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
 into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations), and

@@ -1,7 +1,9 @@
 # M5b: Structured Extraction: Observations, Medications, Temporal Context: milestone report
 
-**Status:** implemented 2026-10-14 to 2026-10-15, **not committed, not pushed**. The working tree is on `main` at `e06aba9`
-plus this milestone's changes. The plan was approved by the project owner on 2026-10-14 with three decisions (D1 the document
+**Status:** complete and closed, 2026-10-15. Implemented 2026-10-14 to 2026-10-15. Committed as `c33e4fc` (`docs: accept
+ADR-0017 and the ADR-0015 amendment for M5b`) and `08dfd06` (`feat: add observations, medication statements, and temporal
+context (M5b)`, 99 files) on top of `e06aba9`, with this status recorded in a third, documentation-only commit. **Not pushed:**
+the result of CI is not recorded here (see *Closure of the committed tree* at the end). The plan was approved by the project owner on 2026-10-14 with three decisions (D1 the document
 date, D2 per-revision temporal context with its own evidence, D3 closure on replay only); the roadmap records them as
 amendments. **ADR-0017 and the amendment to ADR-0015 were accepted on 2026-10-15** at the project owner's instruction, after
 being checked against the code and corrected (see *Finalisation of the ADRs and documentation* at the end). Migrations 0013 and
@@ -286,7 +288,7 @@ conditions; time of day; other languages and calendars; correcting or adding a d
    scratch copy of it. The development database is at `0012_fact` and already holds the replay-evaluation rows described under
    Verification; applying the migrations does not touch them.
 3. Whether to fix the pre-existing 19 px overflow of the upload form's file input at 375 px.
-4. Whether to commit (nothing has been committed or pushed).
+4. ~~Whether to commit.~~ **Done 2026-10-15** (`c33e4fc`, `08dfd06`, and the closure record). Whether to push is open.
 
 ## Next milestone
 
@@ -352,3 +354,40 @@ user-facing change and belongs to a later pass.
 
 **Playbook:** Playbook reviewed; no user-facing changes in this finalisation. (The milestone's own Playbook update is recorded
 at the top of this report; the Playbook states nothing that these corrections change.)
+
+## Closure of the committed tree (2026-10-15)
+
+**Commits** (local, on `main`, not pushed): `c33e4fc` (ADR-0017 and the ADR-0015 amendment, 3 files), `08dfd06` (the
+implementation, migrations, tests, fixtures, contract, web app, and documentation, 99 files), on top of `e06aba9`; and the
+documentation-only commit that records this status. No migration was applied and no row was removed.
+
+**Checked before committing.** All 102 files: no junk or ignored files, no secret or personal-data patterns, no control or
+invisible characters, no whitespace errors, and no debugging leftovers or skipped tests in the added lines. Migrations 0001 to
+0012 are byte-identical to `HEAD`; only 0013 and 0014 were added; no dependency, lock, CI, or build file changed (`uv lock
+--check` passes). The prompt template, the output-model schema, and their content hash (`9191bfc8ff16…`) are identical to the
+baseline and to the version stored in the development database, and the five pinned condition-key tests pass. The staged set
+for each commit was compared with the inspected file list.
+
+**The local equivalent of CI, on the committed tree** (`HEAD` `08dfd06`, working tree clean, 17:32 to 17:34 UTC+7):
+- Backend, as CI's backend job runs it: `ruff check` and `ruff format --check` clean (231 files), mypy `no issues found in 226
+  source files`, pytest `1595 passed, 2 deselected in 94.95s`.
+- Web, in the same `make check` run: **1 failed, 302 passed, and `make check` exited 2.** The failure is the test described under
+  Limitations (`VersionViewer.test.tsx`, "shows an error with retry when the text cannot be loaded, and recovers"): at its
+  one-second wait the page showed "The version could not be loaded" instead of "The text could not be loaded". It occurred right
+  after the 95-second backend run, as it did on 2026-10-15 at 00:21.
+- Web, as CI's web job runs it (a separate job from the backend): `pnpm lint`, `typecheck`, `test`, `build`, and `check:api` all
+  passed, **exit 0, 303 tests passed**; five further runs of `pnpm test` each passed 303. These were run once the failure was seen,
+  to find out whether it repeats on its own; they do not remove it.
+- Counting every full `make check` run saved or made for this code (2026-10-14 23:59 pass; 2026-10-15 00:21 **fail**; 00:25 pass;
+  17:13 pass; 17:34 **fail**), 2 of 5 failed, both in this one test and both right after the backend tests. The M4 report records
+  about 2 failures in 17 runs for the same test. The sample is too small to say whether M5b made it more likely. It was not
+  diagnosed and not fixed (out of scope), and CI could fail on it.
+- **Remote CI has not run**: nothing was pushed, so no GitHub Actions result exists or is claimed.
+
+The development database was read again after these runs: all 21 tables are identical to the snapshot taken before them, it is at
+`0012_fact`, and the replay-evaluation rows (1 `prompt_version`, 30 `ai_invocation`, 30 payload, 7 rejection) are still there.
+
+**Still open for the owner:** whether to push; applying migrations 0013 and 0014 to the development database; the 19 px upload-form
+overflow; and a small wording decision in the interface: the facts page labels the model's `phrase` as **As the document says:**
+(and **The document says “…”** for an unresolved time), although the phrase is the model's wording checked against the quote and
+can differ from the source in letter case. It was left unchanged so that this commit sequence does not widen the diff.

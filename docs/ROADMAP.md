@@ -4,9 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 to M5a are complete (see [`milestones/`](milestones/)). M5b is implemented (2026-10-14 to 2026-10-15; see
-[`milestones/M5b.md`](milestones/M5b.md)) and awaits the project owner's review and commit (its two ADRs were accepted on
-2026-10-15); everything after it is plan only.
+**Status:** M1 to M5b are complete (see [`milestones/`](milestones/)); everything after them is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -333,8 +331,8 @@ Tests · Deliverables · Out of scope · Depends on.**
 
 ### M5b: Structured Extraction: Observations, Medications, Temporal Context
 
-*Status: implemented (2026-10-14 to 2026-10-15); awaiting the owner's review and commit. ADR-0017 and the ADR-0015
-amendment were accepted on 2026-10-15. See [`milestones/M5b.md`](milestones/M5b.md). The plan was approved by the
+*Status: complete (2026-10-15). ADR-0017 and the ADR-0015 amendment were accepted on 2026-10-15. See
+[`milestones/M5b.md`](milestones/M5b.md). The plan was approved by the
 project owner on 2026-10-14 with the amendments below (section 6). The text of this entry is the original; where the
 amendments change it, they win.*
 
@@ -791,6 +789,7 @@ amendments change it, they win.*
 | 2026-10-14 | **M5b plan approved by the project owner, with three amendments.** (D1) **Document date pulled forward into M5b:** an optional document date with precision, recorded by the uploader and stored on `document_version` when the version is inserted, as the only anchor for document-date-relative phrases. Reason: the roadmap asks M5b to resolve such phrases, no document date existed, and the earliest-milestone table did not list one. Smallest slice: two nullable columns with checks, optional upload fields, display, the seed manifest for the fixtures; no editing, no use of the upload time, and no date read by a model. Existing versions have none. (D2) **Refinement of M5b's Database line:** temporal context is a table `fact_temporal`, one row per revision, for observations and medication statements only, instead of "temporal columns on `fact`", because `fact` is immutable and a correction (M6) is a revision. Conditions get no temporal context in M5b (smaller than the roadmap's ceiling; it leaves every shipped condition untouched). The temporal phrase has its own evidence: the evidence role `context` is used for the first time, for that purpose only. (D3) Closure on replay only: no live provider, no key. ADR-0017 and the ADR-0015 amendment were written as **Proposed**. |
 | 2026-10-15 | **M5b implemented**, not committed. Refinements recorded here, none adding scope beyond the 2026-10-14 amendments: (1) a medication statement stores `status_text`, the words that state its status, and a status without those words is never stored (the roadmap's "status as stated", made checkable); an unstated status is null. (2) The model quotes a time (`time.quote`) and names the date words inside it (`time.expression`); a time the note does not contain rejects the whole proposal, and a time stated in another input group is `time_unknown_segment`. (3) The temporal basis vocabulary is `stated_date`, `relative_to_document_date`, `unresolved` (which also covers "relative to another event" until M15), and `not_stated`; precision is `year`, `month`, `day` (time of day is dropped). (4) One combined prompt `extract_facts` v1 and component `extract_facts` replace `extract_conditions`; a new extraction of an M5a version is a new run beside the old one. (5) The facts list gained an optional `fact_type` filter. (6) A condition's identity key is unchanged byte for byte, pinned by literal hashes; the new types' keys include the time expression (ADR-0015 amendment, accepted 2026-10-15). (7) Golden set v2 (29 notes) is new, v1 is kept unchanged as the baseline, and the conditions M5a measured are held to M5a's numbers through the new pipeline. (8) The live evaluation was not run (D3, replay-only). Migrations 0013 and 0014 were verified from empty and on a scratch copy of the populated development database, and are **not applied to the development database** (the owner decides, as at M5a). |
 | 2026-10-15 | **M5b ADRs finalised, documentation corrected; no scope change.** On the project owner's instruction, ADR-0017 and the ADR-0015 amendment were checked against the code, migrations 0013 and 0014, and the generated API contract, and **accepted**. ADR-0017 was corrected first (prefixes are `on`, `in`, `as of`, `dated`, `since`, not `from`; time of day is dropped only after a full-day date; certainty is only lowered; the phrase is the model's wording checked against its quote after normalisation; the unchanged condition schema is separated from the wider contract change; the split between what the database and what application code enforces; and **the correction of a time is deferred to M6**, with the M5b constraints a new migration will have to revisit). The five pinned condition identity hashes were recomputed with the M5a code and are unchanged. The M5b report was corrected: the gate date, the "word for word" claim about the prompt, the anchor-alignment wording, the log-line count, the flaky-test account, and a disclosure that a replay evaluation wrote append-only `ai_invocation` rows to the development database (still at `0012_fact`; no document, subject, run, or fact changed). |
+| 2026-10-15 | M5b completed and committed as `08dfd06` (implementation, on top of `c33e4fc`, the ADR acceptance, which is on top of `e06aba9`). Status marked complete here and in the README; the report is `milestones/M5b.md`. Not pushed: the result of CI is not recorded here (the local equivalent is in the report). Migrations 0013 and 0014 are not applied to the development database. |
 
 ---
 
@@ -819,11 +818,11 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 **M6: Human Verification.** Not started.
 
-M1 to M5a are complete, and M5b is implemented and awaits the owner (see [`milestones/M5b.md`](milestones/M5b.md)).
+M1 to M5b are complete (see [`milestones/M5b.md`](milestones/M5b.md)).
 What a plan for the next milestone should pick up from it (information; the binding statements are in the entries and §6):
 
 - **Open decisions for the owner from M5b:** migrations 0013 and 0014 are not applied to the development database (it is at
-  `0012_fact` and holds replay-evaluation rows, see the M5b report); the M5b work is uncommitted. ADR-0017 and the amendment of
+  `0012_fact` and holds replay-evaluation rows, see the M5b report); the M5b work is committed (`c33e4fc`, `08dfd06`) and not pushed. ADR-0017 and the amendment of
   ADR-0015 were **accepted on 2026-10-15**, so M6 is not blocked by them.
 - **Facts now have three kinds and two have a time.** `fact_revision` holds revision 1 only (`revision_number` is checked to be
   1); the typed row (`fact_condition`, `fact_observation`, `fact_medication_statement`) and, for observations and medication
