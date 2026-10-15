@@ -25,8 +25,9 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0012](0012-document-storage-content-addressed-local-files.md) | Document storage in a local, content-addressed directory | Accepted |
 | [0013](0013-processing-runs-and-the-worker.md) | Processing runs, the worker, and how stages are handed to it | Accepted (dated pointer to ADR-0014 added 2026-10-13; two-phase-stage amendment of 2026-10-13 accepted 2026-10-14) |
 | [0014](0014-ai-provider-interface-and-invocation-recording.md) | The AI provider interface, prompt registry, invocation recording, and evaluation harness | Accepted |
-| [0015](0015-fact-storage-and-extraction-idempotency.md) | Fact storage, evidence, and idempotent extraction | Accepted (2026-10-14) |
+| [0015](0015-fact-storage-and-extraction-idempotency.md) | Fact storage, evidence, and idempotent extraction | Accepted (2026-10-14); amendment for M5b identity (written 2026-10-14) Accepted (2026-10-15) |
 | [0016](0016-model-provider-and-secrets.md) | The first model provider, its configuration, and where document text goes | Accepted (2026-10-14) |
+| [0017](0017-temporal-context-document-date-and-new-fact-types.md) | Temporal context, the document date, and the observation and medication statement fact types | Accepted (2026-10-15; written as Proposed 2026-10-14) |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -50,10 +51,19 @@ record a conflict it has with ADR-0013: ADR-0013's worker hands a stage handler 
 cannot call a model without breaking ADR-0014's rule that a model is never called inside a transaction. ADR-0014 now
 records that conflict and makes resolving it (by an accepted amendment to ADR-0013 or a superseding ADR, designed and
 tested) a requirement of M5a before any model-backed stage is implemented; ADR-0013 carries a dated pointer to it.
-Its decisions were not changed. It also records that M4 selects no real provider. No ADR is `Proposed` now.
+Its decisions were not changed. It also records that M4 selects no real provider. No ADR was `Proposed` at the close of M4.
 
 M5a wrote ADR-0015, ADR-0016, and an amendment to ADR-0013 (two-phase stages, heartbeat, fencing, runtime guard), all as
 `Proposed`, and the project owner accepted all three on 2026-10-14 after a review of their decision points. In ADR-0015 the
 owner chose that a fact is one mention in one document version (option B); ADR-0016 gained a per-call wall-clock deadline at
 the owner's request. ADR-0014's requirement (the ADR-0013 resolution accepted before a model-backed stage is relied on) is
-met. No ADR is `Proposed` now.
+met. No ADR was `Proposed` at the close of M5a.
+
+M5b wrote ADR-0017 and an amendment to ADR-0015 (identity of the two new fact types), both as `Proposed` on 2026-10-14. The
+project owner approved the M5b plan on 2026-10-14 (D1 the document date, D2 per-revision temporal context, D3 replay-only
+closure); that approval was not acceptance of either document. On 2026-10-15 the owner instructed that both be accepted if
+their text matched the implementation. Both were checked against the code, migrations 0013 and 0014, and the generated API
+contract, and the five pinned condition identity hashes were recomputed with the M5a code. ADR-0017 was corrected before it
+was accepted (the list is at its end), and the amendment of ADR-0015 was made more exact in three places. Both are
+**Accepted (2026-10-15)**; their decisions are those the owner approved in the M5b plan. ADR-0017 defers how a time is
+corrected to M6 and lists the M5b constraints that M6's migration will have to revisit. No ADR is `Proposed` now.
