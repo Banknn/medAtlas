@@ -3,16 +3,27 @@
 The output model describes **proposals**, not stored facts (AI-ARCHITECTURE 6.1): it holds what the
 model should supply, and no ids, states, offsets, or provenance. Those are added by deterministic
 code. The model names a segment by the label it was shown and quotes the words; it never gives
-character offsets, which models get wrong.
+character offsets, which models get wrong, and it never resolves a date: it quotes the words a
+document uses for a time and code resolves them (ADR-0017).
+
+An optional value is `str | None` with no default, so the model must say `null` for "the note does
+not give one" instead of leaving the key out (a missing key is a schema error, not an answer).
 """
 
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# What a run records as its component. The prompt version it uses is recorded separately.
-COMPONENT_NAME = "extract_conditions"
+# What a run records as its component. The prompt version it uses is recorded separately. M5b's
+# prompt reads three kinds of statement in one reply, so it is a new component: a new extraction
+# of a version that was extracted under `extract_conditions` is a new run beside the old one.
+COMPONENT_NAME = "extract_facts"
 COMPONENT_VERSION = "1"
+
+Polarity = Literal["affirmed", "negated"]
+Experiencer = Literal["subject", "family_member", "other"]
+Modality = Literal["actual", "planned", "hypothetical", "historical"]
+Certainty = Literal["stated", "hedged", "unknown"]
 
 
 class ConditionProposal(BaseModel):
@@ -29,15 +40,76 @@ class ConditionProposal(BaseModel):
     segment: str = Field(min_length=1)
     quote: str = Field(min_length=1)
     condition: str = Field(min_length=1)
-    polarity: Literal["affirmed", "negated"]
-    experiencer: Literal["subject", "family_member", "other"]
-    modality: Literal["actual", "planned", "hypothetical", "historical"]
-    certainty: Literal["stated", "hedged", "unknown"]
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
 
 
-class ConditionExtraction(BaseModel):
-    """The model's whole reply for one group of segments."""
+class TimeProposal(BaseModel):
+    """When the model says an observation or a medication statement is true or happened.
+
+    `quote` is the words of the note that state the time (it may be in another entry than the
+    statement it belongs to, such as a "Collected" line above a table); `expression` is the date
+    words inside it, which code resolves. The model never gives a date.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    segment: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    expression: str = Field(min_length=1)
+    certainty: Certainty
+
+
+class ObservationProposal(BaseModel):
+    """One measurement or finding with a value, in the note's own words. Nothing is converted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    segment: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    value: str = Field(min_length=1)
+    unit: str | None
+    reference_range: str | None
+    flag: str | None
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    time: TimeProposal | None
+
+
+class MedicationProposal(BaseModel):
+    """One statement a note makes about a medicine: information, never an order.
+
+    `status` is what the note says about the use of the medicine, and `status_words` are the words
+    that say it; both are `null` when the note says nothing about its use.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    segment: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    substance: str = Field(min_length=1)
+    dose: str | None
+    route: str | None
+    frequency: str | None
+    status: Literal["taking", "stopped", "planned"] | None
+    status_words: str | None
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    time: TimeProposal | None
+
+
+class FactExtraction(BaseModel):
+    """The model's whole reply for one group of segments: three lists, each possibly empty."""
 
     model_config = ConfigDict(extra="forbid")
 
     conditions: list[ConditionProposal] = Field(max_length=100)
+    observations: list[ObservationProposal] = Field(max_length=100)
+    medications: list[MedicationProposal] = Field(max_length=100)

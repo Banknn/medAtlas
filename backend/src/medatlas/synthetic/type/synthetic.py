@@ -32,7 +32,7 @@ class LoadResult:
     documents: int
 
 
-class FixtureBirthDate(BaseModel):
+class FixturePartialDate(BaseModel):
     value: str
     precision: Precision
 
@@ -41,11 +41,12 @@ class FixtureSubject(BaseModel):
     key: str
     display_label: str
     recorded_sex: RecordedSex | None = None
-    birth_date: FixtureBirthDate | None = None
+    birth_date: FixturePartialDate | None = None
 
 
 class FixtureDocument(BaseModel):
     file: str
+    document_date: FixturePartialDate | None = None  # as a person would record it at upload
     document_type: DocumentType
     source_description: str | None = None
     subject: str | None = None  # the `key` of a fixture subject; None leaves it unassigned

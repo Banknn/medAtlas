@@ -162,4 +162,103 @@ describe("UploadDocumentForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Uploaded");
   });
+
+  describe("the document date", () => {
+    it("is optional, labelled as recorded by the person, and not sent when left out", async () => {
+      serveSubjects();
+      mockedUpload.mockResolvedValue({ status: 201, data: document() });
+      renderWithProviders(<UploadDocumentForm />);
+      const fieldset = screen.getByRole("group", { name: "Document date (optional)" });
+      expect(fieldset).toHaveTextContent("Nothing checks it.");
+      expect(fieldset).toHaveTextContent("only date MedAtlas uses");
+      expect(screen.getByLabelText("Precision")).toHaveValue("");
+      expect(screen.queryByLabelText("Document date")).not.toBeInTheDocument();
+
+      await userEvent.upload(screen.getByLabelText("File"), note());
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      await screen.findByRole("status");
+      const form = lastForm();
+      expect(form.has("document_date")).toBe(false);
+      expect(form.has("document_date_precision")).toBe(false);
+    });
+
+    it.each([
+      ["year", "2024", "2024"],
+      ["month", "2024-03", "2024-03"],
+      ["day", "2024-03-04", "2024-03-04"],
+    ])("is sent with its precision when entered to the %s", async (precision, typed, sent) => {
+      serveSubjects();
+      mockedUpload.mockResolvedValue({ status: 201, data: document() });
+      renderWithProviders(<UploadDocumentForm />);
+      await userEvent.upload(screen.getByLabelText("File"), note());
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), precision);
+      await userEvent.type(screen.getByLabelText("Document date"), typed);
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      await screen.findByRole("status");
+      const form = lastForm();
+      expect(form.get("document_date")).toBe(sent);
+      expect(form.get("document_date_precision")).toBe(precision);
+    });
+
+    it("needs a date once a precision is chosen, and uploads nothing until it has one", async () => {
+      serveSubjects();
+      renderWithProviders(<UploadDocumentForm />);
+      await userEvent.upload(screen.getByLabelText("File"), note());
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), "day");
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      expect(
+        screen.getByText("Enter the document date, or choose “Not recorded”."),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Document date")).toBeInvalid();
+      expect(mockedUpload).not.toHaveBeenCalled();
+    });
+
+    it("can be taken back by choosing 'Not recorded', and then nothing is sent", async () => {
+      serveSubjects();
+      mockedUpload.mockResolvedValue({ status: 201, data: document() });
+      renderWithProviders(<UploadDocumentForm />);
+      await userEvent.upload(screen.getByLabelText("File"), note());
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), "day");
+      await userEvent.type(screen.getByLabelText("Document date"), "2024-03-04");
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), "");
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      await screen.findByRole("status");
+      expect(lastForm().has("document_date")).toBe(false);
+    });
+
+    it("is not carried over to the next document after an upload", async () => {
+      serveSubjects();
+      mockedUpload.mockResolvedValue({ status: 201, data: document() });
+      renderWithProviders(<UploadDocumentForm />);
+      await userEvent.upload(screen.getByLabelText("File"), note());
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), "day");
+      await userEvent.type(screen.getByLabelText("Document date"), "2024-03-04");
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      await screen.findByRole("status");
+      expect(screen.getByLabelText("Precision")).toHaveValue("");
+      expect(screen.queryByLabelText("Document date")).not.toBeInTheDocument();
+    });
+
+    it("explains a refusal of the date in the app's own words", async () => {
+      serveSubjects();
+      mockedUpload.mockRejectedValue(new ProblemError(problem(422, "invalid_document_date")));
+      renderWithProviders(<UploadDocumentForm />);
+      await userEvent.upload(screen.getByLabelText("File"), note());
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), "day");
+      await userEvent.type(screen.getByLabelText("Document date"), "2024-03-04");
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(
+        "The document date is not valid. Enter a real date that is not in the future.",
+      );
+      expect(alert).not.toHaveTextContent("Server wording");
+    });
+
+    it("is accessible with a precision chosen", async () => {
+      serveSubjects();
+      const { container } = renderWithProviders(<UploadDocumentForm />);
+      await userEvent.selectOptions(screen.getByLabelText("Precision"), "month");
+      await expectNoAxeViolations(container);
+    });
+  });
 });

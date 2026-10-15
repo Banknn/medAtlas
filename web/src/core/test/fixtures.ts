@@ -38,6 +38,7 @@ export function version(overrides: Partial<Schemas["DocumentVersionResponse"]> =
     original_filename: "discharge-summary.txt",
     ingested_at: "2026-10-03T10:00:00Z",
     ingested_by: "u-1",
+    document_date: null as Schemas["DocumentVersionResponse"]["document_date"],
     ...overrides,
   } satisfies Schemas["DocumentVersionResponse"];
 }
@@ -158,7 +159,8 @@ export function factEvidence(overrides: Partial<Schemas["FactEvidenceResponse"]>
   } satisfies Schemas["FactEvidenceResponse"];
 }
 
-export function fact(overrides: Partial<Schemas["FactResponse"]> = {}) {
+/** A condition as M5a stored it (found by `extract_conditions`), in the shape the API still gives it. */
+export function fact(overrides: Partial<Schemas["ConditionFactResponse"]> = {}) {
   return {
     id: "f-1",
     subject_id: "s-1",
@@ -182,5 +184,128 @@ export function fact(overrides: Partial<Schemas["FactResponse"]> = {}) {
     },
     evidence: [factEvidence()],
     ...overrides,
-  } satisfies Schemas["FactResponse"];
+  } satisfies Schemas["ConditionFactResponse"];
+}
+
+const OBSERVATION_TEXT = "Collected 2024-03-04. Haemoglobin 118 g/L 120 - 155 Low";
+
+/** The time of an observation or a medication statement, "stated" by default. */
+export function temporal(overrides: Partial<Schemas["TemporalResponse"]> = {}) {
+  return {
+    basis: "stated_date" as const,
+    certainty: "stated" as const,
+    phrase: "2024-03-04",
+    phrase_evidence_id: "e-time",
+    start: { value: "2024-03-04", precision: "day" as const },
+    end: { value: "2024-03-04", precision: "day" as const },
+    precision: "day" as const,
+    anchor: null,
+    resolver_version: "1",
+    ...overrides,
+  } satisfies Schemas["TemporalResponse"];
+}
+
+/** An observation as `extract_facts` stores it, with the evidence of its time. */
+export function observationFact(overrides: Partial<Schemas["ObservationFactResponse"]> = {}) {
+  return {
+    id: "f-2",
+    subject_id: "s-1",
+    fact_type: "observation" as const,
+    origin: "ai_extracted" as const,
+    verification_state: "unverified" as const,
+    certainty: "stated" as const,
+    polarity: "affirmed" as const,
+    experiencer: "subject" as const,
+    modality: "actual" as const,
+    name: "Haemoglobin",
+    value_text: "118",
+    value_numeric: "118",
+    unit: "g/L",
+    reference_range: "120 - 155",
+    flag: "Low",
+    temporal: temporal(),
+    revision_number: 1,
+    created_at: "2026-10-14T09:05:00Z",
+    producer: {
+      run_id: "x-2",
+      component_name: "extract_facts",
+      component_version: "1",
+      provider: "replay",
+      model: "recorded-model-1",
+      finished_at: "2026-10-14T09:05:00Z",
+    },
+    evidence: [
+      factEvidence({
+        id: "e-2",
+        processing_run_id: "x-2",
+        quote: "Haemoglobin 118 g/L 120 - 155 Low",
+        segment_text: OBSERVATION_TEXT,
+        start_offset: 22,
+        end_offset: 55,
+      }),
+      factEvidence({
+        id: "e-time",
+        role: "context",
+        processing_run_id: "x-2",
+        quote: "Collected 2024-03-04",
+        segment_text: OBSERVATION_TEXT,
+        start_offset: 0,
+        end_offset: 20,
+      }),
+    ],
+    ...overrides,
+  } satisfies Schemas["ObservationFactResponse"];
+}
+
+/** A medication statement as `extract_facts` stores it: information from a document, not an order. */
+export function medicationFact(
+  overrides: Partial<Schemas["MedicationStatementFactResponse"]> = {},
+) {
+  return {
+    id: "f-3",
+    subject_id: "s-1",
+    fact_type: "medication_statement" as const,
+    origin: "ai_extracted" as const,
+    verification_state: "unverified" as const,
+    certainty: "stated" as const,
+    polarity: "affirmed" as const,
+    experiencer: "subject" as const,
+    modality: "actual" as const,
+    substance: "Metformin",
+    dose: "500 mg",
+    route: "orally",
+    frequency: "twice daily",
+    status: "taking" as const,
+    status_text: "resumed",
+    temporal: temporal({
+      basis: "not_stated",
+      certainty: "unknown",
+      phrase: null,
+      phrase_evidence_id: null,
+      start: null,
+      end: null,
+      precision: null,
+    }),
+    revision_number: 1,
+    created_at: "2026-10-14T09:05:00Z",
+    producer: {
+      run_id: "x-2",
+      component_name: "extract_facts",
+      component_version: "1",
+      provider: "replay",
+      model: "recorded-model-1",
+      finished_at: "2026-10-14T09:05:00Z",
+    },
+    evidence: [
+      factEvidence({
+        id: "e-3",
+        processing_run_id: "x-2",
+        quote: "Metformin 500 mg orally twice daily (resumed)",
+        segment_text: "Metformin 500 mg orally twice daily (resumed)",
+        start_offset: 0,
+        end_offset: 45,
+      }),
+    ],
+    ...overrides,
+  } satisfies Schemas["MedicationStatementFactResponse"];
 }

@@ -63,7 +63,8 @@ def test_a_condition_without_its_condition_content_is_refused(scene: Scene) -> N
 @pytest.mark.parametrize(
     ("table", "column", "bad"),
     [
-        ("fact", "fact_type", "observation"),  # M5b
+        ("fact", "fact_type", "procedure"),  # M8
+        ("fact", "fact_type", "event"),  # M8
         ("fact", "origin", "human_entered"),  # not produced by any milestone yet
         ("fact", "origin", "inferred"),
         ("fact", "verification_state", "verified"),  # no code path may set it before M6

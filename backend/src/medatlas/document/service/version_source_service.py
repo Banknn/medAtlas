@@ -15,6 +15,7 @@ from medatlas.platform.db import Connection, Database
 from medatlas.platform.errors import AppError
 from medatlas.processing.service import run_service
 from medatlas.processing.type.run import ProcessingRun
+from medatlas.subject.type.partial_date import PartialDate
 
 _PAGE = 500
 
@@ -27,6 +28,8 @@ class VersionSource:
     version_id: UUID
     subject_id: UUID | None
     latest_parse: ProcessingRun | None
+    # As the uploader recorded it, or None. The only anchor for a relative time (ADR-0017).
+    document_date: PartialDate | None = None
 
 
 def _not_found() -> AppError:
@@ -51,6 +54,7 @@ def lock_version_source(conn: Connection, document_id: UUID, version_id: UUID) -
         version_id=version_id,
         subject_id=lock.subject_id,
         latest_parse=parse,
+        document_date=version.document_date,
     )
 
 
@@ -84,6 +88,7 @@ def get_version_source(db: Database, version_id: UUID) -> VersionSource:
         version_id=version_id,
         subject_id=document.subject_id,
         latest_parse=parse,
+        document_date=version.document_date,
     )
 
 

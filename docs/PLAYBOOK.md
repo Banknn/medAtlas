@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M5a
+Last updated for milestone: M5b
 
 <!--
 Maintainer notes (not shown to readers):
@@ -18,20 +18,24 @@ Maintainer notes (not shown to readers):
 
 MedAtlas is a research platform for working with medical documents. In its current version it stores
 documents, keeps every version exactly as uploaded, organises them by synthetic subject, can split a
-version into sections and paragraphs so you can read it in the app, and can ask a model to list the medical
-conditions a version mentions.
+version into sections and paragraphs so you can read it in the app, and can ask a model to list the
+conditions, measurements, and medication statements a version mentions, with the time each measurement and
+medication statement is said to apply.
 
-- The only medical information it extracts is a list of **conditions** a model says a document mentions. Each one
-  is shown as an **AI-extracted** and **Unverified** suggestion, with the exact words it came from. Nobody can
-  verify, correct, or reject one yet, so none is ever shown as confirmed. MedAtlas does not otherwise analyse,
-  interpret, or summarise your documents. Splitting a document into sections and paragraphs only follows the
-  structure the file itself has: its blank lines and, for Markdown, its headings.
+- The only medical information it extracts is a list of facts a model says a document mentions: conditions,
+  observations (a measurement or finding with a value, such as a laboratory result), and medication
+  statements (what the document says about a medicine). Each one is shown as an **AI-extracted** and
+  **Unverified** suggestion, with the exact words it came from. Nobody can verify, correct, or reject one yet,
+  so none is ever shown as confirmed. A medication statement is information from a document: it is **Not an
+  order**, and MedAtlas does not order, recommend, or check any medicine or dose. MedAtlas does not otherwise
+  analyse, interpret, or summarise your documents. Splitting a document into sections and paragraphs only
+  follows the structure the file itself has: its blank lines and, for Markdown, its headings.
 - It is not a clinical tool. It does not diagnose, recommend treatment, prescribe medication, or support any
   clinical decision, and nothing it shows may be used for those purposes.
 - Everything it shows is an original document you uploaded (its text, when you read it, is exactly what
-  the file says), a list of conditions a model proposed from it (always labelled as such), or something a person
+  the file says), a list of facts a model proposed from it (always labelled as such), or something a person
   typed in: a label, a recorded sex, a birth date, a document type, a
-  description, or a subject assignment. MedAtlas does not verify any of it.
+  description, a document date, or a subject assignment. MedAtlas does not verify any of it.
 
 What you can do today:
 
@@ -43,8 +47,9 @@ What you can do today:
 - Read a version in the app, split into sections and paragraphs ([Read a version](#read-a-version)), after asking
   for it to be parsed ([Parse a version](#parse-a-version)), and see every parse of it
   ([Choose which parse to read](#choose-which-parse-to-read)).
-- Ask for the conditions a parsed version mentions ([Extract conditions](#extract-conditions)) and read them with
-  the words they came from ([Read the conditions found](#read-the-conditions-found)).
+- Record the date of a document when you upload it ([Upload a document](#upload-a-document)).
+- Ask for the facts a parsed version mentions ([Extract facts](#extract-facts)) and read them with the words
+  they came from and the time they are said to apply ([Read the facts found](#read-the-facts-found)).
 
 ## Synthetic data only
 
@@ -184,7 +189,11 @@ that subject's page instead (see [View a subject](#view-a-subject)).
 4. Optionally add a **Description (optional)**, up to 500 characters, for example where the document came from.
 5. Optionally choose a **Subject (optional)**. The default is **No subject yet (assign later)**. This field is
    not shown when you upload from a subject's page.
-6. Press **Upload**.
+6. Optionally record the **Document date (optional)**: the date of the document, as you record it. Choose a
+   **Precision** (**Not recorded**, **Year only**, **Year and month**, or **Full date**), then enter the date that
+   appears. The form says **The date of the document, as you record it. Nothing checks it. It is the only date
+   MedAtlas uses to work out times such as “two weeks ago”.**
+7. Press **Upload**.
 
 You will see a progress bar, then **Uploaded note.txt.** with an **Open document** link. The document is at the
 top of the **Documents** list. The form stays open with the file cleared, ready for another upload.
@@ -210,6 +219,14 @@ Restrictions:
   not merge with the existing one.
 - The **Subject (optional)** list shows the 100 newest subjects. To put a document on an older subject, upload
   it from that subject's page.
+- The document date is optional. If you choose a precision you must enter a date: **Enter the document date, or
+  choose “Not recorded”.** It must be a real date that is not in the future: **The document date is not valid.
+  Enter a real date that is not in the future.** A year-only date is kept as a year, and a year and month as a
+  month, never as a specific day.
+- MedAtlas never fills in a document date: not from the time you upload, and not from the text of the document.
+  A document uploaded without one has none.
+- The date belongs to the version you upload it with. It cannot be added, changed, or removed afterwards (see
+  [Add a new version](#add-a-new-version)), and the form does not carry it over to your next upload.
 
 *Done when:* **Uploaded note.txt.** appears and the document is in the list.
 
@@ -236,7 +253,8 @@ The page title is the file name of the latest version. You will see:
   (**Assigned** or **Unassigned**), **Subject** (a link, or **No subject**), **Created**, and
   **Synthetic document**.
 - **Versions**: every version, oldest first. Each shows its number, file name, type, size, when it was added,
-  and its SHA-256 content hash, with **Read** and **Download** buttons.
+  its **Document date** (or **Not recorded**), and its SHA-256 content hash, with **Read** and **Download**
+  buttons.
 - **Subject assignment**: the form to assign or reassign.
 - **Assignment history**: every assignment so far.
 
@@ -250,7 +268,8 @@ reader reads the whole hash). Two files with the same hash have identical conten
 *Start from:* an open document, then **New version** next to **Versions**.
 
 1. Choose a **File** (same rules as an upload).
-2. Press **Add version**.
+2. Optionally record the **Document date (optional)** of this version, the same way as for an upload.
+3. Press **Add version**.
 
 You will see **Added version 2.** and the version appears at the bottom of the list. Earlier versions are not
 changed and stay downloadable. The form stays open, and a note on the page says **Original files are never
@@ -260,6 +279,10 @@ Restrictions:
 
 - A new version is new bytes. If any version of this document already has exactly these bytes, nothing is
   added: **These exact bytes are already stored as version 1. Nothing was added.**
+- Each version has its own document date. A new version does not borrow the previous version's, and a version
+  keeps the date it was uploaded with. So if you also entered a date for bytes that are already stored, it is
+  not applied, and the page says so: **These exact bytes are already stored as version 1. Nothing was added, and
+  the date you entered was not applied: a version keeps the date it was recorded with.**
 - Adding a version does not change the document's type, description, or subject. The page title follows the
   latest version's file name.
 - The same file rules apply as for an upload (file required, UTF-8 text or Markdown, not empty, size limit).
@@ -287,10 +310,13 @@ You will see:
 
 - The file name as the page title, and the line **Version 1, read as sections and paragraphs. The text is shown
   as written in the original file; nothing is interpreted or added.**
+- The version's document date, as a line above the parse status: **Document date as recorded: Mar 18, 2024. Times
+  such as “two weeks ago” are worked out from it.** When none was recorded, the line says **No document date was
+  recorded for this version, so times such as “two weeks ago” are kept as written and not worked out.**
 - **Parsing**: where the latest parse of this version stands, with the one button that fits
   (see [Parse a version](#parse-a-version)).
-- **Extraction** and **Conditions found**, between the parsing status and the text
-  (see [Extract conditions](#extract-conditions) and [Read the conditions found](#read-the-conditions-found)).
+- **Extraction** and **Facts found**, between the parsing status and the text
+  (see [Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found)).
 - **Text**: the version's text as sections and paragraphs, once it has been parsed. A line such as **Parsed with
   markdown 1, finished Oct 13, 2026, 1:48:09 AM GMT+7.** says which parser produced it and when.
 - **Parse history**, on the right (below the text on a phone). See
@@ -386,14 +412,14 @@ shows its reason.
 
 *Done when:* the line under **Text** names the parser and time you chose.
 
-### Extract conditions
+### Extract facts
 
 *Start from:* **Read** on a version, in the **Extraction** panel.
 
-A model reads the parsed text and lists the medical conditions it mentions. The panel says so: **A model reads the
-parsed text and lists the medical conditions it mentions. Each result is an unverified suggestion with the exact words
-it came from. Nothing here is confirmed, and nothing here is advice.** Like parsing, it runs in the background in the
-worker, so the worker must be running.
+A model reads the parsed text and lists the conditions, measurements, and medication statements it mentions. The
+panel says so: **A model reads the parsed text and lists the conditions, measurements, and medication statements it
+mentions. Each result is an unverified suggestion with the exact words it came from. Nothing here is confirmed, and
+nothing here is advice.** Like parsing, it runs in the background in the worker, so the worker must be running.
 
 Before you can start:
 
@@ -403,24 +429,26 @@ Before you can start:
   this document to a subject first. Every fact belongs to a subject.** with a link, **Go to the document to assign a
   subject**, and the button is off.
 
-1. Press **Extract conditions**.
+1. Press **Extract facts**.
 2. The status changes to **Waiting for the worker**, then **Extracting…**, then **Extracted**. The page checks by
    itself every two seconds.
 
 | Status | Meaning | What to do |
 |---|---|---|
-| **Not extracted yet** | Nobody has asked for this version to be extracted | Press **Extract conditions** |
+| **Not extracted yet** | Nobody has asked for this version to be extracted | Press **Extract facts** |
 | **Waiting for the worker** | The request is queued | Wait; if it never changes, ask whoever runs MedAtlas to start the worker |
 | **Extracting…** | The worker is working on it | Wait |
-| **Extracted** | The conditions are listed under **Conditions found** | Read them. **Extract again** is offered |
+| **Extracted** | The facts are listed under **Facts found** | Read them. **Extract again** is offered |
 | **Extraction failed** | It did not work, and the page says why | Read the reason, then press **Try extracting again** |
 
 After a run you see the **Model** (for example `replay · recorded-model-1`), when it was **Finished**, and three
-counts: **Accepted** (proposals that passed every check), **Already known** (of those, how many matched a condition an
+counts: **Accepted** (proposals that passed every check), **Already known** (of those, how many matched a fact an
 earlier extraction had already found, so nothing new was added), and **Rejected**. Rejected proposals quoted words that
 are not in the document exactly once, or could not be used; the page says **Rejected proposals quoted words that are
-not in the document exactly once, or could not be used. They were not saved.** A rejected proposal is never shown as a
-condition.
+not in the document exactly once, or could not be used. They were not saved.** A proposal is also rejected when it
+states a value, unit, dose, status, or time that the words it quotes do not contain: MedAtlas never accepts a converted
+value, a calculated dose, a status the document does not state, or a time the document does not contain. A rejected
+proposal is never shown as a fact.
 
 If the model's provider is `replay`, the page adds **This run used recorded sample answers, not a live model.** That is the
 default: MedAtlas answers from a file of sample answers written for the sample documents, and a document that is not
@@ -434,7 +462,7 @@ Why an extraction can fail, and what the page says:
 |---|---|
 | **The document could not be read for extraction, or it no longer has a subject, so nothing was extracted.** | The stored text could not be read, or the document's subject changed while it ran (that case is tried again by itself) |
 | **The document is too large to extract in one run.** | A section is over 20,000 characters or the document needs more than 40 passes. It is not cut. Not retried |
-| **The model or prompt this run was queued for is not the one the worker has now.** | MedAtlas was reconfigured after the request. Press **Try extracting again** |
+| **The model or prompt this run was queued for is not the one the worker has now.** | MedAtlas was reconfigured or updated after the request, for example while a request from an earlier version of MedAtlas was still waiting. Press **Try extracting again** |
 | **The worker stopped before it finished.** | Make sure the worker is running, then press **Try extracting again** |
 | **Something went wrong during extraction.** | An unexpected problem on every attempt. Try again later, or ask whoever runs MedAtlas |
 | **The model service could not be used, so nothing was extracted.** | The service was unavailable or refused the request. Tried again by itself unless the key was refused |
@@ -442,59 +470,101 @@ Why an extraction can fail, and what the page says:
 | **The model declined to answer, so nothing was extracted.** | Not retried |
 | **The model's answer could not be used, so nothing was extracted.** | The answer was not in the required form on every attempt |
 
-A failed or partly failed extraction never leaves some conditions behind: a run stores all of its conditions or none.
+A failed or partly failed extraction never leaves some facts behind: a run stores all of its facts or none.
 
 **Extract again** is offered once a version is extracted. Asking again with the same model changes nothing: **This
 version has already been extracted with this model. Nothing changed.** A different model (or a changed parse) is a new
-extraction; conditions it finds again are not duplicated, the earlier condition simply gains the new run as further
-evidence (**Found by 2 extractions**).
+extraction; facts it finds again are not duplicated, the earlier fact simply gains the new run as further
+evidence (**Found by 2 extractions**). A version that was extracted before measurements and medication statements were
+listed can be extracted again: its conditions are recognised and not duplicated, and the measurements and medication
+statements are added. A fact's time is kept as it was first read: extracting again never changes it.
 
 If no model is set up: **No AI model is configured, so extraction is not available.**
 
-*Done when:* the status says **Extracted** and the conditions appear under **Conditions found**.
+*Done when:* the status says **Extracted** and the facts appear under **Facts found**.
 
-### Read the conditions found
+### Read the facts found
 
-*Start from:* **Conditions found**, below the **Extraction** panel.
+*Start from:* **Facts found**, below the **Extraction** panel.
 
-**Conditions found** lists what the extraction found, in the order it found them, under **Each condition is a suggestion
-from a model, with the words in the document it points to. None has been verified by a person.** Each entry shows:
+**Facts found** lists what the extraction found, in the order it found them, under **Each fact is a suggestion from a
+model, with the words in the document it points to. None has been verified by a person. A medication statement only
+reports what the document says about a medicine: it is not an order.** Once an extraction has finished, a row of
+buttons, **Show**, limits the list: **All**, **Conditions**, **Observations**, or **Medication statements**. The chosen
+one is marked as pressed, and the buttons work from the keyboard. Each entry shows what kind of fact it is (**Condition**,
+**Observation**, or **Medication statement**) and then:
 
-- The condition, worded as the document words it (abbreviations are not expanded).
+- The condition, measurement, or medicine, worded as the document words it (abbreviations are not expanded, and nothing
+  is converted).
+- For an **observation**, the value and unit exactly as the document writes them (for example `118` and `g/L`, or `148/92`
+  and `mmHg`, or `no growth` with no unit), and, when the document gives them, the **Reference range as stated** and the
+  **Flag as stated**. MedAtlas does not convert units, does not decide whether a value is high or low, and does not read
+  a range.
+- For a **medication statement**, **Not an order.** followed by **A statement the document makes about a medicine. MedAtlas
+  does not order, recommend, or check any medicine or dose.**, and the **Dose as stated**, **Route as stated**, and
+  **Frequency as stated** when the document gives them, exactly as written. **Use as stated** says what the document
+  says about taking the medicine, with the words that say it: for example **Taking, from the words “resumed”**,
+  **Stopped, from the words “held”**, or **Planned, from the words “to start”**. When the document does not say
+  whether a medicine is being taken, it says **The document does not say whether it is being taken**: a medicine that is
+  only listed is not shown as taken.
 - A line of what the document says about it, such as **Affirmed · About the subject · Current** or **Negated · About a
-  family member · Past**. **Negated** means the document says the condition is absent or ruled out. The others are
+  family member · Past**. **Negated** means the document says it is absent or ruled out. The others are
   **Affirmed**; **About the subject**, **About a family member**, **About someone else**; **Current**, **Past**,
   **Planned**, **Hypothetical**.
 - Three labels that are always present and mean different things: **AI-extracted** (a model proposed it),
   **Unverified** (no person has checked it; there is no way to check one yet), and the document's own certainty:
   **Stated**, **Hedged** (the document itself is unsure, for example “possible”), or **Unclear**.
 - **From the document:** the exact words it came from.
+- For an observation and a medication statement, **When:**, the time it is said to apply (see below).
 - **View source**, which opens the paragraph with those words marked in place, where they are (**Location s1/p2**),
-  the **Method** and **Model** that found it, when it was **Extracted**, and a one-line explanation of each label.
-  **Hide source** closes it. It also opens with the keyboard (Tab to it, then Enter or Space).
+  **Where the time is stated** (the paragraph that gives the time, with those words marked, which may be a different
+  paragraph, such as a **Collected** line above a table), the **Method** and **Model** that found it, when it was
+  **Extracted**, and a one-line explanation of each label. **Hide source** closes it. It also opens with the keyboard
+  (Tab to it, then Enter or Space).
+
+*The time.* A condition has no time. An observation and a medication statement show **When:** and one of these, and they
+are never merged:
+
+| What it says | What it means |
+|---|---|
+| **Not stated in the document** | The document gives no time for it |
+| A date, such as **Mar 4, 2024**, with **As the document says: “2024-03-04”** | The document states a date. It is shown to the precision it has: a year is shown as a year (**2023**) and a month as a month (**March 2024**), never as a made-up day. A span shows as **Mar 4, 2024 to Mar 10, 2024**, and “since 2019” as **From 2019, no end stated** |
+| A date with **Worked out from “two weeks ago” and the document date Mar 18, 2024** | The document gives a relative time (for example “yesterday”, “two weeks ago”, “last month”, “last year”), and MedAtlas worked it out from the document date you recorded at upload. It shows the words and the date it used. A relative time covers the whole unit it names: a day, a week (Monday to Sunday), a month, or a year |
+| **The document says “two weeks ago”, which MedAtlas could not turn into a date** | The document gives a time MedAtlas cannot place: a relative time with no recorded document date (or one too coarse for it, such as a month-only date and “yesterday”), a date that could mean two things (such as 03/04/2024), a season, a month with no year, another event (“on admission”, “after the surgery”), a length of time, or a date in another language. The words are kept as the document has them and nothing is guessed |
+
+MedAtlas never uses the time you upload a document, or today's date, to work out a time. If the document is unsure of a
+time, the entry says **The document is unsure of this time**; if it does not make a time clear, **The document does not
+make this time clear**.
 
 What you see when there are none, or when something is wrong:
 
-- Never extracted: **No conditions yet** with **Extract this version to list the conditions it mentions.**
-- Extracted, but nothing found: **No conditions found** with **The extraction ran and found no condition it could point
-  to in the document.** This is a real result, not a failure.
-- Waiting or running: **The conditions will appear here when extraction has finished.** If earlier conditions exist, they
+- Never extracted: **No facts yet** with **Extract this version to list the conditions, measurements, and medication
+  statements it mentions.**
+- Extracted, but nothing found: **No facts found** with **The extraction ran and found nothing it could point to in the
+  document.** This is a real result, not a failure.
+- A kind is chosen and none of it was found: **None of this kind** with **The extraction found no fact of this kind in this
+  version.** The buttons stay, so you can go back to **All**.
+- Waiting or running: **The facts will appear here when extraction has finished.** If earlier facts exist, they
   stay and the page adds **A new extraction is running. This list updates when it finishes.**
-- Loading: **Loading conditions…**. If they cannot be loaded: **The conditions could not be loaded. Try again.**
-- A long list is loaded in pages: press **Load more**.
+- Loading: **Loading facts…**. If they cannot be loaded: **The facts could not be loaded. Try again.**
+- A long list is loaded in pages: press **Load more**. With a kind chosen, the pages count only that kind.
 
-What these conditions are not:
+What these facts are not:
 
-- They are not diagnoses, and MedAtlas does not say what to do about any of them.
-- A model can be wrong in ways nothing checks: it can mark a negated condition as present, miss a condition, list
-  something that is not a condition, or repeat an order written inside the document. The checks only guarantee that the
-  quoted words really are in the document, exactly once. Always read the source.
-- The same words in one version are one condition, however many places say them. If a note repeats them (for example
+- They are not diagnoses, and MedAtlas does not say what to do about any of them. A medication statement is never an
+  order, a recommendation, or a check of a dose.
+- A model can be wrong in ways nothing checks: it can mark a negated condition as present, miss a fact, list
+  something that is not a condition, give a medicine a status the words only seem to suggest, attach a time to the wrong
+  measurement, or repeat an order written inside the document. The checks only guarantee that the quoted words really are
+  in the document, exactly once, and that a value, unit, dose, status, and time are words the quote contains. Always read
+  the source.
+- The same words in one version are one fact, however many places say them. If a note repeats them (for example
   **no chest pain** in two paragraphs), you see one entry, and **View source** shows each place (**Found in 2 places in
-  this version**). Another document of the same subject, or a later version of the same document, gets its own entry, even
-  with the same words.
+  this version**). The exception is a measurement or medication statement with a different time: the same result under two
+  collection dates is two entries, each with its own date. Another document of the same subject, or a later version of the
+  same document, gets its own entry, even with the same words.
 
-*Done when:* you can see each condition, its labels, and the words in the document it points to.
+*Done when:* you can see each fact, its labels, its time where it has one, and the words in the document it points to.
 
 ### Assign a document to a subject
 
@@ -534,10 +604,10 @@ Restrictions:
   document.**
 - The previous assignment is never removed. It stays in the history.
 - The panel states that reassigning is only possible while nothing has been derived from the document. Extracting
-  conditions derives something: once a document has any condition, reassigning it is refused with **This document
-  already has extracted conditions, so its subject can no longer be changed.** Parsing alone does not stop a
-  reassignment. If a document was assigned wrongly after conditions were extracted, upload the file again as a new
-  document under the right subject.
+  facts derives something: once a document has any fact (a condition, an observation, or a medication statement),
+  reassigning it is refused with **This document already has extracted facts, so its subject can no longer be
+  changed.** Parsing alone does not stop a reassignment. If a document was assigned wrongly after facts were extracted,
+  upload the file again as a new document under the right subject.
 - If the document's current subject is the only subject that exists, there is nothing to choose, and the panel
   says **There are no subjects yet.** with **Create a subject**. Create another subject first.
 - If the page is out of date: **The document already belongs to that subject.** or **This document has no
@@ -574,7 +644,9 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **The document already belongs to that subject.** | You chose the document's current subject | Reload the page and choose another subject |
 | **That subject no longer exists.** | The subject is gone | Choose another subject |
 | **That document no longer exists.** | The document is gone | Return to **Documents** |
-| **This document already has extracted conditions, so its subject can no longer be changed.** | Reassigning a document that has conditions | Upload the file again as a new document under the right subject |
+| **This document already has extracted facts, so its subject can no longer be changed.** | Reassigning a document that has facts | Upload the file again as a new document under the right subject |
+| **Enter the document date, or choose “Not recorded”.** | **Upload** or **Add version** with a precision chosen and no date entered | Enter the date, or set **Precision** to **Not recorded** |
+| **The document date is not valid. Enter a real date that is not in the future.** | The date does not fit its precision, is not a real date, or is in the future | Use a year as four digits, a month, or a full date, not in the future |
 | **Parse this version first. Extraction reads the parsed text.** | Extracting a version that is not parsed | Parse it first |
 | **Assign this document to a subject first. Every fact belongs to a subject.** | Extracting a document with no subject | Assign a subject on the document page |
 | **No AI model is configured, so extraction is not available.** | Extraction was requested but MedAtlas has no model set up | Ask whoever runs MedAtlas |
@@ -585,17 +657,25 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **Something went wrong** with a line such as **The versions could not be loaded. Try again.**, **The history could not be loaded. Try again.**, or **The subjects could not be loaded. Try again.** | Part of a page (the versions, the history, or the subject list in an assignment form) failed to load | Press **Try again** |
 
 Messages about parsing are explained in [Parse a version](#parse-a-version), and messages about extraction in
-[Extract conditions](#extract-conditions) and [Read the conditions found](#read-the-conditions-found).
+[Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found).
 
 Nothing you enter is lost when an upload or save fails; correct the problem and press the button again.
 
 ## Current limitations
 
 - *File types:* only UTF-8 text and Markdown. No PDFs, images, scans, or Word files.
-- *Conditions only:* MedAtlas lists conditions a model says a document mentions. It does not extract
-  measurements, medications, procedures, or dates, does not name standard codes for conditions, and does not
-  search, summarise, or interpret documents. Nothing it lists is verified, and there is no way yet to verify,
-  correct, or reject a condition.
+- *Three kinds of fact:* MedAtlas lists the conditions, measurements (observations), and medication statements a
+  model says a document mentions, with the time of each measurement and medication statement. It does not extract
+  procedures or events, does not name standard codes, does not convert units or calculate doses, and does not search,
+  summarise, or interpret documents. Nothing it lists is verified, and there is no way yet to verify, correct, or
+  reject a fact. A condition has no time.
+- *Times:* MedAtlas works out only the English date forms it lists above, and a relative time only from a document date
+  recorded at upload. Everything else (an ambiguous numeric date, a season, a month with no year, another event, a Thai
+  date) is kept as the document writes it and not worked out. A time given in a different paragraph than the result can
+  be missed when that paragraph falls in a different pass of a long document, and then the whole entry is rejected.
+- *The document date:* it is optional, as you record it, and nothing checks it. It can be entered only when a version
+  is uploaded and cannot be added, changed, or removed afterwards. Versions uploaded before it existed, and versions
+  uploaded without one, have none.
 - *Extraction needs the worker, a parsed version, and a subject:* it runs only when you ask. By default it uses
   recorded sample answers that exist only for the sample documents; any other document needs a live model set up
   by whoever runs MedAtlas, which sends the text off the computer.
@@ -654,8 +734,15 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Parse history | ประวัติการแยกโครงสร้าง |
 | Text | ข้อความ |
 | Extraction | การสกัดข้อมูล |
-| Extract conditions | สกัดภาวะทางการแพทย์ |
-| Conditions found | ภาวะที่พบ |
+| Extract facts | สกัดข้อเท็จจริง |
+| Facts found | ข้อเท็จจริงที่พบ |
+| Condition | ภาวะ |
+| Observation | ผลการวัดหรือการตรวจ |
+| Medication statement | ข้อความเกี่ยวกับยา |
+| Not an order | ไม่ใช่คำสั่งใช้ยา |
+| Document date | วันที่ของเอกสาร |
+| When | เมื่อ |
+| Taking; Stopped; Planned | กำลังใช้; หยุดใช้; วางแผนจะใช้ |
 | AI-extracted | สกัดโดย AI |
 | Unverified | ยังไม่ได้ตรวจสอบ |
 | Stated; Hedged; Unclear | ระบุชัดเจน; ไม่แน่ใจ; ไม่ชัดเจน |

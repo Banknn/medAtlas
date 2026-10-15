@@ -5,10 +5,11 @@ from uuid import UUID
 
 from medatlas.document.type.document import DocumentVersion
 from medatlas.platform.db import Connection
+from medatlas.subject.type.partial_date import PartialDate
 
 _COLUMNS = (
     "id, document_id, version_number, content_hash, storage_ref, media_type, size_bytes, "
-    "original_filename, ingested_at, ingested_by"
+    "original_filename, ingested_at, ingested_by, document_date, document_date_precision"
 )
 
 
@@ -24,7 +25,13 @@ def to_version(row: dict[str, Any]) -> DocumentVersion:
         original_filename=row["original_filename"],
         ingested_at=row["ingested_at"],
         ingested_by=row["ingested_by"],
+        document_date=partial_date(row["document_date"], row["document_date_precision"]),
     )
+
+
+def partial_date(value: Any, precision: str | None) -> PartialDate | None:
+    """The recorded document date of a row, or None when none was recorded."""
+    return PartialDate(start=value, precision=precision) if value is not None else None  # type: ignore[arg-type]
 
 
 def insert(
@@ -38,13 +45,14 @@ def insert(
     size_bytes: int,
     original_filename: str,
     ingested_by: UUID,
+    document_date: PartialDate | None = None,
 ) -> DocumentVersion:
     row = conn.execute(
         f"""
         INSERT INTO document_version
             (document_id, version_number, content_hash, storage_ref, media_type, size_bytes,
-             original_filename, ingested_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+             original_filename, ingested_by, document_date, document_date_precision)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING {_COLUMNS}
         """,  # noqa: S608  (constant column list, no user input)
         (
@@ -56,6 +64,8 @@ def insert(
             size_bytes,
             original_filename,
             ingested_by,
+            document_date.start if document_date else None,
+            document_date.precision if document_date else None,
         ),
     ).fetchone()
     assert row is not None  # noqa: S101  (the statement always yields a row)

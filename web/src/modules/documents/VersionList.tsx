@@ -4,7 +4,7 @@ import { buttonClassName } from "@/components/Button";
 import { DownloadIcon, ReadIcon } from "@/components/icons";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
-import { formatBytes, formatDateTime } from "@/core/format";
+import { formatBytes, formatDateTime, formatPartialDate } from "@/core/format";
 import { contentUrl } from "./api";
 import { useVersions } from "./hooks";
 import styles from "./VersionList.module.css";
@@ -27,7 +27,7 @@ export function VersionList({ documentId }: { documentId: string }) {
     );
   }
 
-  const label = (key: "number" | "mediaType" | "size" | "added" | "hash") =>
+  const label = (key: "number" | "mediaType" | "size" | "added" | "documentDate" | "hash") =>
     t(`documents.detail.versionColumns.${key}`);
 
   return (
@@ -54,6 +54,16 @@ export function VersionList({ documentId }: { documentId: string }) {
               <span>
                 <span className="visually-hidden">{label("added")}: </span>
                 <time dateTime={version.ingested_at}>{formatDateTime(version.ingested_at)}</time>
+              </span>
+              <span>
+                <span>{label("documentDate")}: </span>
+                {version.document_date ? (
+                  <time dateTime={version.document_date.value}>
+                    {formatPartialDate(version.document_date)}
+                  </time>
+                ) : (
+                  t("documents.detail.documentDateNone")
+                )}
               </span>
             </span>
             {/* The whole hash is what matters, so assistive technology reads all of it. */}

@@ -93,11 +93,22 @@ export async function createAssignment(documentId: string, assignment: NewAssign
   );
 }
 
+/** A date a person recorded, with its precision (`{ value: "2024-03", precision: "month" }`). */
+export type RecordedDate = NonNullable<DocumentVersion["document_date"]>;
+
 export interface NewDocument {
   file: File;
   documentType: DocumentType;
   sourceDescription?: string;
   subjectId?: string;
+  /** The document date as the uploader records it; left out when none was entered. */
+  documentDate?: RecordedDate;
+}
+
+function appendDocumentDate(form: FormData, date: RecordedDate | undefined) {
+  if (!date) return;
+  form.append("document_date", date.value);
+  form.append("document_date_precision", date.precision);
 }
 
 export async function uploadDocument(
@@ -109,6 +120,7 @@ export async function uploadDocument(
   form.append("document_type", document.documentType);
   if (document.sourceDescription) form.append("source_description", document.sourceDescription);
   if (document.subjectId) form.append("subject_id", document.subjectId);
+  appendDocumentDate(form, document.documentDate);
   const result = await uploadForm<Document>(apiUrl("/api/v1/documents"), form, options);
   return result.data;
 }
@@ -123,9 +135,11 @@ export async function uploadVersion(
   documentId: string,
   file: File,
   options: UploadOptions,
+  documentDate?: RecordedDate,
 ): Promise<UploadedVersion> {
   const form = new FormData();
   form.append("file", file);
+  appendDocumentDate(form, documentDate);
   const result = await uploadForm<DocumentVersion>(
     apiUrl(`/api/v1/documents/${documentId}/versions`),
     form,

@@ -4,7 +4,9 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 to M5a are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1 to M5a are complete (see [`milestones/`](milestones/)). M5b is implemented (2026-10-14 to 2026-10-15; see
+[`milestones/M5b.md`](milestones/M5b.md)) and awaits the project owner's review and commit (its two ADRs were accepted on
+2026-10-15); everything after it is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -82,6 +84,7 @@ Enforcement matters more than the plan. These rules bind every agent.
 | AI provider interface, fake/replay providers, prompt registry, invocation records, evaluation harness | M4 |
 | Facts (condition), source spans, evidence links, extraction pipeline, re-extraction idempotency | M5a |
 | Observation and medication facts, temporal fields and resolution | M5b |
+| Document date (optional, with precision, recorded on a version at upload): the anchor for document-date-relative phrases | M5b (amendment of 2026-10-14) |
 | Verification decisions, corrections, review UI | M6 |
 | Terminology, concept mapping, normalization | M7 |
 | Procedure and event facts, timeline | M8 |
@@ -330,6 +333,19 @@ Tests · Deliverables · Out of scope · Depends on.**
 
 ### M5b: Structured Extraction: Observations, Medications, Temporal Context
 
+*Status: implemented (2026-10-14 to 2026-10-15); awaiting the owner's review and commit. ADR-0017 and the ADR-0015
+amendment were accepted on 2026-10-15. See [`milestones/M5b.md`](milestones/M5b.md). The plan was approved by the
+project owner on 2026-10-14 with the amendments below (section 6). The text of this entry is the original; where the
+amendments change it, they win.*
+
+- **Amended 2026-10-14 (approved).** (D1) A version gains an optional **document date with precision**, recorded by the
+  uploader and set when the version is inserted: the one explicit anchor for resolving document-date-relative phrases (smallest
+  slice: two nullable columns, optional upload fields, display; no editing). (D2) **Temporal context is stored per revision** in
+  a table `fact_temporal` (not as columns on `fact`, which is immutable), with the original phrase, resolver version, anchor, and
+  its own evidence (a `context` link to a located quote); it exists only for observations and medication statements, so
+  **conditions get no temporal context in M5b**. (D3) The milestone closes on replay only; the live-model evaluation is not run
+  and no API key is needed. Decisions: [ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md) and an
+  amendment to ADR-0015, both written as Proposed and **Accepted 2026-10-15**.
 - **Objective.** Extend extraction to observations and medication statements, and add honest temporal
   context.
 - **Value.** *User:* labs and medications alongside conditions, with dates and their uncertainty.
@@ -771,6 +787,10 @@ Tests · Deliverables · Out of scope · Depends on.**
 | 2026-10-13 | M5a implemented. Refinements recorded here, none adding scope: (1) `fact` has no `original_wording` column; the original wording is revision 1 of the fact and its evidence quote. (2) The extract endpoint lives in the `extraction` module, not `document`, so the two modules do not depend on each other (ARCHITECTURE §4). (3) `document` now depends on `fact` for one call, the reassignment check (the standing obligation of M2). (4) The model provider is the Anthropic Messages API through a standard-library adapter, built without an API key and never run against the real service (ADR-0016, Proposed). (5) The golden evaluation scores a hand-authored replay, so it tests the validation and scoring code, not a model. The ADR-0013 amendment (two-phase stages), ADR-0015, and ADR-0016 were written as Proposed and accepted on 2026-10-14 (next row). |
 | 2026-10-14 | M5a closure review, decisions by the project owner. (1) **The ADR-0013 amendment, ADR-0015, and ADR-0016 are Accepted.** (2) **Fact identity (ADR-0015, option B):** a fact is one mention in one document version; the same wording at several places in a version is one fact with every place as evidence, and another document or a later version has its own fact. This replaced the first-built rule (wording-based, subject-wide), which merged separate visits and rejected a repeat within a document. It changes code and tests, not the schema. (3) **Adapter deadline (ADR-0016):** a 300-second wall-clock deadline per model call, retries included. (4) Migrations 0010 to 0012 were applied to the development database (see `milestones/M5a.md`). |
 | 2026-10-14 | M5a completed and committed as `8056b78` (on top of `510efc5`). Status marked complete here and in the README; the report is `milestones/M5a.md`. Push and CI are not recorded here. |
+| 2026-10-14 | M5a documentation closure committed as `e06aba9` and pushed; CI on `e06aba9` (which also covers `8056b78`) passed. |
+| 2026-10-14 | **M5b plan approved by the project owner, with three amendments.** (D1) **Document date pulled forward into M5b:** an optional document date with precision, recorded by the uploader and stored on `document_version` when the version is inserted, as the only anchor for document-date-relative phrases. Reason: the roadmap asks M5b to resolve such phrases, no document date existed, and the earliest-milestone table did not list one. Smallest slice: two nullable columns with checks, optional upload fields, display, the seed manifest for the fixtures; no editing, no use of the upload time, and no date read by a model. Existing versions have none. (D2) **Refinement of M5b's Database line:** temporal context is a table `fact_temporal`, one row per revision, for observations and medication statements only, instead of "temporal columns on `fact`", because `fact` is immutable and a correction (M6) is a revision. Conditions get no temporal context in M5b (smaller than the roadmap's ceiling; it leaves every shipped condition untouched). The temporal phrase has its own evidence: the evidence role `context` is used for the first time, for that purpose only. (D3) Closure on replay only: no live provider, no key. ADR-0017 and the ADR-0015 amendment were written as **Proposed**. |
+| 2026-10-15 | **M5b implemented**, not committed. Refinements recorded here, none adding scope beyond the 2026-10-14 amendments: (1) a medication statement stores `status_text`, the words that state its status, and a status without those words is never stored (the roadmap's "status as stated", made checkable); an unstated status is null. (2) The model quotes a time (`time.quote`) and names the date words inside it (`time.expression`); a time the note does not contain rejects the whole proposal, and a time stated in another input group is `time_unknown_segment`. (3) The temporal basis vocabulary is `stated_date`, `relative_to_document_date`, `unresolved` (which also covers "relative to another event" until M15), and `not_stated`; precision is `year`, `month`, `day` (time of day is dropped). (4) One combined prompt `extract_facts` v1 and component `extract_facts` replace `extract_conditions`; a new extraction of an M5a version is a new run beside the old one. (5) The facts list gained an optional `fact_type` filter. (6) A condition's identity key is unchanged byte for byte, pinned by literal hashes; the new types' keys include the time expression (ADR-0015 amendment, accepted 2026-10-15). (7) Golden set v2 (29 notes) is new, v1 is kept unchanged as the baseline, and the conditions M5a measured are held to M5a's numbers through the new pipeline. (8) The live evaluation was not run (D3, replay-only). Migrations 0013 and 0014 were verified from empty and on a scratch copy of the populated development database, and are **not applied to the development database** (the owner decides, as at M5a). |
+| 2026-10-15 | **M5b ADRs finalised, documentation corrected; no scope change.** On the project owner's instruction, ADR-0017 and the ADR-0015 amendment were checked against the code, migrations 0013 and 0014, and the generated API contract, and **accepted**. ADR-0017 was corrected first (prefixes are `on`, `in`, `as of`, `dated`, `since`, not `from`; time of day is dropped only after a full-day date; certainty is only lowered; the phrase is the model's wording checked against its quote after normalisation; the unchanged condition schema is separated from the wider contract change; the split between what the database and what application code enforces; and **the correction of a time is deferred to M6**, with the M5b constraints a new migration will have to revisit). The five pinned condition identity hashes were recomputed with the M5a code and are unchanged. The M5b report was corrected: the gate date, the "word for word" claim about the prompt, the anchor-alignment wording, the log-line count, the flaky-test account, and a disclosure that a replay evaluation wrote append-only `ai_invocation` rows to the development database (still at `0012_fact`; no document, subject, run, or fact changed). |
 
 ---
 
@@ -797,20 +817,31 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 ## 8. Next Milestone to Implement
 
-**M5b: Structured Extraction: Observations, Medications, Temporal Context.** Not started.
+**M6: Human Verification.** Not started.
 
-M1 to M5a are complete (see [`milestones/M5a.md`](milestones/M5a.md)).
+M1 to M5a are complete, and M5b is implemented and awaits the owner (see [`milestones/M5b.md`](milestones/M5b.md)).
 What a plan for the next milestone should pick up from it (information; the binding statements are in the entries and §6):
 
-- **The three M5a ADRs are Accepted** (2026-10-14): the ADR-0013 amendment (two-phase stages, heartbeat, fencing, runtime
-  guard), ADR-0015 (fact storage, evidence; a fact is one mention in one document version), and ADR-0016 (the Anthropic
-  provider, with a per-call deadline).
-- **The Anthropic adapter has never run against the real service** (no key was available). Run the opt-in live check
-  (`uv run pytest -m live tests/live`) before depending on it; expect to amend it.
-- **Reassignment is refused once facts exist** (the standing obligation from M2 and M3 now covers facts). Chunks,
-  embeddings, and interpretations must add their own check, with a test, when they arrive.
-- **M5b** extends the same pipeline (`extract` stage, prompt and schema, `fact` tables, golden set) to observations and
-  medication statements and adds temporal context. Facts today have only one revision and cannot be verified; M6 adds
-  `verification_decision`, corrections, and revision 2 and later.
-- The golden set's scores are from hand-authored recordings and test the validation code, not a model. A recorder for live
-  answers is not built.
+- **Open decisions for the owner from M5b:** migrations 0013 and 0014 are not applied to the development database (it is at
+  `0012_fact` and holds replay-evaluation rows, see the M5b report); the M5b work is uncommitted. ADR-0017 and the amendment of
+  ADR-0015 were **accepted on 2026-10-15**, so M6 is not blocked by them.
+- **Facts now have three kinds and two have a time.** `fact_revision` holds revision 1 only (`revision_number` is checked to be
+  1); the typed row (`fact_condition`, `fact_observation`, `fact_medication_statement`) and, for observations and medication
+  statements, `fact_temporal` are keyed by `(fact_id, revision_number)`. M6 adds `verification_decision`, corrections as
+  revision 2 and later, and the relaxation of `fact`'s immutability for the verification state only. Nothing can be verified
+  yet. **How a corrected time is stored is not decided** (ADR-0017, *Deferred: corrected times*): M5b's constraints assume
+  one time per fact, found by the extraction run (revision rules, `UNIQUE (phrase_evidence_id)`, the phrase-evidence/run
+  trigger, the extract-run requirement on evidence links, and the closed `basis` vocabulary), so M6 should plan a new forward
+  migration for them, and the original reading stays in revision 1.
+- **A condition has no time**, and neither do the conditions M5a stored. Condition onset is deferred until a milestone needs
+  it (M8's timeline is the likely one) and will meet the same legacy-condition question.
+- **The document date can be recorded only when a version is uploaded** (a version is immutable). A wrong date cannot be
+  corrected, and there is no way to add one to an existing version; a milestone that needs either must decide how.
+- **The Anthropic adapter has never run against the real service**, and the combined prompt has never been scored on a real
+  model: M5b's evidence is replay-only. Run the opt-in live check and a live evaluation (`MEDATLAS_AI_PROVIDER=anthropic make
+  eval-extraction`, synthetic notes only) before depending on either; expect to amend the adapter.
+- **Reassignment is refused once facts exist** (the standing obligation covers all three kinds). Chunks, embeddings, and
+  interpretations must add their own check, with a test, when they arrive.
+- **Unit normalisation is M7.** M5b stores values and units as written and never converts them.
+- The golden set's scores are from hand-authored recordings and test the validation and resolution code, not a model. A
+  recorder for live answers is not built; the recordings must be re-keyed when the prompt changes (EVALUATION.md).

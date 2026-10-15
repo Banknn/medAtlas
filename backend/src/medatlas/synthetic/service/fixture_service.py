@@ -92,6 +92,12 @@ def load_fixture_set(
             source_description=fixture_document.source_description,
             subject_id=subject_ids[fixture_document.subject] if fixture_document.subject else None,
             synthetic_batch_id=batch.id,
+            document_date_text=(
+                fixture_document.document_date.value if fixture_document.document_date else None
+            ),
+            document_date_precision=(
+                fixture_document.document_date.precision if fixture_document.document_date else None
+            ),
         )
     return LoadResult(
         batch=batch,

@@ -5,18 +5,36 @@ that supports it, because the API cannot show a fact stripped of what it is (ARC
 section 4). Responses carry document text (quotes and their segments), so they are never cached.
 """
 
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, TypedDict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 
 from medatlas.fact.service import fact_service
 from medatlas.fact.type.fact import (
+    Certainty,
+    ConditionContent,
+    ConditionFactResponse,
+    DatePrecision,
+    Experiencer,
     Fact,
     FactEvidenceResponse,
     FactPageResponse,
     FactProducerResponse,
     FactResponse,
+    FactType,
+    MedicationContent,
+    MedicationStatementFactResponse,
+    Modality,
+    ObservationContent,
+    ObservationFactResponse,
+    Origin,
+    Polarity,
+    Temporal,
+    TemporalDateResponse,
+    TemporalResponse,
+    VerificationState,
 )
 from medatlas.platform.db import Database
 from medatlas.platform.deps import get_database
@@ -28,18 +46,63 @@ MAX_FACT_PAGE_SIZE = 200
 router = APIRouter(tags=["facts"], responses=problem_responses(422))
 
 
+def _date_response(value: date, precision: DatePrecision) -> TemporalDateResponse:
+    """A clinical date at its precision: a year is `2024`, never a made-up January 1st."""
+    if precision == "year":
+        text = f"{value.year:04d}"
+    elif precision == "month":
+        text = f"{value.year:04d}-{value.month:02d}"
+    else:
+        text = value.isoformat()
+    return TemporalDateResponse(value=text, precision=precision)
+
+
+def _temporal_response(temporal: Temporal) -> TemporalResponse:
+    precision = temporal.precision
+    return TemporalResponse(
+        basis=temporal.basis,
+        certainty=temporal.certainty,
+        phrase=temporal.phrase,
+        phrase_evidence_id=temporal.phrase_evidence_id,
+        start=_date_response(temporal.start, precision) if temporal.start and precision else None,
+        end=_date_response(temporal.end, precision) if temporal.end and precision else None,
+        precision=precision,
+        anchor=(
+            _date_response(temporal.anchor_start, temporal.anchor_precision)
+            if temporal.anchor_start and temporal.anchor_precision
+            else None
+        ),
+        resolver_version=temporal.resolver_version,
+    )
+
+
+class _Common(TypedDict):
+    """What every fact response carries, whatever its type."""
+
+    id: UUID
+    subject_id: UUID
+    origin: Origin
+    verification_state: VerificationState
+    certainty: Certainty
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    revision_number: int
+    created_at: datetime
+    producer: FactProducerResponse
+    evidence: list[FactEvidenceResponse]
+
+
 def _fact_response(fact: Fact) -> FactResponse:
-    return FactResponse(
+    base = _Common(
         id=fact.id,
         subject_id=fact.subject_id,
-        fact_type=fact.fact_type,
         origin=fact.origin,
         verification_state=fact.verification_state,
         certainty=fact.certainty,
         polarity=fact.polarity,
         experiencer=fact.experiencer,
         modality=fact.modality,
-        condition_text=fact.condition_text,
         revision_number=fact.revision_number,
         created_at=fact.created_at,
         producer=FactProducerResponse(
@@ -66,6 +129,39 @@ def _fact_response(fact: Fact) -> FactResponse:
             for e in fact.evidence
         ],
     )
+    content = fact.content
+    if isinstance(content, ConditionContent):
+        return ConditionFactResponse(
+            **base, fact_type="condition", condition_text=content.condition_text
+        )
+    assert fact.temporal is not None  # noqa: S101  (the repo refuses a fact without its time)
+    temporal = _temporal_response(fact.temporal)
+    if isinstance(content, ObservationContent):
+        return ObservationFactResponse(
+            **base,
+            fact_type="observation",
+            name=content.name,
+            value_text=content.value_text,
+            value_numeric=(
+                format(content.value_numeric, "f") if content.value_numeric is not None else None
+            ),
+            unit=content.unit,
+            reference_range=content.reference_range,
+            flag=content.flag,
+            temporal=temporal,
+        )
+    assert isinstance(content, MedicationContent)  # noqa: S101  (the union has no other member)
+    return MedicationStatementFactResponse(
+        **base,
+        fact_type="medication_statement",
+        substance=content.substance,
+        dose=content.dose,
+        route=content.route,
+        frequency=content.frequency,
+        status=content.status,
+        status_text=content.status_text,
+        temporal=temporal,
+    )
 
 
 @router.get(
@@ -73,10 +169,12 @@ def _fact_response(fact: Fact) -> FactResponse:
     operation_id="listDocumentVersionFacts",
     summary="The facts extracted from a version, in the order they were extracted",
     description=(
-        "Facts with evidence in this version, each with its origin, verification state, "
-        "certainty, assertion attributes, the run that produced it, and the quotes that support "
-        "it. All of them are AI-extracted and unverified in this version of MedAtlas. The quotes "
-        "are document content."
+        "Facts with evidence in this version: conditions, observations, and medication "
+        "statements, each with its origin, verification state, certainty, assertion attributes, "
+        "the run that produced it, and the quotes that support it. An observation and a "
+        "medication statement also carry their time and how it was obtained. All of them are "
+        "AI-extracted and unverified in this version of MedAtlas. A medication statement is "
+        "information from a document, never an order. The quotes are document content."
     ),
     response_model=FactPageResponse,
     responses=problem_responses(404),
@@ -88,9 +186,10 @@ def list_document_version_facts(
     db: Annotated[Database, Depends(get_database)],
     limit: Annotated[int, Query(ge=1, le=MAX_FACT_PAGE_SIZE)] = DEFAULT_FACT_PAGE_SIZE,
     cursor: str | None = None,
+    fact_type: Annotated[FactType | None, Query(description="Only facts of this type")] = None,
 ) -> FactPageResponse:
     page = fact_service.list_facts_for_version(
-        db, document_id, version_id, limit=limit, cursor=cursor
+        db, document_id, version_id, limit=limit, cursor=cursor, fact_type=fact_type
     )
     response.headers["Cache-Control"] = "private, no-store"  # medical content: never cached
     return FactPageResponse(

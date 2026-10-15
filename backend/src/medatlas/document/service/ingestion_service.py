@@ -11,12 +11,14 @@ from uuid import UUID
 from medatlas.document.client.blob_store import BlobIntegrityError, BlobStore, StoredBlob
 from medatlas.document.repo import assignment_repo, document_repo, document_version_repo
 from medatlas.document.service import document_service
+from medatlas.document.service.document_date import parse_document_date
 from medatlas.document.service.upload_validation import ValidatedUpload, validate_upload
 from medatlas.document.type.document import Document, IngestedVersion, UploadedFile
 from medatlas.platform.actor import Actor
 from medatlas.platform.db import Connection, Database
 from medatlas.platform.errors import AppError
 from medatlas.subject.service import subject_service
+from medatlas.subject.type.partial_date import PartialDate, Precision
 
 
 def _store(store: BlobStore, upload: ValidatedUpload) -> StoredBlob:
@@ -34,8 +36,13 @@ def _write_version(
     actor: Actor,
     document_id: UUID,
     upload: ValidatedUpload,
+    document_date: PartialDate | None,
 ) -> IngestedVersion:
-    """Add `upload` to a document whose row is already locked by this transaction."""
+    """Add `upload` to a document whose row is already locked by this transaction.
+
+    Bytes the document already has are not stored again, so a date given with them is not applied:
+    a version is immutable and keeps the date it was recorded with (ADR-0017).
+    """
     existing = document_version_repo.get_by_hash(conn, document_id, upload.sha256)
     if existing is not None:
         return IngestedVersion(version=existing, created=False)  # same bytes: idempotent
@@ -50,6 +57,7 @@ def _write_version(
         size_bytes=blob.size_bytes,
         original_filename=upload.filename,
         ingested_by=actor.user_id,
+        document_date=document_date,
     )
     return IngestedVersion(version=version, created=True)
 
@@ -65,6 +73,8 @@ def ingest_new_document(
     source_description: str | None = None,
     subject_id: UUID | None = None,
     synthetic_batch_id: UUID | None = None,
+    document_date_text: str | None = None,
+    document_date_precision: Precision | None = None,
 ) -> Document:
     """Create a document with its first version.
 
@@ -72,6 +82,7 @@ def ingest_new_document(
     under the correct subject is the documented remedy for a wrong assignment (ADR-0005).
     """
     checked = validate_upload(upload, max_bytes)
+    document_date = parse_document_date(document_date_text, document_date_precision)
     description = (source_description or "").strip() or None
     with db.transaction() as conn:
         if subject_id is not None:
@@ -84,7 +95,7 @@ def ingest_new_document(
             source_description=description,
             synthetic_batch_id=synthetic_batch_id,
         )
-        _write_version(conn, store, actor, document_id, checked)
+        _write_version(conn, store, actor, document_id, checked, document_date)
         if subject_id is not None:
             # Every change of ownership, including the first, is in the history (ADR-0005).
             assignment_repo.insert(
@@ -107,6 +118,8 @@ def add_version(
     *,
     upload: UploadedFile,
     max_bytes: int,
+    document_date_text: str | None = None,
+    document_date_precision: Precision | None = None,
 ) -> IngestedVersion:
     """Add new bytes to a document as its next version.
 
@@ -114,7 +127,8 @@ def add_version(
     `created=False`, which makes repeating an upload safe.
     """
     checked = validate_upload(upload, max_bytes)
+    document_date = parse_document_date(document_date_text, document_date_precision)
     with db.transaction() as conn:
         if document_repo.lock(conn, document_id) is None:  # also serialises version numbering
             raise AppError("document_not_found", "Document not found", status_code=404)
-        return _write_version(conn, store, actor, document_id, checked)
+        return _write_version(conn, store, actor, document_id, checked, document_date)

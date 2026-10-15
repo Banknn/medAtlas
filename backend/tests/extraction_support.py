@@ -62,8 +62,101 @@ def proposal(
     }
 
 
-def reply(*proposals: dict[str, Any]) -> str:
-    return json.dumps({"conditions": list(proposals)})
+def time_proposal(
+    segment: str,
+    quote: str,
+    expression: str | None = None,
+    *,
+    certainty: str = "stated",
+) -> dict[str, str]:
+    """The time of an observation or a medication statement, as a model would write it."""
+    return {
+        "segment": segment,
+        "quote": quote,
+        "expression": expression if expression is not None else quote,
+        "certainty": certainty,
+    }
+
+
+def observation_proposal(
+    segment: str,
+    quote: str,
+    name: str,
+    value: str,
+    *,
+    unit: str | None = None,
+    reference_range: str | None = None,
+    flag: str | None = None,
+    polarity: str = "affirmed",
+    experiencer: str = "subject",
+    modality: str = "actual",
+    certainty: str = "stated",
+    time: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """One observation as a model would write it. Overrides are raw, for bad values."""
+    return {
+        "segment": segment,
+        "quote": quote,
+        "name": name,
+        "value": value,
+        "unit": unit,
+        "reference_range": reference_range,
+        "flag": flag,
+        "polarity": polarity,
+        "experiencer": experiencer,
+        "modality": modality,
+        "certainty": certainty,
+        "time": time,
+    }
+
+
+def medication_proposal(
+    segment: str,
+    quote: str,
+    substance: str,
+    *,
+    dose: str | None = None,
+    route: str | None = None,
+    frequency: str | None = None,
+    status: str | None = None,
+    status_words: str | None = None,
+    polarity: str = "affirmed",
+    experiencer: str = "subject",
+    modality: str = "actual",
+    certainty: str = "stated",
+    time: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """One medication statement as a model would write it. Overrides are raw."""
+    return {
+        "segment": segment,
+        "quote": quote,
+        "substance": substance,
+        "dose": dose,
+        "route": route,
+        "frequency": frequency,
+        "status": status,
+        "status_words": status_words,
+        "polarity": polarity,
+        "experiencer": experiencer,
+        "modality": modality,
+        "certainty": certainty,
+        "time": time,
+    }
+
+
+def reply(
+    *conditions: dict[str, Any],
+    observations: tuple[dict[str, Any], ...] = (),
+    medications: tuple[dict[str, Any], ...] = (),
+) -> str:
+    """A whole reply: conditions positionally, the other two kinds by name (each may be empty)."""
+    return json.dumps(
+        {
+            "conditions": list(conditions),
+            "observations": list(observations),
+            "medications": list(medications),
+        }
+    )
 
 
 class ScriptedModel:

@@ -52,21 +52,21 @@ function renderPage() {
 }
 
 describe("the version page", () => {
-  it("shows parsing, extraction, the conditions found, and the text, in that order", async () => {
+  it("shows parsing, extraction, the facts found, and the text, in that order", async () => {
     serve({ parsed: true });
     renderPage();
 
     expect(await screen.findByRole("region", { name: "Parsing" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Extraction" })).toBeInTheDocument();
-    const found = await screen.findByRole("region", { name: "Conditions found" });
+    const found = await screen.findByRole("region", { name: "Facts found" });
     expect(await within(found).findByText("AI-extracted")).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Text" })).toBeInTheDocument();
 
     const order = screen
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent)
-      .filter((name) => ["Parsing", "Extraction", "Conditions found", "Text"].includes(name ?? ""));
-    expect(order).toEqual(["Parsing", "Extraction", "Conditions found", "Text"]);
+      .filter((name) => ["Parsing", "Extraction", "Facts found", "Text"].includes(name ?? ""));
+    expect(order).toEqual(["Parsing", "Extraction", "Facts found", "Text"]);
   });
 
   it("tells an unparsed version to be parsed first, and does not offer extraction", async () => {
@@ -75,7 +75,7 @@ describe("the version page", () => {
     expect(
       await screen.findByText("Parse this version first. Extraction reads the parsed text."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Extract conditions" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Extract facts" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Parse this version" })).toBeEnabled();
   });
 });

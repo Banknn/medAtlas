@@ -7,11 +7,14 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M4):** `app_user`,
+Entities are introduced by the milestone that needs them. **Implemented so far (M5b):** `app_user`,
 `synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
-`processing_run` and `segment` (M3), and `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
-`eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4). Where building an entity refined this model, the
-section carries an **Implemented (M2)**, **(M3)**, or **(M4)** note. Everything else here is still design only.
+`processing_run` and `segment` (M3), `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
+`eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4), `ai_invocation_rejection`, `fact`, `fact_revision`,
+`fact_condition`, `source_span`, and `evidence_link` (M5a), and `fact_observation`, `fact_medication_statement`, and
+`fact_temporal` (M5b), plus the optional document date on `document_version` (M5b). Where building an entity refined this
+model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, or **(M5b)** note. Everything else here is
+still design only.
 
 ---
 
@@ -80,7 +83,7 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 | `document` | `document`, `document_subject_assignment`, `document_version`, `segment` |
 | `processing` | `processing_run` |
 | `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload`, `ai_invocation_rejection` (M5a) |
-| `fact` | `fact`, typed detail tables (M5a: `fact_condition`), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a built all but `fact_relation`) |
+| `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a and M5b built all but `fact_relation`) |
 | `terminology` | `terminology_system`, `concept`, `concept_mapping` |
 | `verification` | `verification_decision` |
 | `search` | `text_chunk`, `embedding` |
@@ -261,6 +264,13 @@ Uniqueness: (document, content hash) prevents duplicates and gives idempotent up
 size, a sanitized original filename (display only), `ingested_at`, and `ingested_by`. The database refuses any
 update or delete of a version. The optional document date *as stated in the source* is **not** implemented: no
 M2 code reads or writes it. Bytes are verified against the hash on every read.
+
+**Implemented (M5b, [ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md), accepted 2026-10-15).** The document date
+is implemented as `document_date` and `document_date_precision` (`year`, `month`, `day`), set together or not at all, with
+the same start-of-period rule as a subject's birth date (migration 0013). It is the date a person **records when they upload
+the version**, "as recorded": nothing verifies it, and it is never read from the text, taken from the upload time, or
+defaulted. A version is immutable, so the date is set when the version is inserted and never afterwards: versions that
+existed before M5b, and versions uploaded without one, have none. It is the only anchor for resolving a relative time (3.8).
 
 ### 3.4 `segment` (document location)
 
@@ -452,6 +462,21 @@ Polarity, experiencer, modality, and certainty live on the revision. There is no
 original is revision 1. Not built: other fact types, temporal fields, `entered_by`, `derivation_*`, confidence, the
 current-revision pointer (there is one revision), `fact_relation`.
 
+**Implemented (M5b, [ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md) and the amendment of
+[ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md), both accepted 2026-10-15).** `fact_type` now admits `observation` and
+`medication_statement` besides `condition` (migration 0014; origin and verification state are unchanged: `ai_extracted`
+and `unverified`). Typed content is relational and as stated: `fact_observation (name, value_text, value_numeric, unit,
+reference_range, flag)`, where a numeric value is exactly the parse of the value text when that is a plain decimal and is
+otherwise null (a check holds the two together), and `fact_medication_statement (substance, dose, route, frequency, status,
+status_text)`, where a status is stored only with the words that state it (both set or both null) and an unstated status is
+null, never inferred. A medication statement is information, never an order, and nothing is computed, converted, or checked.
+A deferred check requires every fact to have the typed content of its type and, for the two new types, its temporal row.
+Identity: a condition's `proposal_key` is unchanged byte for byte (a test holds literal M5a hashes); an observation's and a
+medication statement's have their own tagged envelopes and include the **time expression** (the model's date words, found in
+the time's quote; never the resolved dates), so the same words under different times are different facts. The temporal fields of the design above are **not on
+`fact`** (it is immutable) but per revision, in `fact_temporal` (3.8). Not built: other fact types, `entered_by`,
+`derivation_*`, confidence, the current-revision pointer, `fact_relation`.
+
 ### 3.7 `fact_revision`
 
 **Purpose.** History of a fact's content. A correction is a new revision, not an edit.
@@ -478,6 +503,11 @@ typed detail is `fact_condition (fact_id, revision_number, condition_text 1 to 5
 trigger requires every fact to have revision 1, its condition content, and at least one evidence link by commit.
 All fact tables are immutable; corrections (revision 2 and later) arrive with M6.
 
+**Implemented (M5b).** Revision 1 of an observation or a medication statement is `fact_revision` plus its typed row
+(`fact_observation` or `fact_medication_statement`) plus its `fact_temporal` row, all keyed by `(fact_id, revision_number)`
+with the fact type carried by composite foreign keys, so a typed row cannot be attached to a fact of another type. A
+correction in M6 will add revision 2 with its own typed and temporal rows, and the original reading stays.
+
 ### 3.8 Temporal context
 
 **Purpose.** When something is true or happened, expressed honestly. Clinical text is often vague
@@ -492,6 +522,31 @@ to resolve it (e.g., document date). Resolution is deterministic code, not model
 time is represented as unknown, never defaulted to the document date.
 
 Timelines are a **query** over facts' temporal context; there is no stored timeline entity.
+
+**Implemented (M5b, ADR-0017, accepted 2026-10-15).** `fact_temporal (fact_id, revision_number, fact_type, basis, phrase,
+phrase_evidence_id, temporal_certainty, start_date, end_date, precision, anchor_date, anchor_precision, resolver_version)`,
+one row per revision of an **observation** or a **medication statement** (M5b has revision 1 only; a condition has none: M5b adds no time to
+conditions, and a fact that was never assessed for time has no row). `basis` is `stated_date`, `relative_to_document_date`,
+`unresolved` (the document states a time that code cannot place), or `not_stated` (the document gives none); the last two are
+never merged. The database checks the shape each basis requires (`not_stated` has nothing; `unresolved` has its phrase and no
+dates; the two resolved bases have bounds, a precision, and, when relative, the anchor), that start is not after end, and that
+bounds are period edges that agree with the precision (a year starts on January 1st and ends on December 31st; a month on
+its first and last day). `precision` is `year`, `month`, or `day`: time of day is not kept. `anchor_date` is the recorded
+document date (3.3) a relative phrase was resolved against, and nothing else is ever used. `temporal_certainty` is the model's
+(`stated`, `hedged`, `unknown`); code only lowers it (`stated` to `hedged` when a resolved expression opens with a hedging
+word) and never raises it. `phrase` is the model's wording of the date, checked to occur in its quote after case-folding and
+normalisation, so it need not match the source's letter case. The phrase has its own evidence: a `source_span` (the source's
+exact words) and an `evidence_link` with role `context`, found by the run that created the revision, possibly in another
+segment than the fact's quote (3.9). `resolver_version` names the deterministic resolver
+(`docs/EXTRACTION.md` section 7) that produced the dates, so a later resolver never silently changes a stored row.
+
+**What the database does not check** (ADR-0017 lists both sides): that `anchor_date` equals the version's recorded document
+date (there is no link between the two; the extract stage supplies the anchor), that `phrase` occurs in its evidence quote, or
+that the dates follow from the phrase. It checks shape and consistency, not the correctness of the resolution.
+
+**Corrected times are not designed here.** Human-corrected temporal evidence belongs to M6. The M5b constraints assume revision
+1, one temporal row per fact, evidence found by the run that created the revision, and the four `basis` values; M6 is expected
+to need a new forward migration for these (ADR-0017, *Deferred: corrected times*).
 
 ### 3.9 `evidence_link`
 
@@ -519,6 +574,12 @@ unique per (fact, span, run). The run that found the evidence is recorded on the
 same fact adds its own link (corroboration) and creates no fact. Triggers require the span to lie in the parse that run
 read (`extract` run -> its parent parse -> the span's segment) and the span's document to belong to the fact's subject.
 The roles `refutes`, `context`, and links from interpretations are not built.
+
+**Implemented (M5b).** The role `context` is used, and only as the evidence of a temporal phrase: a `context` link is named by
+exactly one `fact_temporal` row of the same fact (a composite foreign key), was found by the run that created that
+revision (a trigger), and may exist for no other purpose (a deferred check). A fact still needs at least one `supports` link
+(a `context` link is not support). The unique key of a link now includes the role, because one span can both support a fact
+and be its time. The roles `refutes` and links from interpretations are not built.
 
 ### 3.10 `ai_interpretation`
 
@@ -634,6 +695,11 @@ set together and only on a `succeeded` run. CHECK constraints require the model 
 `model_output_invalid`. The guard trigger keeps the identity columns immutable and the heartbeat monotonic; the live-run
 uniqueness includes parent, provider, and model, so the same extraction is one run while another model or parse is a
 new one. The lease is measured from `coalesce(heartbeat_at, started_at)` (ADR-0013 amendment).
+
+**Implemented (M5b).** The `extract` stage's component is now `extract_facts` (prompt `extract_facts` v1), so a new extraction of
+a version that M5a extracted under `extract_conditions` is a new run beside the old one (the unique key of a live run
+includes the component). No column, stage, or error code was added. A run queued under the old component and not yet started
+fails `component_unavailable` and is asked for again.
 
 ### 3.15 `ai_invocation` and `prompt_version`
 

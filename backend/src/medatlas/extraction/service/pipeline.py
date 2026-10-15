@@ -8,7 +8,8 @@ transaction open. The evaluation harness runs this same function over its golden
 what is measured is what runs.
 
 All or nothing for a run: if any group of segments gets no usable reply, the whole run fails, so an
-incomplete extraction is never mistaken for "no conditions found".
+incomplete extraction is never mistaken for "no conditions found". One call reads one group and
+returns conditions, observations, and medication statements together (one run, one prompt version).
 """
 
 from collections import Counter
@@ -20,11 +21,17 @@ from medatlas.ai.service import structured_output
 from medatlas.ai.type.invocation import Invocation, InvocationOutcome, StructuredResult
 from medatlas.ai.type.provider import Provider
 from medatlas.document.type.segment import Segment
-from medatlas.extraction.service.prompt import EXTRACT_CONDITIONS_V1
+from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
 from medatlas.extraction.service.selector import select_groups
 from medatlas.extraction.service.validation import ProposalValidator, Seen
-from medatlas.extraction.type.extraction import ConditionExtraction
-from medatlas.fact.type.fact import ConditionToRecord
+from medatlas.extraction.type.extraction import FactExtraction
+from medatlas.extraction.type.temporal import Anchor
+from medatlas.fact.type.fact import (
+    ConditionToRecord,
+    FactToRecord,
+    MedicationToRecord,
+    ObservationToRecord,
+)
 from medatlas.platform.db import Database
 
 
@@ -32,11 +39,23 @@ from medatlas.platform.db import Database
 class PipelineResult:
     """Everything that survived validation, and how much did not."""
 
-    conditions: tuple[ConditionToRecord, ...]
+    facts: tuple[FactToRecord, ...]  # in the order extracted: per group, conditions first
     proposals: int
     rejected: int
     rejection_counts: Mapping[str, int]  # reason code -> how many proposals, never their words
     invocations: tuple[Invocation, ...]
+
+    @property
+    def conditions(self) -> tuple[ConditionToRecord, ...]:
+        return tuple(f for f in self.facts if isinstance(f, ConditionToRecord))
+
+    @property
+    def observations(self) -> tuple[ObservationToRecord, ...]:
+        return tuple(f for f in self.facts if isinstance(f, ObservationToRecord))
+
+    @property
+    def medications(self) -> tuple[MedicationToRecord, ...]:
+        return tuple(f for f in self.facts if isinstance(f, MedicationToRecord))
 
 
 class UnusableReplyError(Exception):
@@ -55,22 +74,26 @@ def run_pipeline(
     subject_id: UUID,
     segments: Sequence[Segment],
     run_id: UUID | None,
+    anchor: Anchor | None = None,
     before_call: Callable[[], None] | None = None,
     max_attempts: int = structured_output.DEFAULT_MAX_ATTEMPTS,
 ) -> PipelineResult:
-    """Extract the conditions of a parse. Raises `UnusableReplyError` or `ExtractionLimitError`."""
+    """Extract the facts of a parse. Raises `UnusableReplyError` or `ExtractionLimitError`.
+
+    `anchor` is the recorded document date, the only thing a relative time is resolved against.
+    """
     seen: set[Seen] = set()
-    conditions: list[ConditionToRecord] = []
+    facts: list[FactToRecord] = []
     invocations: list[Invocation] = []
     reasons: Counter[str] = Counter()
     proposals = 0
     rejected = 0
     for group in select_groups(segments):
-        validator = ProposalValidator(subject_id, group, seen)
-        result: StructuredResult[ConditionExtraction] = structured_output.generate(
+        validator = ProposalValidator(subject_id, group, seen, anchor)
+        result: StructuredResult[FactExtraction] = structured_output.generate(
             db,
             provider,
-            EXTRACT_CONDITIONS_V1,
+            EXTRACT_FACTS_V1,
             {"note": group.note},
             input_ids=group.segment_ids,
             max_attempts=max_attempts,
@@ -81,12 +104,13 @@ def run_pipeline(
         invocations.extend(result.invocations)
         if result.outcome not in {"ok", "domain_invalid"} or result.value is None:
             raise UnusableReplyError(result.outcome, result.final.reason_codes)
-        conditions.extend(validator.accepted)
-        proposals += len(result.value.conditions)
+        facts.extend(validator.accepted)
+        reply = result.value
+        proposals += len(reply.conditions) + len(reply.observations) + len(reply.medications)
         rejected += len(result.rejections)
         reasons.update(r.reason_code for r in result.rejections)
     return PipelineResult(
-        conditions=tuple(conditions),
+        facts=tuple(facts),
         proposals=proposals,
         rejected=rejected,
         rejection_counts=dict(sorted(reasons.items())),

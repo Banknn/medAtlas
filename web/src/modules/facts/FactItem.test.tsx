@@ -2,7 +2,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setLanguage } from "@/core/i18n";
 import { expectNoAxeViolations } from "@/core/test/a11y";
-import { fact, factEvidence } from "@/core/test/fixtures";
+import {
+  fact,
+  factEvidence,
+  medicationFact,
+  observationFact,
+  temporal,
+} from "@/core/test/fixtures";
 import { FactItem } from "./FactItem";
 
 function renderFact(overrides: Parameters<typeof fact>[0] = {}) {
@@ -158,5 +164,178 @@ describe("FactItem", () => {
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByText("View source"));
     await expectNoAxeViolations(container);
+  });
+});
+
+describe("FactItem: an observation", () => {
+  function renderObservation(overrides: Parameters<typeof observationFact>[0] = {}) {
+    return render(
+      <ul>
+        <FactItem fact={observationFact(overrides)} />
+      </ul>,
+    );
+  }
+
+  it("shows the name, the value and unit as written, and what the document states beside them", () => {
+    renderObservation();
+    expect(screen.getByText("Observation")).toBeInTheDocument();
+    expect(screen.getByText("Haemoglobin", { selector: "p" })).toBeInTheDocument();
+    const value = screen.getByText("118").closest("p");
+    expect(value).toHaveTextContent("118");
+    expect(value).toHaveTextContent("g/L");
+    expect(screen.getByText("Reference range as stated").nextElementSibling).toHaveTextContent(
+      "120 - 155",
+    );
+    expect(screen.getByText("Flag as stated").nextElementSibling).toHaveTextContent("Low");
+  });
+
+  it("shows a value that is not a number exactly as the document writes it", () => {
+    renderObservation({
+      name: "Blood pressure",
+      value_text: "148/92",
+      value_numeric: null,
+      unit: "mmHg",
+      reference_range: null,
+      flag: null,
+    });
+    expect(screen.getByText("148/92")).toBeInTheDocument();
+    expect(screen.queryByText("Reference range as stated")).not.toBeInTheDocument();
+    expect(screen.queryByText("Flag as stated")).not.toBeInTheDocument();
+  });
+
+  it("shows a value with no unit without inventing one", () => {
+    renderObservation({ name: "Blood cultures", value_text: "no growth", unit: null });
+    expect(screen.getByText("no growth")).toBeInTheDocument();
+    expect(screen.queryByText("Unit as written")).not.toBeInTheDocument();
+  });
+
+  it("shows when it was measured, and keeps the three provenance labels", () => {
+    renderObservation();
+    expect(screen.getByText("Mar 4, 2024")).toBeInTheDocument();
+    expect(screen.getByText("AI-extracted")).toBeInTheDocument();
+    expect(screen.getByText("Unverified")).toBeInTheDocument();
+    expect(screen.getByText("Stated")).toBeInTheDocument();
+  });
+
+  it("shows where the time is stated, as its own passage, when the source is opened", async () => {
+    const { container } = renderObservation();
+    await userEvent.click(screen.getByText("View source"));
+    expect(screen.getByText("Where the time is stated")).toBeInTheDocument();
+    const marks = [...container.querySelectorAll("mark")].map((m) => m.textContent);
+    expect(marks).toContain("Haemoglobin 118 g/L 120 - 155 Low");
+    expect(marks).toContain("Collected 2024-03-04");
+    // The quote shown under "From the document" is the fact's own, never the time's.
+    expect(
+      screen.getByText("Haemoglobin 118 g/L 120 - 155 Low", { selector: "q" }),
+    ).toBeInTheDocument();
+  });
+
+  it("counts places and extractions only from what supports the fact, not from its time", async () => {
+    renderObservation();
+    await userEvent.click(screen.getByText("View source"));
+    expect(screen.queryByText(/Found in \d+ places/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Found by \d+ extractions/)).not.toBeInTheDocument();
+  });
+
+  it("shows no time passage when the document gave no time", async () => {
+    renderObservation({
+      temporal: temporal({
+        basis: "not_stated",
+        certainty: "unknown",
+        phrase: null,
+        phrase_evidence_id: null,
+        start: null,
+        end: null,
+        precision: null,
+      }),
+      evidence: [observationFact().evidence[0] as ReturnType<typeof factEvidence>],
+    });
+    await userEvent.click(screen.getByText("View source"));
+    expect(screen.queryByText("Where the time is stated")).not.toBeInTheDocument();
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderObservation();
+    await expectNoAxeViolations(container);
+  });
+
+  it("reads in Thai", async () => {
+    await setLanguage("th");
+    renderObservation();
+    expect(screen.getByText("ผลการวัดหรือการตรวจ")).toBeInTheDocument();
+    expect(screen.getByText("ช่วงอ้างอิงตามที่ระบุ")).toBeInTheDocument();
+  });
+});
+
+describe("FactItem: a medication statement", () => {
+  function renderMedication(overrides: Parameters<typeof medicationFact>[0] = {}) {
+    return render(
+      <ul>
+        <FactItem fact={medicationFact(overrides)} />
+      </ul>,
+    );
+  }
+
+  it("says it is not an order, and shows dose, route, frequency, and status as stated", () => {
+    renderMedication();
+    expect(screen.getByText("Medication statement")).toBeInTheDocument();
+    expect(screen.getByText("Not an order.")).toBeInTheDocument();
+    expect(screen.getByText("Dose as stated").nextElementSibling).toHaveTextContent("500 mg");
+    expect(screen.getByText("Route as stated").nextElementSibling).toHaveTextContent("orally");
+    expect(screen.getByText("Frequency as stated").nextElementSibling).toHaveTextContent(
+      "twice daily",
+    );
+    expect(screen.getByText("Use as stated").nextElementSibling).toHaveTextContent(
+      "Taking, from the words “resumed”",
+    );
+  });
+
+  it("says the document does not say whether a medicine is taken, instead of guessing", () => {
+    renderMedication({ status: null, status_text: null });
+    expect(screen.getByText("Use as stated").nextElementSibling).toHaveTextContent(
+      "The document does not say whether it is being taken",
+    );
+    expect(screen.queryByText(/Taking|Stopped|Planned/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["stopped", "Stopped, from the words “held”", "held"],
+    ["planned", "Planned, from the words “to start”", "to start"],
+  ] as const)("says a %s medicine in those words", (status, shown, words) => {
+    renderMedication({ status, status_text: words });
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
+  it("leaves out a dose, route, or frequency the document does not give", () => {
+    renderMedication({ dose: null, route: null, frequency: null });
+    expect(screen.queryByText("Dose as stated")).not.toBeInTheDocument();
+    expect(screen.queryByText("Route as stated")).not.toBeInTheDocument();
+    expect(screen.queryByText("Frequency as stated")).not.toBeInTheDocument();
+  });
+
+  it("offers nothing to order, change, or calculate", () => {
+    renderMedication();
+    expect(
+      screen.queryByRole("button", { name: /order|prescribe|dose|convert|calculate/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+  });
+
+  it("says a negated statement is negated, in the same words as for a condition", () => {
+    renderMedication({ polarity: "negated", status: "taking", status_text: "taking" });
+    expect(screen.getByText("Negated · About the subject · Current")).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderMedication();
+    await expectNoAxeViolations(container);
+  });
+
+  it("reads in Thai", async () => {
+    await setLanguage("th");
+    renderMedication();
+    expect(screen.getByText("ข้อความเกี่ยวกับยา")).toBeInTheDocument();
+    expect(screen.getByText("ไม่ใช่คำสั่งใช้ยา.")).toBeInTheDocument();
   });
 });

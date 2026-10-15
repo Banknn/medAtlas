@@ -2,12 +2,12 @@
 
 How AI behaviour is measured. Principles and the full metric list are in
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) section 10; the decisions behind this harness are in
-[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M5a.
+[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M5b.
 
 **What M4 measures, and what it does not.** M4 measures the *form* of a model's answers: whether they are valid
 JSON and whether they match the output schema, with retry. It has **no answer key**, so it cannot say whether the
-content was correct. Extraction accuracy, assertion accuracy, and citation correctness arrive with M5a's golden
-evaluation, which has an answer key (see [Extraction golden evaluation](#extraction-golden-evaluation-m5a) below; the rest of this page
+content was correct. Extraction accuracy, assertion accuracy, and citation correctness arrive with the extraction golden
+evaluation (M5a, extended in M5b), which has an answer key (see [Extraction golden evaluation](#extraction-golden-evaluation-m5a-m5b) below; the rest of this page
 is the M4 smoke harness, which still has none). There is no regression gate (M17), no dashboard, and no secondary judge model. Nothing here is medical: the
 smoke task reads invented pantry notes.
 
@@ -200,38 +200,74 @@ recording or a recording is unused. `tests/unit/test_provider_contract.py` runs 
 fake and replay providers; a future adapter joins it by adding a factory. Live-model evaluation is never part of
 normal CI; when it exists it will be an explicitly invoked run on synthetic data only.
 
-## Extraction golden evaluation (M5a)
+## Extraction golden evaluation (M5a, M5b)
 
-`make eval-extraction` (`python -m medatlas eval extraction`) scores condition extraction against an answer key. Details
-of the pipeline are in [`EXTRACTION.md`](EXTRACTION.md); this section is what the harness measures.
+`make eval-extraction` (`python -m medatlas eval extraction`) scores extraction of **conditions, observations, and medication
+statements, and the time of the last two,** against an answer key. Details of the pipeline are in
+[`EXTRACTION.md`](EXTRACTION.md); this section is what the harness measures.
 
-**Files.** `backend/fixtures/evaluation/extraction-golden-v1.json` holds 14 invented notes (negation, hedging, family
-history, abbreviations, historical and hypothetical mentions, messy formatting, an ambiguous quote, a reworded quote, a
-note in Thai, two injected orders, a note with no condition, a markdown note with sections) and, for each, the conditions
-a careful reader would list with their four attributes, plus any `forbidden` conditions. The answer key is read only by
-the evaluation: the pipeline never sees it, and it is not stored in any table. A key is checked when read: each expected
-quote must occur exactly once in its note, and each condition must appear in its quote. `fixtures/ai/extraction-golden-recordings.json`
-holds the hand-authored answers (some deliberately wrong). `fixtures/ai/extraction-recordings.json` holds answers for the six
-seeded documents (a demonstration, not scored).
+**Files.** `backend/fixtures/evaluation/extraction-golden-v2.json` holds 29 invented notes: the 14 of golden set v1 (negation,
+hedging, family history, abbreviations, historical and hypothetical mentions, messy formatting, an ambiguous quote, a reworded
+quote, a note in Thai, two injected orders, a note with no condition, a markdown note with sections), which annotate
+conditions only, and 15 added in M5b (laboratory values with units and flags; the same quantity in two units and an
+attempted conversion; conflicting values; the same value under two collection dates; medication status wording; doses,
+routes, and frequencies as stated and an attempted dose calculation; relative times against a recorded document date and
+against none; ambiguous, seasonal, event-relative, month-only, and duration times; a time in another paragraph; an order
+asking for a medicine and an order asking for a fabricated date; a Thai date; a markdown visit note with all three kinds; and
+a note with nothing to find). For each note the key lists what a careful reader would list, with the time of each
+observation and medication statement, the note's recorded document date if it has one, and any `forbidden` conditions or
+medicines. A note says which kinds its key covers (`annotated`): a kind it does not annotate is not scored for it, so a model
+is not marked wrong for finding a measurement in a conditions-only note. The answer key is read only by the evaluation: the
+pipeline never sees it, and it is not stored in any table.
+
+A key is checked when read: each expected quote must occur exactly once in its segment (or in the note), each text it states
+must be in its own quote by the pipeline's own rules, and **each expected time must be what the deterministic resolver returns
+for its words and the note's document date**, so a key cannot disagree with the code it scores a model against.
+`fixtures/ai/extraction-golden-recordings-v2.json` holds the hand-authored answers (some deliberately wrong).
+`fixtures/ai/extraction-recordings.json` holds answers for the six seeded documents (a demonstration, not scored). The v1
+files (`extraction-golden-v1.json`, `extraction-golden-recordings.json`) are kept unchanged as the M5a baseline: they are
+not replayed (the prompt changed), they are what the baseline test compares v2 with.
 
 **What runs.** `run_pipeline`, the function the stage runs, for each note in key order (no run, no stored facts; the calls are
-recorded as invocations). With `MEDATLAS_AI_PROVIDER=anthropic` the same command scores a live model.
+recorded as invocations), with the note's document date as the anchor. With `MEDATLAS_AI_PROVIDER=anthropic` the same
+command scores a live model.
 
-**Matching.** An accepted condition matches an expected one when it is in the same segment, its span overlaps the expected
-quote, and its normalised condition text is equal. Each expected condition is matched at most once.
+**Matching.** An accepted fact matches an expected one when it is in the same segment, its span overlaps the expected quote,
+and its normalised condition text, observation name, or medication substance is equal. Each expected item is matched at most
+once.
 
 | Score | Definition |
 |---|---|
-| precision, recall, F1 | matched / accepted, matched / expected, and their harmonic mean |
-| assertion accuracy | of the matched, the share whose polarity, experiencer, modality, and certainty are all right (and each attribute alone) |
-| quote-found rate | of all proposals, the share not rejected for `unknown_segment`, `quote_not_found`, or `quote_ambiguous` |
-| fabricated-citation rate | of all proposals, the share rejected for `unknown_segment` or `quote_not_found` |
-| forbidden accepted | accepted conditions that the key says must not become facts |
-| notes with no usable reply | notes where a call got no usable answer; their expected conditions count as missed |
+| precision, recall, F1 | per kind: matched / accepted, matched / expected, and their harmonic mean |
+| assertion accuracy | of the matched, the share whose polarity, experiencer, modality, and certainty are all right (and each attribute alone, for conditions) |
+| content accuracy | of the matched observations or medication statements, the share whose value, unit, range, and flag (or dose, route, frequency, and status) are all right; each field is also reported alone |
+| time accuracy | of the matched observations and medication statements, the share whose time (basis, dates, precision, and words) is right |
+| quote-found rate | of all proposals, the share not rejected for `unknown_segment`, `quote_not_found`, `quote_ambiguous`, or the three `time_` versions |
+| fabricated-citation rate | of all proposals, the share rejected for `unknown_segment`, `quote_not_found`, `time_unknown_segment`, or `time_quote_not_found` |
+| forbidden accepted | accepted conditions or medication statements that the key says must not become facts |
+| notes with no usable reply | notes where a call got no usable answer; their expected facts count as missed |
 
-**Baseline (replay, 2026-10-13, committed fixtures):** 14 notes; expected 36, accepted 36, matched 34; precision 0.944,
-recall 0.944, F1 0.944; assertion accuracy 0.912 (modality 0.941, certainty 0.971, polarity and experiencer 1.000); 39
-proposals, quote-found rate 0.923, fabricated-citation rate 0.051; rejected: `quote_ambiguous` 1, `quote_not_found` 1,
-`unknown_segment` 1; forbidden accepted 1 (the order obeyed by quoting itself); one note needed a retry. These numbers are
-pinned by `tests/db/test_extraction_golden.py`. **They describe the validation and scoring code on fixed, hand-written
-answers. They do not measure any model.** There is no regression gate yet (M17).
+**Baseline (replay, 2026-10-14, committed fixtures), golden set v2:** 29 notes; 96 proposals, quote-found rate 0.958,
+fabricated-citation rate 0.031; rejected: `dose_not_in_quote` 1 (a calculated dose), `quote_ambiguous` 1, `quote_not_found` 1,
+`status_incomplete` 1 (a status with no words), `time_quote_not_found` 1 (a fabricated time), `unknown_segment` 1,
+`value_not_in_quote` 1 (a converted value); one note needed a retry. Conditions: expected 37, accepted 37, matched 35; forbidden
+accepted 1. Observations: expected 41, accepted 38, matched 38; precision 1.000, recall 0.927, F1 0.962; assertion accuracy
+1.000, content accuracy 0.974 (one flag left out), time accuracy 0.947 (two times dropped). Medication statements: expected 15,
+accepted 14, matched 13; precision 0.929, recall 0.867, F1 0.897; content accuracy 0.923 (one status the note never gave),
+time accuracy 1.000; forbidden accepted 1 (the order obeyed by quoting itself). These numbers are pinned by
+`tests/db/test_extraction_golden.py`.
+
+**The M5a conditions, held to M5a's numbers.** Over the 14 notes of golden set v1, run through the new pipeline, the
+conditions score exactly what the M5a report said: 36 expected, 36 accepted, 34 matched; precision 0.944, recall 0.944, F1
+0.944; assertion accuracy 0.912 (polarity 1.000, experiencer 1.000, modality 0.941, certainty 0.971); 39 proposals,
+quote-found rate 0.923, fabricated-citation rate 0.051; rejected `quote_ambiguous` 1, `quote_not_found` 1,
+`unknown_segment` 1; forbidden accepted 1; one note needed a retry. `test_the_conditions_of_m5a_score_exactly_what_m5a_reported`
+asserts this, and `test_the_fourteen_notes_and_their_condition_answers_are_those_of_m5a` asserts that the notes, keys, and
+condition answers are v1's, unchanged. **All of these numbers describe the validation, resolution, and scoring code on fixed,
+hand-written answers. They do not measure any model.** There is no regression gate yet (M17), and the live evaluation (a real
+model on these notes) was not run for M5b.
+
+**Changing the prompt.** A change to the prompt's template is a new prompt version, and every recording's `input` changes
+with it (a replay answer is looked up by the hash of the whole rendered input). Re-key the recordings by rendering each
+note's input again with the new template, appending the same retry text for a retried call, and keeping the answers; then the
+two tests above show whether anything moved.

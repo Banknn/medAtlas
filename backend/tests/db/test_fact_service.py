@@ -10,7 +10,7 @@ from medatlas.fact.service import fact_service
 from medatlas.fact.type.fact import ConditionToRecord, LocatedSpan
 from medatlas.platform.db import Connection, Database
 from medatlas.platform.errors import AppError
-from tests.db.fact_helpers import QUOTE, TEXT, Scene, make_scene, new_span
+from tests.db.fact_helpers import QUOTE, TEXT, Scene, condition_text, make_scene, new_span
 from tests.db.helpers import new_extract_run, new_run, new_segment
 
 
@@ -29,12 +29,12 @@ def condition(scene: Scene, quote: str = QUOTE, **changes: object) -> ConditionT
 
 def record(db: Database, scene: Scene, *conditions: ConditionToRecord, run: UUID | None = None):  # type: ignore[no-untyped-def]
     with db.transaction() as conn:
-        return fact_service.record_extracted_conditions(
+        return fact_service.record_extracted_facts(
             conn,
             subject_id=scene.subject,
             document_version_id=scene.version,
             run_id=run or scene.run,
-            conditions=conditions,
+            facts=conditions,
         )
 
 
@@ -90,7 +90,7 @@ def test_several_conditions_are_recorded_in_the_order_given(db: Database, scene:
     page = fact_service.list_facts_for_version(
         db, scene.document, scene.version, limit=10, cursor=None
     )
-    assert [f.condition_text for f in page.items] == ["type 2 diabetes mellitus", "chest pain"]
+    assert [condition_text(f) for f in page.items] == ["type 2 diabetes mellitus", "chest pain"]
 
 
 # --- idempotent re-extraction -------------------------------------------------------------------
@@ -219,7 +219,7 @@ def test_a_fact_is_listed_with_origin_state_certainty_and_where_it_came_from(
         "hedged",
     )
     assert (fact.polarity, fact.experiencer, fact.modality) == ("affirmed", "subject", "actual")
-    assert (fact.condition_text, fact.revision_number, fact.fact_type) == (QUOTE, 1, "condition")
+    assert (condition_text(fact), fact.revision_number, fact.fact_type) == (QUOTE, 1, "condition")
     assert (fact.producer.run_id, fact.producer.provider, fact.producer.model) == (
         scene.run,
         "replay",
@@ -237,7 +237,7 @@ def test_a_version_lists_only_the_facts_evidenced_in_it(db: Database, scene: Sce
     mine = fact_service.list_facts_for_version(
         db, scene.document, scene.version, limit=10, cursor=None
     )
-    assert [f.condition_text for f in mine.items] == [QUOTE]
+    assert [condition_text(f) for f in mine.items] == [QUOTE]
 
 
 def test_facts_are_paged_in_a_stable_order(db: Database, scene: Scene) -> None:
@@ -245,12 +245,12 @@ def test_facts_are_paged_in_a_stable_order(db: Database, scene: Scene) -> None:
     first = fact_service.list_facts_for_version(
         db, scene.document, scene.version, limit=1, cursor=None
     )
-    assert [f.condition_text for f in first.items] == ["type 2 diabetes mellitus"]
+    assert [condition_text(f) for f in first.items] == ["type 2 diabetes mellitus"]
     assert first.next_cursor == "1"
     second = fact_service.list_facts_for_version(
         db, scene.document, scene.version, limit=1, cursor=first.next_cursor
     )
-    assert [f.condition_text for f in second.items] == ["chest pain"]
+    assert [condition_text(f) for f in second.items] == ["chest pain"]
     assert second.next_cursor is None
 
 
@@ -353,12 +353,12 @@ def test_the_same_wording_in_another_document_of_the_subject_is_a_separate_fact(
     start = TEXT.index(QUOTE)
     cited = replace(condition(first), span=LocatedSpan(segment, start, start + len(QUOTE), QUOTE))
     with db.transaction() as tx:
-        result = fact_service.record_extracted_conditions(
+        result = fact_service.record_extracted_facts(
             tx,
             subject_id=first.subject,
             document_version_id=version,
             run_id=run,
-            conditions=[cited],
+            facts=[cited],
         )
     assert (result.created, result.corroborated) == (1, 0)
     assert count(first, "fact") == 2

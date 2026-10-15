@@ -23,36 +23,42 @@
   "documents": [
     {
       "file": "documents/discharge-summary-syn-0001.txt",
+      "document_date": { "value": "2024-03-09", "precision": "day" },
       "document_type": "discharge_summary",
       "source_description": "Synthetic discharge summary, Example General Hospital",
       "subject": "syn-0001"
     },
     {
       "file": "documents/lab-report-syn-0001.txt",
+      "document_date": { "value": "2024-03-18", "precision": "day" },
       "document_type": "lab_report",
       "source_description": "Synthetic laboratory report, Example General Hospital",
       "subject": "syn-0001"
     },
     {
       "file": "documents/progress-note-syn-0002.md",
+      "document_date": { "value": "2024-05-21", "precision": "day" },
       "document_type": "note",
       "source_description": "Synthetic outpatient progress note, Riverside Example Clinic",
       "subject": "syn-0002"
     },
     {
       "file": "documents/referral-letter-syn-0002.txt",
+      "document_date": { "value": "2024-06-18", "precision": "day" },
       "document_type": "letter",
       "source_description": "Synthetic referral letter, Riverside Example Clinic",
       "subject": "syn-0002"
     },
     {
       "file": "documents/clinic-note-syn-0003.md",
+      "document_date": { "value": "2024-09-10", "precision": "day" },
       "document_type": "note",
       "source_description": "Synthetic follow-up note, Lakeside Example Practice",
       "subject": "syn-0003"
     },
     {
       "file": "documents/unattributed-discharge-summary.txt",
+      "document_date": { "value": "2024-07-05", "precision": "day" },
       "document_type": "discharge_summary",
       "source_description": "Synthetic discharge summary whose subject is not stated",
       "subject": null

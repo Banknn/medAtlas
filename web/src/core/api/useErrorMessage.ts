@@ -20,6 +20,7 @@ const problemKeys = {
   reason_required: "errors.problem.reason_required",
   subject_unchanged: "errors.problem.subject_unchanged",
   invalid_birth_date: "errors.problem.invalid_birth_date",
+  invalid_document_date: "errors.problem.invalid_document_date",
   stored_content_unavailable: "errors.problem.stored_content_unavailable",
   subject_required: "errors.problem.subject_required",
   parse_required: "errors.problem.parse_required",

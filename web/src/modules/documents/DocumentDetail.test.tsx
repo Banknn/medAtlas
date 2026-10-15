@@ -144,6 +144,28 @@ describe("DocumentDetail: the document and its versions", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("shows each version's document date as recorded, or says none was", async () => {
+    serve({
+      document: document({
+        version_count: 2,
+        latest_version: version({ id: "v-2", version_number: 2 }),
+      }),
+      versions: [
+        version({
+          id: "v-1",
+          version_number: 1,
+          document_date: { value: "2024-03-04", precision: "day" },
+        }),
+        version({ id: "v-2", version_number: 2, original_filename: "second.txt" }),
+      ],
+    });
+    renderWithProviders(<DocumentDetail documentId="d-1" />);
+    const versions = await screen.findByRole("list", { name: /Versions of this document/ });
+    const [first, second] = within(versions).getAllByRole("listitem");
+    expect(first).toHaveTextContent("Document date: Mar 4, 2024");
+    expect(second).toHaveTextContent("Document date: Not recorded");
+  });
+
   it("explains an unknown document and links back to the list", async () => {
     server.use(
       http.get(DOCUMENT, () =>
@@ -335,7 +357,7 @@ describe("DocumentDetail: reassigning an assigned document", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "This document already has extracted conditions, so its subject can no longer be changed.",
+      "This document already has extracted facts, so its subject can no longer be changed.",
     );
     expect(alert).not.toHaveTextContent("Server wording");
     expect(state.document.subject_display_label).toBe("SYN-0001"); // unchanged

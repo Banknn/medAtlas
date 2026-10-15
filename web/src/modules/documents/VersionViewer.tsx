@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
 import { ProblemError } from "@/core/api/problem";
-import { formatDateTime } from "@/core/format";
+import { formatDateTime, formatPartialDate } from "@/core/format";
 import { useParseRuns, useSegments, useVersion } from "./hooks";
 import { ParseHistory } from "./ParseHistory";
 import { ParseStatus } from "./ParseStatus";
@@ -88,6 +88,11 @@ export function VersionViewer({
       />
       <div className={styles.layout}>
         <div className={styles.main}>
+          <p className={styles.caption}>
+            {version.data.document_date
+              ? t("viewer.documentDate", { date: formatPartialDate(version.data.document_date) })
+              : t("viewer.noDocumentDate")}
+          </p>
           {runs.isPending ? (
             <LoadingState label={t("processing.history.loading")} />
           ) : runs.isError ? (

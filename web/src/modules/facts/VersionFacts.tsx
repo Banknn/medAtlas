@@ -1,19 +1,23 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
+import type { FactType } from "./api";
 import { ExtractionPanel } from "./ExtractionPanel";
 import { extractionState } from "./extractionState";
 import { FactList } from "./FactList";
+import { FactTypeFilter } from "./FactTypeFilter";
 import { useExtractionRuns, useFacts, useSubjectState } from "./hooks";
 import styles from "./VersionFacts.module.css";
 
 /**
- * What a version says about conditions: the extraction status (and the action that fits it), then
- * the conditions found. Every condition is shown as an unverified suggestion with the words it
- * came from. The list is read from stored facts, so it is the same whether the run was a moment
- * ago or last week, and it is refreshed when an extraction finishes.
+ * What a version says: the extraction status (and the action that fits it), then the facts found:
+ * conditions, observations, and medication statements. Every fact is shown as an unverified
+ * suggestion with the words it came from. The list is read from stored facts, so it is the same
+ * whether the run was a moment ago or last week, and it is refreshed when an extraction finishes.
+ * It can be limited to one kind, which the server does (so paging counts only that kind).
  */
 export function VersionFacts({
   documentId,
@@ -29,8 +33,10 @@ export function VersionFacts({
   const subjectState = useSubjectState(documentId);
   const runs = useExtractionRuns(documentId, versionId);
   const state = extractionState(runs.data ?? []);
+  const [factType, setFactType] = useState<FactType | undefined>(undefined);
   const facts = useFacts(documentId, versionId, state.latestSucceeded?.id, {
     enabled: !runs.isPending,
+    factType,
   });
   const items = facts.data?.pages.flatMap((page) => page.items) ?? [];
   const subjectAssigned = subjectState.data ? subjectState.data === "assigned" : undefined;
@@ -54,6 +60,10 @@ export function VersionFacts({
       <section aria-labelledby="facts-heading" className={styles.section}>
         <h2 id="facts-heading">{t("facts.heading")}</h2>
         <p className={styles.intro}>{t("facts.intro")}</p>
+        {/* Offered once there is something to filter, and kept while a filter is chosen. */}
+        {state.latestSucceeded || items.length > 0 || factType !== undefined ? (
+          <FactTypeFilter value={factType} onChange={setFactType} />
+        ) : null}
 
         {facts.isPending ? (
           <LoadingState label={t("facts.loading")} />
@@ -64,6 +74,11 @@ export function VersionFacts({
             <p role="status" className={styles.pending}>
               {t("facts.pending")}
             </p>
+          ) : factType !== undefined && state.latestSucceeded ? (
+            <EmptyState
+              title={t("facts.emptyFiltered.title")}
+              description={t("facts.emptyFiltered.description")}
+            />
           ) : state.latestSucceeded ? (
             <EmptyState
               title={t("facts.emptyAfterRun.title")}

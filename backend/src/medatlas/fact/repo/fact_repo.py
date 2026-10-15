@@ -7,10 +7,20 @@ fact's evidence *is* a place in a document.
 """
 
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from medatlas.fact.type.fact import Fact, FactEvidence, FactProducer
+from medatlas.fact.type.fact import (
+    ConditionContent,
+    Fact,
+    FactEvidence,
+    FactProducer,
+    MedicationContent,
+    ObservationContent,
+    Temporal,
+    TemporalToRecord,
+)
 from medatlas.platform.db import Connection
 
 # --- writing -------------------------------------------------------------------------------------
@@ -26,45 +36,125 @@ def find_by_key(conn: Connection, subject_id: UUID, proposal_key: str) -> UUID |
 
 
 def insert_fact(
-    conn: Connection, *, subject_id: UUID, run_id: UUID, proposal_key: str
+    conn: Connection, *, subject_id: UUID, run_id: UUID, proposal_key: str, fact_type: str
 ) -> UUID | None:
-    """Create a condition fact, or return None if an equivalent one was stored meanwhile."""
+    """Create a fact of this type, or return None if an equivalent one was stored meanwhile."""
     row = conn.execute(
         """
         INSERT INTO fact (subject_id, fact_type, origin, processing_run_id, proposal_key)
-        VALUES (%s, 'condition', 'ai_extracted', %s, %s)
+        VALUES (%s, %s, 'ai_extracted', %s, %s)
         ON CONFLICT (subject_id, proposal_key) DO NOTHING
         RETURNING id
         """,
-        (subject_id, run_id, proposal_key),
+        (subject_id, fact_type, run_id, proposal_key),
     ).fetchone()
     return row["id"] if row else None
 
 
-def insert_condition_revision(
+def insert_revision(
     conn: Connection,
     *,
     fact_id: UUID,
+    fact_type: str,
     run_id: UUID,
     polarity: str,
     experiencer: str,
     modality: str,
     certainty: str,
-    condition_text: str,
 ) -> None:
-    """Revision 1 of a condition: the original proposal as validated, with its typed content."""
+    """Revision 1 of a fact: the original proposal as validated, with its assertion attributes."""
     conn.execute(
         """
         INSERT INTO fact_revision
             (fact_id, revision_number, fact_type, polarity, experiencer, modality, certainty,
              created_by_run_id)
-        VALUES (%s, 1, 'condition', %s, %s, %s, %s, %s)
+        VALUES (%s, 1, %s, %s, %s, %s, %s, %s)
         """,
-        (fact_id, polarity, experiencer, modality, certainty, run_id),
+        (fact_id, fact_type, polarity, experiencer, modality, certainty, run_id),
     )
+
+
+def insert_condition_content(conn: Connection, *, fact_id: UUID, condition_text: str) -> None:
     conn.execute(
         "INSERT INTO fact_condition (fact_id, revision_number, condition_text) VALUES (%s, 1, %s)",
         (fact_id, condition_text),
+    )
+
+
+def insert_observation_content(
+    conn: Connection,
+    *,
+    fact_id: UUID,
+    name: str,
+    value_text: str,
+    value_numeric: Decimal | None,
+    unit: str | None,
+    reference_range: str | None,
+    flag: str | None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO fact_observation
+            (fact_id, revision_number, name, value_text, value_numeric, unit, reference_range,
+             flag)
+        VALUES (%s, 1, %s, %s, %s, %s, %s, %s)
+        """,
+        (fact_id, name, value_text, value_numeric, unit, reference_range, flag),
+    )
+
+
+def insert_medication_content(
+    conn: Connection,
+    *,
+    fact_id: UUID,
+    substance: str,
+    dose: str | None,
+    route: str | None,
+    frequency: str | None,
+    status: str | None,
+    status_text: str | None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO fact_medication_statement
+            (fact_id, revision_number, substance, dose, route, frequency, status, status_text)
+        VALUES (%s, 1, %s, %s, %s, %s, %s, %s)
+        """,
+        (fact_id, substance, dose, route, frequency, status, status_text),
+    )
+
+
+def insert_temporal(
+    conn: Connection,
+    *,
+    fact_id: UUID,
+    fact_type: str,
+    temporal: TemporalToRecord,
+    phrase_evidence_id: UUID | None,
+) -> None:
+    """The time of revision 1 of an observation or a medication statement."""
+    conn.execute(
+        """
+        INSERT INTO fact_temporal
+            (fact_id, revision_number, fact_type, basis, phrase, phrase_evidence_id,
+             temporal_certainty, start_date, end_date, precision, anchor_date, anchor_precision,
+             resolver_version)
+        VALUES (%s, 1, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            fact_id,
+            fact_type,
+            temporal.basis,
+            temporal.phrase,
+            phrase_evidence_id,
+            temporal.certainty,
+            temporal.start,
+            temporal.end,
+            temporal.precision,
+            temporal.anchor_start,
+            temporal.anchor_precision,
+            temporal.resolver_version,
+        ),
     )
 
 
@@ -92,32 +182,65 @@ def get_or_create_span(
     return span_id
 
 
-def insert_evidence(conn: Connection, *, fact_id: UUID, span_id: UUID, run_id: UUID) -> None:
-    """Record that this run found this fact in this span (once per run, however often asked)."""
-    conn.execute(
+def insert_evidence(
+    conn: Connection, *, fact_id: UUID, span_id: UUID, run_id: UUID, role: str = "supports"
+) -> UUID:
+    """Record that this run found this fact in this span (once per run and role, however asked).
+
+    Returns the link's id: the role `context` is the evidence of a time, which names the link.
+    """
+    row = conn.execute(
         """
-        INSERT INTO evidence_link (fact_id, source_span_id, processing_run_id)
-        VALUES (%s, %s, %s)
-        ON CONFLICT (fact_id, source_span_id, processing_run_id) DO NOTHING
+        INSERT INTO evidence_link (fact_id, source_span_id, processing_run_id, role)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (fact_id, source_span_id, processing_run_id, role) DO NOTHING
+        RETURNING id
         """,
-        (fact_id, span_id, run_id),
-    )
+        (fact_id, span_id, run_id, role),
+    ).fetchone()
+    if row is None:
+        row = conn.execute(
+            "SELECT id FROM evidence_link WHERE fact_id = %s AND source_span_id = %s "
+            "AND processing_run_id = %s AND role = %s",
+            (fact_id, span_id, run_id, role),
+        ).fetchone()
+    assert row is not None  # noqa: S101  (it was just inserted, or it already existed)
+    link_id: UUID = row["id"]
+    return link_id
 
 
 # --- reading -------------------------------------------------------------------------------------
 
 _FACT_COLUMNS = """
     f.id, f.subject_id, f.fact_type, f.origin, f.verification_state, f.created_at,
-    r.revision_number, r.polarity, r.experiencer, r.modality, r.certainty, c.condition_text,
+    r.revision_number, r.polarity, r.experiencer, r.modality, r.certainty,
+    c.fact_id AS has_condition, c.condition_text,
+    o.fact_id AS has_observation, o.name AS o_name, o.value_text AS o_value_text,
+    o.value_numeric AS o_value_numeric, o.unit AS o_unit,
+    o.reference_range AS o_reference_range, o.flag AS o_flag,
+    m.fact_id AS has_medication, m.substance AS m_substance, m.dose AS m_dose,
+    m.route AS m_route, m.frequency AS m_frequency, m.status AS m_status,
+    m.status_text AS m_status_text,
+    t.fact_id AS has_temporal, t.basis AS t_basis, t.temporal_certainty AS t_certainty,
+    t.phrase AS t_phrase, t.phrase_evidence_id AS t_phrase_evidence_id,
+    t.start_date AS t_start_date, t.end_date AS t_end_date, t.precision AS t_precision,
+    t.anchor_date AS t_anchor_date, t.anchor_precision AS t_anchor_precision,
+    t.resolver_version AS t_resolver_version,
     run.id AS run_id, run.component_name, run.component_version, run.provider, run.model,
     run.finished_at
 """
+# The typed content and the time of the current revision. Each is a left join, so no fact is ever
+# left out of a list because of its type; `to_fact` refuses a fact whose content is missing instead.
 _FACT_JOINS = """
     FROM fact AS f
     JOIN LATERAL (
         SELECT * FROM fact_revision WHERE fact_id = f.id ORDER BY revision_number DESC LIMIT 1
     ) AS r ON true
-    JOIN fact_condition AS c ON c.fact_id = f.id AND c.revision_number = r.revision_number
+    LEFT JOIN fact_condition AS c ON c.fact_id = f.id AND c.revision_number = r.revision_number
+    LEFT JOIN fact_observation AS o ON o.fact_id = f.id AND o.revision_number = r.revision_number
+    LEFT JOIN fact_medication_statement AS m
+        ON m.fact_id = f.id AND m.revision_number = r.revision_number
+    LEFT JOIN fact_temporal AS t ON t.fact_id = f.id AND t.revision_number = r.revision_number
     JOIN processing_run AS run ON run.id = f.processing_run_id
 """
 
@@ -132,9 +255,9 @@ def version_exists(conn: Connection, document_id: UUID, version_id: UUID) -> boo
 
 
 def list_for_version(
-    conn: Connection, version_id: UUID, *, limit: int, offset: int
+    conn: Connection, version_id: UUID, *, limit: int, offset: int, fact_type: str | None = None
 ) -> list[dict[str, Any]]:
-    """Facts with evidence in this version, in the order they were extracted."""
+    """Facts with evidence in this version, in the order they were extracted (one type if asked)."""
     return list(
         conn.execute(
             f"""
@@ -145,10 +268,11 @@ def list_for_version(
                 JOIN segment AS g ON g.id = s.segment_id
                 WHERE e.fact_id = f.id AND g.document_version_id = %s
             )
+            AND (%s::text IS NULL OR f.fact_type = %s::text)
             ORDER BY f.created_at, f.id
             LIMIT %s OFFSET %s
             """,  # noqa: S608  (constant column and join lists, no user input)
-            (version_id, limit, offset),
+            (version_id, fact_type, fact_type, limit, offset),
         ).fetchall()
     )
 
@@ -206,7 +330,54 @@ def has_facts_for_document(conn: Connection, document_id: UUID) -> bool:
     return found
 
 
+def _content(row: dict[str, Any]) -> ConditionContent | ObservationContent | MedicationContent:
+    """The typed content of a fact's current revision. A fact without it is a broken record: the
+    database refuses to store one, so this raises rather than show a fact without its content."""
+    fact_type = row["fact_type"]
+    if fact_type == "condition" and row["has_condition"] is not None:
+        return ConditionContent(condition_text=row["condition_text"])
+    if fact_type == "observation" and row["has_observation"] is not None:
+        return ObservationContent(
+            name=row["o_name"],
+            value_text=row["o_value_text"],
+            value_numeric=row["o_value_numeric"],
+            unit=row["o_unit"],
+            reference_range=row["o_reference_range"],
+            flag=row["o_flag"],
+        )
+    if fact_type == "medication_statement" and row["has_medication"] is not None:
+        return MedicationContent(
+            substance=row["m_substance"],
+            dose=row["m_dose"],
+            route=row["m_route"],
+            frequency=row["m_frequency"],
+            status=row["m_status"],
+            status_text=row["m_status_text"],
+        )
+    raise ValueError(f"fact {row['id']} has no {fact_type} content at its current revision")
+
+
+def _temporal(row: dict[str, Any]) -> Temporal | None:
+    if row["has_temporal"] is None:
+        return None
+    return Temporal(
+        basis=row["t_basis"],
+        certainty=row["t_certainty"],
+        phrase=row["t_phrase"],
+        phrase_evidence_id=row["t_phrase_evidence_id"],
+        start=row["t_start_date"],
+        end=row["t_end_date"],
+        precision=row["t_precision"],
+        anchor_start=row["t_anchor_date"],
+        anchor_precision=row["t_anchor_precision"],
+        resolver_version=row["t_resolver_version"],
+    )
+
+
 def to_fact(row: dict[str, Any], evidence: Sequence[FactEvidence]) -> Fact:
+    temporal = _temporal(row)
+    if row["fact_type"] != "condition" and temporal is None:
+        raise ValueError(f"fact {row['id']} has no temporal context at its current revision")
     return Fact(
         id=row["id"],
         subject_id=row["subject_id"],
@@ -217,7 +388,8 @@ def to_fact(row: dict[str, Any], evidence: Sequence[FactEvidence]) -> Fact:
         polarity=row["polarity"],
         experiencer=row["experiencer"],
         modality=row["modality"],
-        condition_text=row["condition_text"],
+        content=_content(row),
+        temporal=temporal,
         revision_number=row["revision_number"],
         created_at=row["created_at"],
         producer=FactProducer(

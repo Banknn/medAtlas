@@ -13,7 +13,10 @@ invocation recording, payload purge, closed-world id checking, and a minimal eva
 answering, or agent. **M5a (condition extraction) is the first medical use**: sections 5, 6, 10, and 13 carry **Implemented
 (M5a)** notes, with [`EXTRACTION.md`](EXTRACTION.md), [ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md), and
 [ADR-0016](adr/0016-model-provider-and-secrets.md). The one real provider is the Anthropic Messages API through a thin
-standard-library adapter; no framework or SDK is used, and the default provider is the offline replay.
+standard-library adapter; no framework or SDK is used, and the default provider is the offline replay. **M5b extends
+extraction to observations, medication statements, and their time** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md),
+accepted 2026-10-15; sections 5, 6, and 10 carry **Implemented (M5b)** notes): one combined prompt, per-kind validation, a deterministic
+temporal resolver, and a larger golden evaluation.
 
 ---
 
@@ -198,6 +201,15 @@ document_version (parsed segments)
   attach to the subject already assigned to the document. Extraction is refused for an unassigned
   document (DATA-MODEL 3.2a).
 
+**Implemented (M5b).** One prompt (`extract_facts` v1, the successor of `extract_conditions` v1) reads three kinds of statement
+in one reply, because one run uses one prompt version (DATA-MODEL 3.15). The model supplies words, never a date or an offset:
+for a time it quotes the words that state it (which may be in another segment than the fact) and names the date words inside
+them, and **deterministic code resolves them** (`temporal_resolver`: closed grammar, no clock, no default, a relative time only
+against the recorded document date, and anything else `unresolved` with the words kept). Values, units, doses, ranges, flags,
+and status words are the document's own words, each checked to be in its own quote; nothing is converted, calculated, or
+inferred, and a status without the words that state it is rejected. A time that is not in the note rejects the whole
+proposal. Re-extraction stays idempotent and a corroborating run never changes a stored time.
+
 ---
 
 ### 5.3 Inferred facts
@@ -256,6 +268,12 @@ whose proposals the owning module rejected, each recorded by position, layer (`e
 `ai_invocation_rejection`, never by its words; the calling module judges each proposal on its own (a closed-world check of
 the segment label, a quote that must occur exactly once, a condition that must appear in its own quote), so one bad
 proposal does not discard the good ones. A `domain_invalid` call is not retried.
+
+**Implemented (M5b).** The domain layer now checks, per proposal and in codes: each text the proposal states is in its own
+quote (a value, unit, flag, dose, and status words as whole tokens, so `1` is not found in `118` and `g/L` not in `mg/L`),
+a status comes with its words, and a time's quote and date words are in the note (`time_unknown_segment`,
+`time_quote_not_found`, `time_quote_ambiguous`, `time_expression_not_in_quote`). The reason codes are listed in
+[`EXTRACTION.md`](EXTRACTION.md) section 1.
 
 ### 6.3 Evidence grounding
 
@@ -379,6 +397,10 @@ immutable, synthetic dataset file; the replay provider; a runner (`make eval`) t
 structured-output helper and records an `eval_run` with one `eval_result` per case; and two scores, parse rate and
 schema-validity rate. It has no answer key, so it measures the form of answers, not their correctness, and no
 regression gate, dashboard, or judge model (M17).
+
+**Implemented (M5b): golden set v2** ([`EVALUATION.md`](EVALUATION.md)): 29 notes, scored per kind (precision, recall, F1,
+assertion accuracy, content accuracy, time accuracy) with the answer key checked against the resolver when it is read. The
+conditions M5a measured are held to M5a's own numbers through the new pipeline. Replay only: no live model was run.
 
 ### 10.1 Datasets
 

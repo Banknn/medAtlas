@@ -5,8 +5,8 @@ data model is in [`DATA-MODEL.md`](DATA-MODEL.md); AI design is in [`AI-ARCHITEC
 engineering rules are in [`/AGENTS.md`](../AGENTS.md).
 
 **Status:** a design that is implemented one milestone at a time. M1 (foundation), M2 (document
-ingestion), M3 (parsing and processing runs), and M4 (the AI foundation and evaluation harness) are implemented;
-everything else described here is still a plan. What exists is in
+ingestion), M3 (parsing and processing runs), M4 (the AI foundation and evaluation harness), M5a (condition extraction),
+and M5b (observations, medication statements, and their time) are implemented; everything else described here is still a plan. What exists is in
 [`milestones/`](milestones/). Modules, tables, and endpoints are created **only at the milestone that needs
 them** (AGENTS.md §3). Where this document names a technology as a "default", it is a proposal that must be
 confirmed by an ADR before use.
@@ -107,11 +107,11 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `user` | Users/reviewers, later roles and audit events | Minimal local user at first; extended by the access-control milestone. **Not created yet:** M2 seeds the one local `app_user` row in a migration and resolves the actor in `platform/actor.py`; the module appears when it has code. |
 | `health` | Health/readiness report (database reachable, migrations applied) | Operational, not a domain module; the reference example of the layer layout. |
 | `subject` | Synthetic subjects | Small. Identity rules in DATA-MODEL. Implemented in M2. |
-| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implemented documents, assignment history, versions, and blob storage; M3 added the parsers, segments, and the parse endpoints ([`PARSING.md`](PARSING.md)). |
+| `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implemented documents, assignment history, versions, and blob storage; M3 added the parsers, segments, and the parse endpoints ([`PARSING.md`](PARSING.md)); M5b added the optional document date a person records when uploading a version (the only anchor for relative times). |
 | `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine or documents. **Implemented in M3** ([ADR-0013](adr/0013-processing-runs-and-the-worker.md)): the run and its lifecycle, the claim, bounded retry, and the worker loop. It is handed a handler per stage by the entry point; a test checks that it imports only `platform`. |
 | `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. **Implemented in M4** ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md)): `type/ client/ repo/ service/`, no controller (nothing in the API calls a model), depends only on `platform` (a test enforces it). Only the offline fake and replay providers exist; no real provider is chosen. |
-| `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. **Implemented in M5a** ([`EXTRACTION.md`](EXTRACTION.md)): the condition prompt, input selection, quote location, per-proposal validation, the two-phase `extract` stage, the golden evaluation, and `POST .../versions/{id}/extract` (see section 4). Facts of terminology, observations, and so on are later milestones. |
-| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. **Implemented in M5a, for condition facts only** ([ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md)): `fact`, `fact_revision`, `fact_condition`, `source_span`, `evidence_link`, the read endpoints, and the check `document` asks before a reassignment. No write endpoint; verification and correction are M6. |
+| `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. **Implemented in M5a** ([`EXTRACTION.md`](EXTRACTION.md)) for conditions and **extended in M5b** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md), accepted 2026-10-15) to observations, medication statements, and their time: the combined prompt `extract_facts`, input selection, quote location, per-proposal validation, the deterministic temporal resolver, the two-phase `extract` stage, the golden evaluation, and `POST .../versions/{id}/extract` (see section 4). It imports no `subject` code (a test checks the allowed modules), so it names the three date precisions itself. |
+| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. **Implemented in M5a for condition facts** ([ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md)) and **extended in M5b** to observations and medication statements with their time (`fact_observation`, `fact_medication_statement`, `fact_temporal`; ADR-0017, accepted 2026-10-15): the read endpoints (a fact is one of three kinds, told apart by its type), the check `document` asks before a reassignment. No write endpoint; verification and correction are M6. |
 | `terminology` | Terminology systems, concepts, mappings, normalization | |
 | `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. |
 | `search` | Text chunks, keyword index, embeddings, retrieval | |
@@ -186,11 +186,18 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   (M3) already works this way: `POST .../versions/{id}/parse` queues a run and answers `202`; the worker does
   the parsing; the client polls `GET /processing-runs`. Asking again while a run is queued, running, or done
   for the same parser returns that run (`202` while unfinished, `200` once it has succeeded).
-- **Facts (M5a):** `GET /documents/{d}/versions/{v}/facts` (paged, in extraction order) and `GET /facts/{id}` serve facts with
-  origin, verification state, certainty, assertion attributes, the producing run, and evidence quotes. They are read-only,
-  and answer `Cache-Control: private, no-store` because quotes are document content. `POST .../versions/{v}/extract` queues
+- **Facts (M5a, M5b):** `GET /documents/{d}/versions/{v}/facts` (paged, in extraction order, optionally limited to one
+  `fact_type`) and `GET /facts/{id}` serve facts with origin, verification state, certainty, assertion attributes, the
+  producing run, and evidence quotes. A fact is a union discriminated by `fact_type`: a **condition's JSON is exactly what
+  it was in M5a**; an **observation** and a **medication statement** add their typed content and a `temporal` object (the
+  time, how it was obtained, the original words and their evidence, the resolved bounds and precision as
+  `{value, precision}` dates, and the anchor used). Evidence has a role, `supports` or `context` (where a time is stated).
+  They are read-only, and answer `Cache-Control: private, no-store` because quotes are document content. `POST .../versions/{v}/extract` queues
   an extraction (`202`, or `200` for one already done) and is refused with `subject_required`, `parse_required`, or
   `provider_not_configured`.
+- **Document date (M5b):** the upload endpoints (`POST /documents` and `POST /documents/{d}/versions`) take an optional
+  `document_date` and `document_date_precision`; versions return it as a `{value, precision}` date or `null`. It is the
+  date a person records, never verified and never inferred, and a version keeps the date it was inserted with.
 - **Idempotency:** document upload is idempotent by content hash within a document (same bytes for the
   same document yield the existing version, not a duplicate; the API answers `200` instead of `201`).
   Identical bytes uploaded as a *new* document create a new document, because re-ingesting under the

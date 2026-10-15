@@ -4,6 +4,8 @@ A note is uploaded to a new subject, parsed with the real parser by the real wor
 `extract` run is queued and executed with a scripted model standing in for the provider.
 """
 
+from uuid import UUID
+
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.type.document import Document
 from medatlas.extraction.service import extract_stage, extraction_service
@@ -13,16 +15,30 @@ from medatlas.platform.db import Database
 from medatlas.processing.service import run_service, worker_service
 from medatlas.processing.type.run import ProcessingRun
 from medatlas.subject.service import subject_service
+from medatlas.subject.type.partial_date import Precision
 from tests.db.processing_helpers import parse_handlers, queue_parse, upload
 from tests.extraction_support import MODEL, ScriptedModel
 
 
 def parsed_document(
-    db: Database, store: BlobStore, text: str, *, assigned: bool = True, label: str = "SYN-0001"
+    db: Database,
+    store: BlobStore,
+    text: str,
+    *,
+    assigned: bool = True,
+    label: str = "SYN-0001",
+    document_date: tuple[str, Precision] | None = None,
 ) -> Document:
-    """Upload a note (to a new subject unless told otherwise) and parse it."""
+    """Upload a note (to a new subject unless told otherwise, with the date a person recorded, if
+    any) and parse it."""
     subject = subject_service.create_subject(db, display_label=label) if assigned else None
-    document = upload(db, store, text.encode(), subject_id=subject.id if subject else None)
+    document = upload(
+        db,
+        store,
+        text.encode(),
+        subject_id=subject.id if subject else None,
+        document_date=document_date,
+    )
     queue_parse(db, document)
     assert worker_service.run_next(db, parse_handlers(store)) is True
     return document
@@ -49,9 +65,14 @@ def facts_of(db: Database, document: Document) -> list[Fact]:
     return page.items
 
 
-def extract_runs(db: Database, document: Document) -> list[ProcessingRun]:
-    """Every extract run of the document's latest version, oldest first."""
+def extract_runs_of_version(db: Database, version_id: UUID) -> list[ProcessingRun]:
+    """Every extract run of a version, oldest first."""
     page = run_service.list_runs(
-        db, limit=100, cursor=None, document_version_id=document.latest_version.id, stage="extract"
+        db, limit=100, cursor=None, document_version_id=version_id, stage="extract"
     )
     return list(reversed(page.items))
+
+
+def extract_runs(db: Database, document: Document) -> list[ProcessingRun]:
+    """Every extract run of the document's latest version, oldest first."""
+    return extract_runs_of_version(db, document.latest_version.id)

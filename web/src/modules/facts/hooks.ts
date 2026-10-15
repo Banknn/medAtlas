@@ -1,5 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getSubjectState, listExtractionRuns, listFacts, startExtraction } from "./api";
+import {
+  type FactType,
+  getSubjectState,
+  listExtractionRuns,
+  listFacts,
+  startExtraction,
+} from "./api";
 import { extractionState } from "./extractionState";
 import { EXTRACTION_POLL_INTERVAL_MS } from "./polling";
 
@@ -28,12 +34,21 @@ export function useFacts(
   documentId: string,
   versionId: string,
   latestSucceededId: string | undefined,
-  { enabled }: { enabled: boolean },
+  { enabled, factType }: { enabled: boolean; factType?: FactType },
 ) {
   return useInfiniteQuery({
-    queryKey: ["documents", documentId, "versions", versionId, "facts", latestSucceededId ?? null],
+    queryKey: [
+      "documents",
+      documentId,
+      "versions",
+      versionId,
+      "facts",
+      latestSucceededId ?? null,
+      factType ?? null,
+    ],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => listFacts(documentId, versionId, pageParam, signal),
+    queryFn: ({ pageParam, signal }) =>
+      listFacts(documentId, versionId, pageParam, factType, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled,
   });

@@ -56,6 +56,9 @@ def test_migrations_create_only_the_tables_the_milestones_so_far_need(
         "fact_condition",  # M5a
         "source_span",  # M5a
         "evidence_link",  # M5a
+        "fact_observation",  # M5b
+        "fact_medication_statement",  # M5b
+        "fact_temporal",  # M5b
     }
     assert ledger == {"_yoyo_migration", "_yoyo_log", "_yoyo_version", "yoyo_lock"}
 

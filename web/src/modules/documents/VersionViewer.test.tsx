@@ -168,6 +168,31 @@ describe("VersionViewer: before anything is parsed", () => {
     renderViewer();
     expect(await screen.findByText(/nothing is interpreted or added/)).toBeInTheDocument();
   });
+
+  it("says no document date was recorded, and that relative times stay as written", async () => {
+    serve();
+    renderViewer();
+    expect(
+      await screen.findByText(
+        "No document date was recorded for this version, so times such as “two weeks ago” are kept as written and not worked out.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the document date as recorded, to the precision it was recorded with", async () => {
+    serve();
+    server.use(
+      http.get(BASE, () =>
+        HttpResponse.json(version({ document_date: { value: "2024-03", precision: "month" } })),
+      ),
+    );
+    renderViewer();
+    expect(
+      await screen.findByText(
+        "Document date as recorded: March 2024. Times such as “two weeks ago” are worked out from it.",
+      ),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("VersionViewer: starting a parse and following it", () => {

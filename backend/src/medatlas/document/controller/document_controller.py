@@ -41,6 +41,8 @@ from medatlas.platform.deps import get_database, get_settings
 from medatlas.platform.errors import problem_responses
 from medatlas.platform.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from medatlas.processing.type.run import ProcessingRunResponse
+from medatlas.subject.type.partial_date import Precision
+from medatlas.subject.type.subject import PartialDateModel
 
 DEFAULT_SEGMENT_PAGE_SIZE = 200
 MAX_SEGMENT_PAGE_SIZE = 500
@@ -48,6 +50,12 @@ MAX_SEGMENT_PAGE_SIZE = 500
 router = APIRouter(prefix="/documents", tags=["documents"], responses=problem_responses(422))
 
 UPLOAD_ERRORS = problem_responses(404, 413, 415, 500)
+
+DOCUMENT_DATE_HELP = (
+    "Optional. The date of the document as the uploader records it, as YYYY, YYYY-MM, or "
+    "YYYY-MM-DD matching `document_date_precision`. It is not verified, and it is the only anchor "
+    'for resolving relative times such as "two weeks ago".'
+)
 
 
 def get_blob_store(request: Request) -> BlobStore:
@@ -66,6 +74,13 @@ def _version_response(version: DocumentVersion) -> DocumentVersionResponse:
         original_filename=version.original_filename,
         ingested_at=version.ingested_at,
         ingested_by=version.ingested_by,
+        document_date=(
+            PartialDateModel(
+                value=version.document_date.to_text(), precision=version.document_date.precision
+            )
+            if version.document_date
+            else None
+        ),
     )
 
 
@@ -142,6 +157,10 @@ def upload_document(
     document_type: Annotated[DocumentType, Form()] = "other",
     subject_id: Annotated[UUID | None, Form()] = None,
     source_description: Annotated[str | None, Form(max_length=500)] = None,
+    document_date: Annotated[
+        str | None, Form(max_length=10, description=DOCUMENT_DATE_HELP)
+    ] = None,
+    document_date_precision: Annotated[Precision | None, Form()] = None,
 ) -> DocumentResponse:
     document = ingestion_service.ingest_new_document(
         db,
@@ -152,6 +171,8 @@ def upload_document(
         document_type=document_type,
         source_description=source_description,
         subject_id=subject_id,
+        document_date_text=document_date,
+        document_date_precision=document_date_precision,
     )
     return _document_response(document)
 
@@ -197,7 +218,8 @@ def get_document(
     summary="Add new bytes to a document as its next version",
     description=(
         "Returns 201 with the new version. If the document already has these exact bytes, "
-        "nothing is stored and the existing version is returned with 200."
+        "nothing is stored and the existing version is returned with 200, with the document date "
+        "it already has (a version is immutable, so a date sent now is not applied)."
     ),
     status_code=201,
     response_model=DocumentVersionResponse,
@@ -214,6 +236,10 @@ def upload_document_version(
     store: Annotated[BlobStore, Depends(get_blob_store)],
     settings: Annotated[Settings, Depends(get_settings)],
     actor: Annotated[Actor, Depends(get_actor)],
+    document_date: Annotated[
+        str | None, Form(max_length=10, description=DOCUMENT_DATE_HELP)
+    ] = None,
+    document_date_precision: Annotated[Precision | None, Form()] = None,
 ) -> DocumentVersionResponse:
     result = ingestion_service.add_version(
         db,
@@ -222,6 +248,8 @@ def upload_document_version(
         document_id,
         upload=_read_upload(file, settings),
         max_bytes=settings.max_upload_bytes,
+        document_date_text=document_date,
+        document_date_precision=document_date_precision,
     )
     if not result.created:
         response.status_code = 200

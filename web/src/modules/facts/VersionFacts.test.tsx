@@ -9,6 +9,8 @@ import {
   document as documentFixture,
   extractionRun,
   fact,
+  medicationFact,
+  observationFact,
   page,
   problem,
   queuedRun,
@@ -21,7 +23,10 @@ import { VersionFacts } from "./VersionFacts";
 vi.mock("./polling", () => ({ EXTRACTION_POLL_INTERVAL_MS: 20 }));
 
 type Run = ReturnType<typeof extractionRun>;
-type Fact = ReturnType<typeof fact>;
+type Fact =
+  | ReturnType<typeof fact>
+  | ReturnType<typeof observationFact>
+  | ReturnType<typeof medicationFact>;
 
 const BASE = apiPath("/api/v1/documents/d-1/versions/v-1");
 const RUNS = apiPath("/api/v1/processing-runs");
@@ -76,10 +81,12 @@ function serve(initial: Partial<FakeServer> = {}): FakeServer {
     http.get(`${BASE}/facts`, ({ request }) => {
       const params = new URL(request.url).searchParams;
       state.factRequests.push(params);
+      const wanted = params.get("fact_type");
+      const matching = state.facts.filter((f) => wanted === null || f.fact_type === wanted);
       const offset = Number(params.get("cursor") ?? 0);
-      const items = state.facts.slice(offset, offset + state.pageSize);
+      const items = matching.slice(offset, offset + state.pageSize);
       const next = offset + items.length;
-      return HttpResponse.json(page(items, next < state.facts.length ? String(next) : null));
+      return HttpResponse.json(page(items, next < matching.length ? String(next) : null));
     }),
   );
   return state;
@@ -109,7 +116,7 @@ const CHEST_PAIN = fact({
       quote: "no chest pain",
       start_offset: 45,
       end_offset: 58,
-    } as Fact["evidence"][number],
+    } as ReturnType<typeof fact>["evidence"][number],
   ],
 });
 
@@ -124,8 +131,8 @@ describe("VersionFacts: before anything is extracted", () => {
     const { container } = renderFacts();
 
     expect(await (await panel()).findByText("Not extracted yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Extract conditions" })).toBeEnabled();
-    expect(await screen.findByRole("heading", { name: "No conditions yet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Extract facts" })).toBeEnabled();
+    expect(await screen.findByRole("heading", { name: "No facts yet" })).toBeInTheDocument();
     expect(fake.runRequests[0]?.get("stage")).toBe("extract");
     expect(fake.runRequests[0]?.get("document_version_id")).toBe("v-1");
     await expectNoAxeViolations(container);
@@ -146,7 +153,7 @@ describe("VersionFacts: before anything is extracted", () => {
     expect(
       await screen.findByText("Parse this version first. Extraction reads the parsed text."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Extract conditions" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Extract facts" })).toBeDisabled();
   });
 
   it("cannot extract a document with no subject, and links to where one is assigned", async () => {
@@ -156,7 +163,7 @@ describe("VersionFacts: before anything is extracted", () => {
     expect(
       screen.getByRole("link", { name: "Go to the document to assign a subject" }),
     ).toHaveAttribute("href", "/documents/d-1");
-    expect(screen.getByRole("button", { name: "Extract conditions" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Extract facts" })).toBeDisabled();
   });
 });
 
@@ -170,12 +177,12 @@ describe("VersionFacts: starting an extraction and following it", () => {
     };
     renderFacts();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Extract conditions" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Extract facts" }));
     expect(await (await panel()).findByText("Waiting for the worker")).toBeInTheDocument();
     expect(fake.startRequests).toBe(1);
     expect(screen.queryByRole("button", { name: /Extract/ })).not.toBeInTheDocument();
     expect(
-      screen.getByText("The conditions will appear here when extraction has finished."),
+      screen.getByText("The facts will appear here when extraction has finished."),
     ).toBeInTheDocument();
 
     fake.runs = [extractionRun({ status: "running", finished_at: null })];
@@ -185,7 +192,7 @@ describe("VersionFacts: starting an extraction and following it", () => {
     fake.facts = [DIABETES, CHEST_PAIN];
     expect(await (await panel()).findByText("Extracted")).toBeInTheDocument();
     const list = await screen.findByRole("list", {
-      name: "Conditions found in this version, in the order they were extracted",
+      name: "Facts found in this version, in the order they were extracted",
     });
     expect(list.querySelectorAll(":scope > li")).toHaveLength(2);
     expect(within(list).getByText("chest pain", { selector: "p" })).toBeInTheDocument();
@@ -297,11 +304,11 @@ describe("VersionFacts: when it fails", () => {
       http.post(`${BASE}/extract`, () => HttpResponse.json(problem(status, code), { status })),
     );
     renderFacts();
-    await userEvent.click(await screen.findByRole("button", { name: "Extract conditions" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Extract facts" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(words);
     expect(alert).not.toHaveTextContent("Server wording");
-    expect(screen.getByRole("button", { name: "Extract conditions" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Extract facts" })).toBeEnabled();
   });
 
   it("shows an error with a retry when the extractions cannot be loaded, and recovers", async () => {
@@ -331,7 +338,7 @@ describe("VersionFacts: the conditions", () => {
       facts: [DIABETES, fact({ id: "f-3", condition_text: "gout", certainty: "hedged" })],
     });
     const { container } = renderFacts();
-    const list = await screen.findByRole("list", { name: /Conditions found in this version/ });
+    const list = await screen.findByRole("list", { name: /Facts found in this version/ });
     expect(within(list).getAllByText("AI-extracted")).toHaveLength(2);
     expect(within(list).getAllByText("Unverified")).toHaveLength(2);
     expect(within(list).getByText("Stated")).toBeInTheDocument();
@@ -350,8 +357,8 @@ describe("VersionFacts: the conditions", () => {
   it("says nothing was found, and not that nothing was tried, after a run with no conditions", async () => {
     serve({ runs: [extractionRun({ proposals_accepted: 0, proposals_rejected: 0 })], facts: [] });
     renderFacts();
-    expect(await screen.findByRole("heading", { name: "No conditions found" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "No conditions yet" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No facts found" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No facts yet" })).not.toBeInTheDocument();
   });
 
   it("shows the earlier conditions and says a new extraction is running", async () => {
@@ -370,7 +377,7 @@ describe("VersionFacts: the conditions", () => {
     serve({ runs: [extractionRun()] });
     server.use(http.get(`${BASE}/facts`, () => new Promise(() => {})));
     renderFacts();
-    expect(await screen.findByText("Loading conditions…")).toBeInTheDocument();
+    expect(await screen.findByText("Loading facts…")).toBeInTheDocument();
   });
 
   it("shows an error with a retry when the conditions cannot be loaded, and recovers", async () => {
@@ -385,7 +392,7 @@ describe("VersionFacts: the conditions", () => {
     );
     renderFacts();
     expect(
-      await screen.findByText("The conditions could not be loaded. Try again."),
+      await screen.findByText("The facts could not be loaded. Try again."),
     ).toBeInTheDocument();
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -423,15 +430,133 @@ describe("VersionFacts: the conditions", () => {
   });
 });
 
+describe("VersionFacts: observations, medication statements, and their time", () => {
+  const HAEMOGLOBIN = observationFact();
+  const METFORMIN = medicationFact();
+
+  it("lists conditions, observations, and medication statements together, each as what it is", async () => {
+    serve({ runs: [extractionRun()], facts: [DIABETES, HAEMOGLOBIN, METFORMIN] });
+    const { container } = renderFacts();
+    const list = await screen.findByRole("list", { name: /Facts found in this version/ });
+    expect(list.querySelectorAll(":scope > li")).toHaveLength(3);
+    expect(within(list).getByText("Condition")).toBeInTheDocument();
+    expect(within(list).getByText("Observation")).toBeInTheDocument();
+    expect(within(list).getByText("Medication statement")).toBeInTheDocument();
+    expect(within(list).getByText("Haemoglobin", { selector: "p" })).toBeInTheDocument();
+    expect(within(list).getByText("Metformin", { selector: "p" })).toBeInTheDocument();
+    // Every fact, whatever its kind, shows all three labels.
+    expect(within(list).getAllByText("AI-extracted")).toHaveLength(3);
+    expect(within(list).getAllByText("Unverified")).toHaveLength(3);
+    await expectNoAxeViolations(container);
+  });
+
+  it("says every medication statement is not an order", async () => {
+    serve({ runs: [extractionRun()], facts: [METFORMIN] });
+    renderFacts();
+    expect(await screen.findByText("Not an order.")).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not order, recommend, or check any medicine or dose/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Taking, from the words “resumed”")).toBeInTheDocument();
+  });
+
+  it("shows the time of an observation to the precision it has, with the words it came from", async () => {
+    serve({ runs: [extractionRun()], facts: [HAEMOGLOBIN] });
+    renderFacts();
+    expect(await screen.findByText(/Mar 4, 2024/)).toBeInTheDocument();
+    expect(screen.getByText("As the document says: “2024-03-04”")).toBeInTheDocument();
+  });
+
+  it("offers no way to verify, correct, reject, or act on an observation or a medication statement", async () => {
+    serve({ runs: [extractionRun()], facts: [HAEMOGLOBIN, METFORMIN] });
+    renderFacts();
+    await screen.findByText("Haemoglobin", { selector: "p" });
+    expect(
+      screen.queryByRole("button", {
+        name: /verify|confirm|correct|reject|accept|order|prescribe|dose|convert/i,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  describe("limiting the list to one kind", () => {
+    const ALL = [DIABETES, HAEMOGLOBIN, METFORMIN];
+
+    it("asks the server for that kind, marks the choice, and shows only those facts", async () => {
+      const fake = serve({ runs: [extractionRun()], facts: ALL });
+      renderFacts();
+      const filter = await screen.findByRole("group", { name: "Show" });
+      expect(within(filter).getByRole("button", { name: "All" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      await userEvent.click(within(filter).getByRole("button", { name: "Observations" }));
+      expect(await screen.findByText("Haemoglobin", { selector: "p" })).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByText("Metformin", { selector: "p" })).not.toBeInTheDocument(),
+      );
+      expect(fake.factRequests.at(-1)?.get("fact_type")).toBe("observation");
+      expect(within(filter).getByRole("button", { name: "Observations" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(within(filter).getByRole("button", { name: "All" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+
+      await userEvent.click(within(filter).getByRole("button", { name: "All" }));
+      expect(await screen.findByText("Metformin", { selector: "p" })).toBeInTheDocument();
+      expect(fake.factRequests.at(-1)?.get("fact_type")).toBeNull();
+    });
+
+    it("says none of that kind were found, without claiming nothing was found at all", async () => {
+      serve({ runs: [extractionRun()], facts: [DIABETES] });
+      renderFacts();
+      await userEvent.click(await screen.findByRole("button", { name: "Medication statements" }));
+      expect(await screen.findByRole("heading", { name: "None of this kind" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "No facts found" })).not.toBeInTheDocument();
+      // The filter stays, so the person can go back.
+      expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
+    });
+
+    it("pages within the chosen kind", async () => {
+      const many = Array.from({ length: 3 }, (_, i) =>
+        observationFact({ id: `o-${i}`, name: `Analyte ${i}` }),
+      );
+      const fake = serve({
+        runs: [extractionRun()],
+        facts: [DIABETES, ...many, METFORMIN],
+        pageSize: 2,
+      });
+      renderFacts();
+      await userEvent.click(await screen.findByRole("button", { name: "Observations" }));
+      expect(await screen.findByText("Analyte 0", { selector: "p" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+      expect(await screen.findByText("Analyte 2", { selector: "p" })).toBeInTheDocument();
+      const asked = fake.factRequests.filter((p) => p.get("fact_type") === "observation");
+      expect(asked.map((p) => p.get("cursor"))).toEqual([null, "2"]);
+    });
+
+    it("is not offered before anything has been extracted", async () => {
+      serve();
+      renderFacts();
+      await screen.findByRole("heading", { name: "No facts yet" });
+      expect(screen.queryByRole("group", { name: "Show" })).not.toBeInTheDocument();
+    });
+  });
+});
+
 describe("VersionFacts: in Thai", () => {
   it("shows the panel and the conditions in Thai", async () => {
     await setLanguage("th");
-    serve({ runs: [extractionRun()], facts: [DIABETES] });
+    serve({ runs: [extractionRun()], facts: [DIABETES, observationFact(), medicationFact()] });
     const { container } = renderFacts();
     expect(await screen.findByRole("heading", { name: "การสกัดข้อมูล" })).toBeInTheDocument();
     expect(await screen.findByText("สกัดข้อมูลแล้ว")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "ภาวะที่พบ" })).toBeInTheDocument();
-    expect(await screen.findByText("ยังไม่ได้ตรวจสอบ")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ข้อเท็จจริงที่พบ" })).toBeInTheDocument();
+    expect(await screen.findAllByText("ยังไม่ได้ตรวจสอบ")).toHaveLength(3);
+    expect(screen.getByText("ไม่ใช่คำสั่งใช้ยา.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "สกัดข้อมูลอีกครั้ง" })).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });

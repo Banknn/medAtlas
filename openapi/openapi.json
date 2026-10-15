@@ -115,6 +115,35 @@
       },
       "Body_uploadDocument": {
         "properties": {
+          "document_date": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional. The date of the document as the uploader records it, as YYYY, YYYY-MM, or YYYY-MM-DD matching `document_date_precision`. It is not verified, and it is the only anchor for resolving relative times such as \"two weeks ago\".",
+            "title": "Document Date"
+          },
+          "document_date_precision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "year",
+                  "month",
+                  "day"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Date Precision"
+          },
           "document_type": {
             "default": "other",
             "enum": [
@@ -166,6 +195,35 @@
       },
       "Body_uploadDocumentVersion": {
         "properties": {
+          "document_date": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional. The date of the document as the uploader records it, as YYYY, YYYY-MM, or YYYY-MM-DD matching `document_date_precision`. It is not verified, and it is the only anchor for resolving relative times such as \"two weeks ago\".",
+            "title": "Document Date"
+          },
+          "document_date_precision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "year",
+                  "month",
+                  "day"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Date Precision"
+          },
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The new bytes (UTF-8 text or Markdown)",
@@ -199,6 +257,113 @@
           "status"
         ],
         "title": "CheckResponse",
+        "type": "object"
+      },
+      "ConditionFactResponse": {
+        "description": "A condition. Its shape is exactly what it was before observations existed.",
+        "properties": {
+          "certainty": {
+            "enum": [
+              "stated",
+              "hedged",
+              "unknown"
+            ],
+            "title": "Certainty",
+            "type": "string"
+          },
+          "condition_text": {
+            "title": "Condition Text",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FactEvidenceResponse"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "experiencer": {
+            "enum": [
+              "subject",
+              "family_member",
+              "other"
+            ],
+            "title": "Experiencer",
+            "type": "string"
+          },
+          "fact_type": {
+            "const": "condition",
+            "title": "Fact Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "modality": {
+            "enum": [
+              "actual",
+              "planned",
+              "hypothetical",
+              "historical"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
+          "origin": {
+            "const": "ai_extracted",
+            "title": "Origin",
+            "type": "string"
+          },
+          "polarity": {
+            "enum": [
+              "affirmed",
+              "negated"
+            ],
+            "title": "Polarity",
+            "type": "string"
+          },
+          "producer": {
+            "$ref": "#/components/schemas/FactProducerResponse"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "verification_state": {
+            "const": "unverified",
+            "title": "Verification State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "origin",
+          "verification_state",
+          "certainty",
+          "polarity",
+          "experiencer",
+          "modality",
+          "revision_number",
+          "created_at",
+          "producer",
+          "evidence",
+          "fact_type",
+          "condition_text"
+        ],
+        "title": "ConditionFactResponse",
         "type": "object"
       },
       "CreateAssignmentRequest": {
@@ -436,6 +601,16 @@
             "title": "Content Hash",
             "type": "string"
           },
+          "document_date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartialDateModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "document_id": {
             "format": "uuid",
             "title": "Document Id",
@@ -486,7 +661,8 @@
           "size_bytes",
           "original_filename",
           "ingested_at",
-          "ingested_by"
+          "ingested_by",
+          "document_date"
         ],
         "title": "DocumentVersionResponse",
         "type": "object"
@@ -518,7 +694,10 @@
             "type": "string"
           },
           "role": {
-            "const": "supports",
+            "enum": [
+              "supports",
+              "context"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -559,7 +738,25 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/FactResponse"
+              "discriminator": {
+                "mapping": {
+                  "condition": "#/components/schemas/ConditionFactResponse",
+                  "medication_statement": "#/components/schemas/MedicationStatementFactResponse",
+                  "observation": "#/components/schemas/ObservationFactResponse"
+                },
+                "propertyName": "fact_type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ConditionFactResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/ObservationFactResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/MedicationStatementFactResponse"
+                }
+              ]
             },
             "title": "Items",
             "type": "array"
@@ -644,113 +841,6 @@
         "title": "FactProducerResponse",
         "type": "object"
       },
-      "FactResponse": {
-        "description": "A fact with all three dimensions always present: origin, state, and certainty.",
-        "properties": {
-          "certainty": {
-            "enum": [
-              "stated",
-              "hedged",
-              "unknown"
-            ],
-            "title": "Certainty",
-            "type": "string"
-          },
-          "condition_text": {
-            "title": "Condition Text",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "evidence": {
-            "items": {
-              "$ref": "#/components/schemas/FactEvidenceResponse"
-            },
-            "title": "Evidence",
-            "type": "array"
-          },
-          "experiencer": {
-            "enum": [
-              "subject",
-              "family_member",
-              "other"
-            ],
-            "title": "Experiencer",
-            "type": "string"
-          },
-          "fact_type": {
-            "const": "condition",
-            "title": "Fact Type",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "modality": {
-            "enum": [
-              "actual",
-              "planned",
-              "hypothetical",
-              "historical"
-            ],
-            "title": "Modality",
-            "type": "string"
-          },
-          "origin": {
-            "const": "ai_extracted",
-            "title": "Origin",
-            "type": "string"
-          },
-          "polarity": {
-            "enum": [
-              "affirmed",
-              "negated"
-            ],
-            "title": "Polarity",
-            "type": "string"
-          },
-          "producer": {
-            "$ref": "#/components/schemas/FactProducerResponse"
-          },
-          "revision_number": {
-            "title": "Revision Number",
-            "type": "integer"
-          },
-          "subject_id": {
-            "format": "uuid",
-            "title": "Subject Id",
-            "type": "string"
-          },
-          "verification_state": {
-            "const": "unverified",
-            "title": "Verification State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "subject_id",
-          "fact_type",
-          "origin",
-          "verification_state",
-          "certainty",
-          "polarity",
-          "experiencer",
-          "modality",
-          "condition_text",
-          "revision_number",
-          "created_at",
-          "producer",
-          "evidence"
-        ],
-        "title": "FactResponse",
-        "type": "object"
-      },
       "FieldError": {
         "properties": {
           "code": {
@@ -814,6 +904,346 @@
           "checks"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "MedicationStatementFactResponse": {
+        "description": "A statement in a document about a medicine: information, never an order or advice.",
+        "properties": {
+          "certainty": {
+            "enum": [
+              "stated",
+              "hedged",
+              "unknown"
+            ],
+            "title": "Certainty",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dose"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FactEvidenceResponse"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "experiencer": {
+            "enum": [
+              "subject",
+              "family_member",
+              "other"
+            ],
+            "title": "Experiencer",
+            "type": "string"
+          },
+          "fact_type": {
+            "const": "medication_statement",
+            "title": "Fact Type",
+            "type": "string"
+          },
+          "frequency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "modality": {
+            "enum": [
+              "actual",
+              "planned",
+              "hypothetical",
+              "historical"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
+          "origin": {
+            "const": "ai_extracted",
+            "title": "Origin",
+            "type": "string"
+          },
+          "polarity": {
+            "enum": [
+              "affirmed",
+              "negated"
+            ],
+            "title": "Polarity",
+            "type": "string"
+          },
+          "producer": {
+            "$ref": "#/components/schemas/FactProducerResponse"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "taking",
+                  "stopped",
+                  "planned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "status_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Text"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "substance": {
+            "title": "Substance",
+            "type": "string"
+          },
+          "temporal": {
+            "$ref": "#/components/schemas/TemporalResponse"
+          },
+          "verification_state": {
+            "const": "unverified",
+            "title": "Verification State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "origin",
+          "verification_state",
+          "certainty",
+          "polarity",
+          "experiencer",
+          "modality",
+          "revision_number",
+          "created_at",
+          "producer",
+          "evidence",
+          "fact_type",
+          "substance",
+          "dose",
+          "route",
+          "frequency",
+          "status",
+          "status_text",
+          "temporal"
+        ],
+        "title": "MedicationStatementFactResponse",
+        "type": "object"
+      },
+      "ObservationFactResponse": {
+        "description": "An observation: a measurement or finding as the document states it. Nothing is converted.",
+        "properties": {
+          "certainty": {
+            "enum": [
+              "stated",
+              "hedged",
+              "unknown"
+            ],
+            "title": "Certainty",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FactEvidenceResponse"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "experiencer": {
+            "enum": [
+              "subject",
+              "family_member",
+              "other"
+            ],
+            "title": "Experiencer",
+            "type": "string"
+          },
+          "fact_type": {
+            "const": "observation",
+            "title": "Fact Type",
+            "type": "string"
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "modality": {
+            "enum": [
+              "actual",
+              "planned",
+              "hypothetical",
+              "historical"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "const": "ai_extracted",
+            "title": "Origin",
+            "type": "string"
+          },
+          "polarity": {
+            "enum": [
+              "affirmed",
+              "negated"
+            ],
+            "title": "Polarity",
+            "type": "string"
+          },
+          "producer": {
+            "$ref": "#/components/schemas/FactProducerResponse"
+          },
+          "reference_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Range"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "temporal": {
+            "$ref": "#/components/schemas/TemporalResponse"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value_numeric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Numeric"
+          },
+          "value_text": {
+            "title": "Value Text",
+            "type": "string"
+          },
+          "verification_state": {
+            "const": "unverified",
+            "title": "Verification State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "origin",
+          "verification_state",
+          "certainty",
+          "polarity",
+          "experiencer",
+          "modality",
+          "revision_number",
+          "created_at",
+          "producer",
+          "evidence",
+          "fact_type",
+          "name",
+          "value_text",
+          "value_numeric",
+          "unit",
+          "reference_range",
+          "flag",
+          "temporal"
+        ],
+        "title": "ObservationFactResponse",
         "type": "object"
       },
       "PartialDateModel": {
@@ -1319,6 +1749,140 @@
         ],
         "title": "SubjectResponse",
         "type": "object"
+      },
+      "TemporalDateResponse": {
+        "description": "A clinical date with its precision: `{\"value\": \"2024-03\", \"precision\": \"month\"}`.",
+        "properties": {
+          "precision": {
+            "enum": [
+              "year",
+              "month",
+              "day"
+            ],
+            "title": "Precision",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "precision"
+        ],
+        "title": "TemporalDateResponse",
+        "type": "object"
+      },
+      "TemporalResponse": {
+        "description": "When an observation or a medication statement is said to be true or to have happened.\n\n`basis` says how it was obtained, and `not_stated` and `unresolved` are different: the document\ngave no time, or gave one that could not be placed (then `phrase` shows the words). Dates are\n`null` unless the basis places the time. A relative phrase is resolved only against the recorded\ndocument date, which is returned as `anchor`; nothing is ever resolved against the upload time\nor the current date.",
+        "properties": {
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporalDateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "basis": {
+            "enum": [
+              "stated_date",
+              "relative_to_document_date",
+              "unresolved",
+              "not_stated"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "certainty": {
+            "enum": [
+              "stated",
+              "hedged",
+              "unknown"
+            ],
+            "title": "Certainty",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporalDateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phrase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phrase"
+          },
+          "phrase_evidence_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phrase Evidence Id"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "year",
+                  "month",
+                  "day"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "resolver_version": {
+            "title": "Resolver Version",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporalDateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "basis",
+          "certainty",
+          "phrase",
+          "phrase_evidence_id",
+          "start",
+          "end",
+          "precision",
+          "anchor",
+          "resolver_version"
+        ],
+        "title": "TemporalResponse",
+        "type": "object"
       }
     }
   },
@@ -1737,7 +2301,7 @@
         ]
       },
       "post": {
-        "description": "Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200.",
+        "description": "Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200, with the document date it already has (a version is immutable, so a date sent now is not applied).",
         "operationId": "uploadDocumentVersion",
         "parameters": [
           {
@@ -2079,7 +2643,7 @@
     },
     "/api/v1/documents/{document_id}/versions/{version_id}/facts": {
       "get": {
-        "description": "Facts with evidence in this version, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. All of them are AI-extracted and unverified in this version of MedAtlas. The quotes are document content.",
+        "description": "Facts with evidence in this version: conditions, observations, and medication statements, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. An observation and a medication statement also carry their time and how it was obtained. All of them are AI-extracted and unverified in this version of MedAtlas. A medication statement is information from a document, never an order. The quotes are document content.",
         "operationId": "listDocumentVersionFacts",
         "parameters": [
           {
@@ -2128,6 +2692,29 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "description": "Only facts of this type",
+            "in": "query",
+            "name": "fact_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "condition",
+                    "observation",
+                    "medication_statement"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only facts of this type",
+              "title": "Fact Type"
             }
           }
         ],
@@ -2372,7 +2959,26 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FactResponse"
+                  "discriminator": {
+                    "mapping": {
+                      "condition": "#/components/schemas/ConditionFactResponse",
+                      "medication_statement": "#/components/schemas/MedicationStatementFactResponse",
+                      "observation": "#/components/schemas/ObservationFactResponse"
+                    },
+                    "propertyName": "fact_type"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConditionFactResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ObservationFactResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MedicationStatementFactResponse"
+                    }
+                  ],
+                  "title": "Response Getfact"
                 }
               }
             },

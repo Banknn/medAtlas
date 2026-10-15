@@ -6,7 +6,8 @@ and nothing here may be replaced with real data (see `AGENTS.md`, "Synthetic dat
 
 | File | Purpose |
 |---|---|
-| `extraction-golden-v1.json` (M5a) | Fourteen invented notes with a hand-authored answer key (the conditions a careful reader would list), for scoring condition extraction. The only fixture here with expected outputs; the key is read by the evaluation and never by the pipeline |
+| `extraction-golden-v2.json` (M5b) | 29 invented notes with a hand-authored answer key: the conditions, observations, and medication statements a careful reader would list, and the time of each observation and medication statement (checked against the deterministic resolver when the file is read). The fourteen notes of v1 are in it unchanged, annotating conditions only. The key is read by the evaluation and never by the pipeline |
+| `extraction-golden-v1.json` (M5a) | Fourteen invented notes with a hand-authored answer key (the conditions only). Kept unchanged as the M5a baseline: the M5b tests hold the conditions the new pipeline finds in these notes to M5a's own numbers |
 | `toy-structured-output.json` | Eight invented pantry notes (no medical content) for checking that structured output is requested, validated, retried, and recorded |
 
 A dataset file declares `"synthetic": true`, and loading refuses one that does not. A dataset is

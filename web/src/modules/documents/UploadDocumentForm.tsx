@@ -3,10 +3,17 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "@/components/Button";
 import { Field } from "@/components/forms/Field";
+import {
+  isIncomplete,
+  NO_DATE,
+  type PartialDateInput,
+  toPartialDate,
+} from "@/components/forms/PartialDateField";
 import { Message } from "@/components/Message";
 import { ProgressBar } from "@/components/ProgressBar";
 import { useErrorMessage } from "@/core/api/useErrorMessage";
 import { DOCUMENT_TYPES, type Document, type DocumentType } from "./api";
+import { DocumentDateField } from "./DocumentDateField";
 import { useSubjectOptions, useUploadDocument } from "./hooks";
 import { UploadFileField } from "./UploadFileField";
 import styles from "./UploadForm.module.css";
@@ -28,6 +35,8 @@ export function UploadDocumentForm({ subjectId }: UploadDocumentFormProps) {
   const [documentType, setDocumentType] = useState<DocumentType>("other");
   const [description, setDescription] = useState("");
   const [chosenSubject, setChosenSubject] = useState("");
+  const [documentDate, setDocumentDate] = useState<PartialDateInput>(NO_DATE);
+  const [dateError, setDateError] = useState<string>();
   const [fileError, setFileError] = useState<string>();
   const [progress, setProgress] = useState(0);
   const [uploaded, setUploaded] = useState<Document>();
@@ -40,6 +49,11 @@ export function UploadDocumentForm({ subjectId }: UploadDocumentFormProps) {
       return;
     }
     setFileError(undefined);
+    if (isIncomplete(documentDate)) {
+      setDateError(t("upload.documentDate.required"));
+      return;
+    }
+    setDateError(undefined);
     setProgress(0);
     upload.mutate(
       {
@@ -47,6 +61,7 @@ export function UploadDocumentForm({ subjectId }: UploadDocumentFormProps) {
         documentType,
         sourceDescription: description.trim() || undefined,
         subjectId: subjectId ?? (chosenSubject || undefined),
+        documentDate: toPartialDate(documentDate),
         onProgress: setProgress,
       },
       {
@@ -55,6 +70,8 @@ export function UploadDocumentForm({ subjectId }: UploadDocumentFormProps) {
           setFile(null);
           setFileKey((key) => key + 1);
           setDescription("");
+          // A date belongs to one document: it is never carried over to the next upload.
+          setDocumentDate(NO_DATE);
         },
       },
     );
@@ -126,6 +143,16 @@ export function UploadDocumentForm({ subjectId }: UploadDocumentFormProps) {
           )}
         </Field>
       ) : null}
+
+      <DocumentDateField
+        input={documentDate}
+        onChange={(next) => {
+          setDocumentDate(next);
+          setDateError(undefined);
+        }}
+        error={dateError}
+        disabled={upload.isPending}
+      />
 
       {upload.isPending ? <ProgressBar label={t("upload.progress")} fraction={progress} /> : null}
       {upload.isError ? <Message tone="error">{errorMessage(upload.error)}</Message> : null}

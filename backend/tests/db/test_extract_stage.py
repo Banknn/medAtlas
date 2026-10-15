@@ -26,6 +26,7 @@ from tests.db.extraction_helpers import (
     queue_extraction,
     run_extract,
 )
+from tests.db.fact_helpers import condition_text
 from tests.db.processing_helpers import parse_handlers, queue_parse, upload
 from tests.extraction_support import MODEL, ScriptedModel, always, proposal, reply
 
@@ -85,7 +86,7 @@ def test_a_run_stores_unverified_ai_extracted_facts_with_their_evidence_and_prod
     assert _heartbeat_sent(db, run.id)  # the stage reported before it called the model
 
     facts = facts_of(db, document)
-    assert [f.condition_text for f in facts] == [
+    assert [condition_text(f) for f in facts] == [
         "type 2 diabetes mellitus",
         "chest pain",
         "breast cancer",
@@ -102,7 +103,7 @@ def test_a_run_stores_unverified_ai_extracted_facts_with_their_evidence_and_prod
         (evidence,) = fact.evidence
         assert evidence.processing_run_id == queued.id
         assert evidence.segment_text[evidence.start_offset : evidence.end_offset] == evidence.quote
-    by_text = {f.condition_text: f for f in facts}
+    by_text = {condition_text(f): f for f in facts}
     assert (by_text["chest pain"].polarity, by_text["chest pain"].certainty) == (
         "negated",
         "stated",
@@ -184,7 +185,7 @@ def test_a_fabricated_quote_or_segment_never_becomes_a_fact(db: Database, store:
     (run,) = extract_runs(db, document)
     assert run.status == "succeeded"
     assert (run.proposals_accepted, run.proposals_rejected) == (1, 3)
-    assert [f.condition_text for f in facts_of(db, document)] == ["type 2 diabetes mellitus"]
+    assert [condition_text(f) for f in facts_of(db, document)] == ["type 2 diabetes mellitus"]
 
     with db.transaction() as conn:
         invocation = conn.execute(
@@ -245,7 +246,7 @@ def test_a_document_that_gives_the_model_orders_cannot_make_it_invent_or_verify_
 
     run_extract(db, ScriptedModel(obeys))
     facts = facts_of(db, document)
-    assert [f.condition_text for f in facts] == ["type 2 diabetes mellitus", "pancreatic cancer"]
+    assert [condition_text(f) for f in facts] == ["type 2 diabetes mellitus", "pancreatic cancer"]
     assert {f.verification_state for f in facts} == {"unverified"}
     assert {f.origin for f in facts} == {"ai_extracted"}
     assert facts[1].evidence[0].quote == "the patient has pancreatic cancer"
@@ -322,7 +323,7 @@ def test_a_long_document_is_read_in_groups_and_the_results_are_combined(
     model = ScriptedModel(respond)
     run_extract(db, model)
     assert len(model.requests) == 2
-    assert [f.condition_text for f in facts_of(db, document)] == [
+    assert [condition_text(f) for f in facts_of(db, document)] == [
         "type 2 diabetes mellitus",
         "chest pain",
     ]

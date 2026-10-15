@@ -12,6 +12,7 @@ from medatlas.platform.actor import get_actor
 from medatlas.platform.db import Database
 from medatlas.processing.service import run_service
 from medatlas.processing.type.run import ProcessingRun, StageHandler
+from medatlas.subject.type.partial_date import Precision
 
 UPLOAD_LIMIT = 10_000_000
 
@@ -22,6 +23,7 @@ def upload(
     content: bytes = b"First paragraph.\n\nSecond paragraph.",
     filename: str = "note.txt",
     subject_id: UUID | None = None,
+    document_date: tuple[str, Precision] | None = None,
 ) -> Document:
     return ingestion_service.ingest_new_document(
         db,
@@ -31,6 +33,8 @@ def upload(
         max_bytes=UPLOAD_LIMIT,
         document_type="note",
         subject_id=subject_id,
+        document_date_text=document_date[0] if document_date else None,
+        document_date_precision=document_date[1] if document_date else None,
     )
 
 

@@ -7,6 +7,7 @@ two things every list and detail view needs.
 from typing import Any
 from uuid import UUID
 
+from medatlas.document.repo.document_version_repo import partial_date
 from medatlas.document.type.document import Document, DocumentLock, DocumentVersion
 from medatlas.platform.db import Connection
 from medatlas.platform.pagination import PageCursor
@@ -21,7 +22,8 @@ _SELECT = """
            v.content_hash AS v_content_hash, v.storage_ref AS v_storage_ref,
            v.media_type AS v_media_type, v.size_bytes AS v_size_bytes,
            v.original_filename AS v_original_filename, v.ingested_at AS v_ingested_at,
-           v.ingested_by AS v_ingested_by
+           v.ingested_by AS v_ingested_by, v.document_date AS v_document_date,
+           v.document_date_precision AS v_document_date_precision
     FROM document d
     JOIN LATERAL (
         SELECT * FROM document_version
@@ -54,6 +56,7 @@ def _to_document(row: dict[str, Any]) -> Document:
             original_filename=row["v_original_filename"],
             ingested_at=row["v_ingested_at"],
             ingested_by=row["v_ingested_by"],
+            document_date=partial_date(row["v_document_date"], row["v_document_date_precision"]),
         ),
     )
 

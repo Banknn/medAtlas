@@ -12,6 +12,7 @@ import {
   listVersions,
   type NewAssignment,
   type NewDocument,
+  type RecordedDate,
   startParse,
   uploadDocument,
   uploadVersion,
@@ -77,8 +78,12 @@ export function useUploadDocument() {
 export function useUploadVersion(documentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, onProgress }: { file: File } & ProgressVariables) =>
-      uploadVersion(documentId, file, { onProgress }),
+    mutationFn: ({
+      file,
+      documentDate,
+      onProgress,
+    }: { file: File; documentDate?: RecordedDate } & ProgressVariables) =>
+      uploadVersion(documentId, file, { onProgress }, documentDate),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
   });
 }

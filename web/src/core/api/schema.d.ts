@@ -72,7 +72,7 @@ export interface paths {
         put?: never;
         /**
          * Add new bytes to a document as its next version
-         * @description Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200.
+         * @description Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200, with the document date it already has (a version is immutable, so a date sent now is not applied).
          */
         post: operations["uploadDocumentVersion"];
         delete?: never;
@@ -147,7 +147,7 @@ export interface paths {
         };
         /**
          * The facts extracted from a version, in the order they were extracted
-         * @description Facts with evidence in this version, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. All of them are AI-extracted and unverified in this version of MedAtlas. The quotes are document content.
+         * @description Facts with evidence in this version: conditions, observations, and medication statements, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. An observation and a medication statement also carry their time and how it was obtained. All of them are AI-extracted and unverified in this version of MedAtlas. A medication statement is information from a document, never an order. The quotes are document content.
          */
         get: operations["listDocumentVersionFacts"];
         put?: never;
@@ -357,6 +357,13 @@ export interface components {
         /** Body_uploadDocument */
         Body_uploadDocument: {
             /**
+             * Document Date
+             * @description Optional. The date of the document as the uploader records it, as YYYY, YYYY-MM, or YYYY-MM-DD matching `document_date_precision`. It is not verified, and it is the only anchor for resolving relative times such as "two weeks ago".
+             */
+            document_date?: string | null;
+            /** Document Date Precision */
+            document_date_precision?: ("year" | "month" | "day") | null;
+            /**
              * Document Type
              * @default other
              * @enum {string}
@@ -375,6 +382,13 @@ export interface components {
         /** Body_uploadDocumentVersion */
         Body_uploadDocumentVersion: {
             /**
+             * Document Date
+             * @description Optional. The date of the document as the uploader records it, as YYYY, YYYY-MM, or YYYY-MM-DD matching `document_date_precision`. It is not verified, and it is the only anchor for resolving relative times such as "two weeks ago".
+             */
+            document_date?: string | null;
+            /** Document Date Precision */
+            document_date_precision?: ("year" | "month" | "day") | null;
+            /**
              * File
              * @description The new bytes (UTF-8 text or Markdown)
              */
@@ -389,6 +403,69 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "failed";
+        };
+        /**
+         * ConditionFactResponse
+         * @description A condition. Its shape is exactly what it was before observations existed.
+         */
+        ConditionFactResponse: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /** Condition Text */
+            condition_text: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence */
+            evidence: components["schemas"]["FactEvidenceResponse"][];
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "condition";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Origin
+             * @constant
+             */
+            origin: "ai_extracted";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            producer: components["schemas"]["FactProducerResponse"];
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /**
+             * Verification State
+             * @constant
+             */
+            verification_state: "unverified";
         };
         /**
          * CreateAssignmentRequest
@@ -474,6 +551,7 @@ export interface components {
         DocumentVersionResponse: {
             /** Content Hash */
             content_hash: string;
+            document_date: components["schemas"]["PartialDateModel"] | null;
             /**
              * Document Id
              * Format: uuid
@@ -532,9 +610,9 @@ export interface components {
             quote: string;
             /**
              * Role
-             * @constant
+             * @enum {string}
              */
-            role: "supports";
+            role: "supports" | "context";
             /**
              * Segment Id
              * Format: uuid
@@ -550,7 +628,7 @@ export interface components {
         /** FactPageResponse */
         FactPageResponse: {
             /** Items */
-            items: components["schemas"]["FactResponse"][];
+            items: (components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"])[];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -571,69 +649,6 @@ export interface components {
              * Format: uuid
              */
             run_id: string;
-        };
-        /**
-         * FactResponse
-         * @description A fact with all three dimensions always present: origin, state, and certainty.
-         */
-        FactResponse: {
-            /**
-             * Certainty
-             * @enum {string}
-             */
-            certainty: "stated" | "hedged" | "unknown";
-            /** Condition Text */
-            condition_text: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Evidence */
-            evidence: components["schemas"]["FactEvidenceResponse"][];
-            /**
-             * Experiencer
-             * @enum {string}
-             */
-            experiencer: "subject" | "family_member" | "other";
-            /**
-             * Fact Type
-             * @constant
-             */
-            fact_type: "condition";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Modality
-             * @enum {string}
-             */
-            modality: "actual" | "planned" | "hypothetical" | "historical";
-            /**
-             * Origin
-             * @constant
-             */
-            origin: "ai_extracted";
-            /**
-             * Polarity
-             * @enum {string}
-             */
-            polarity: "affirmed" | "negated";
-            producer: components["schemas"]["FactProducerResponse"];
-            /** Revision Number */
-            revision_number: number;
-            /**
-             * Subject Id
-             * Format: uuid
-             */
-            subject_id: string;
-            /**
-             * Verification State
-             * @constant
-             */
-            verification_state: "unverified";
         };
         /** FieldError */
         FieldError: {
@@ -661,6 +676,154 @@ export interface components {
             status: "ok" | "unavailable";
             /** Version */
             version: string;
+        };
+        /**
+         * MedicationStatementFactResponse
+         * @description A statement in a document about a medicine: information, never an order or advice.
+         */
+        MedicationStatementFactResponse: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dose */
+            dose: string | null;
+            /** Evidence */
+            evidence: components["schemas"]["FactEvidenceResponse"][];
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "medication_statement";
+            /** Frequency */
+            frequency: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Origin
+             * @constant
+             */
+            origin: "ai_extracted";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            producer: components["schemas"]["FactProducerResponse"];
+            /** Revision Number */
+            revision_number: number;
+            /** Route */
+            route: string | null;
+            /** Status */
+            status: ("taking" | "stopped" | "planned") | null;
+            /** Status Text */
+            status_text: string | null;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /** Substance */
+            substance: string;
+            temporal: components["schemas"]["TemporalResponse"];
+            /**
+             * Verification State
+             * @constant
+             */
+            verification_state: "unverified";
+        };
+        /**
+         * ObservationFactResponse
+         * @description An observation: a measurement or finding as the document states it. Nothing is converted.
+         */
+        ObservationFactResponse: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence */
+            evidence: components["schemas"]["FactEvidenceResponse"][];
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "observation";
+            /** Flag */
+            flag: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @constant
+             */
+            origin: "ai_extracted";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            producer: components["schemas"]["FactProducerResponse"];
+            /** Reference Range */
+            reference_range: string | null;
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            temporal: components["schemas"]["TemporalResponse"];
+            /** Unit */
+            unit: string | null;
+            /** Value Numeric */
+            value_numeric: string | null;
+            /** Value Text */
+            value_text: string;
+            /**
+             * Verification State
+             * @constant
+             */
+            verification_state: "unverified";
         };
         /**
          * PartialDateModel
@@ -827,6 +990,52 @@ export interface components {
             recorded_sex: ("female" | "male" | "other" | "unknown") | null;
             /** Synthetic Batch Id */
             synthetic_batch_id: string | null;
+        };
+        /**
+         * TemporalDateResponse
+         * @description A clinical date with its precision: `{"value": "2024-03", "precision": "month"}`.
+         */
+        TemporalDateResponse: {
+            /**
+             * Precision
+             * @enum {string}
+             */
+            precision: "year" | "month" | "day";
+            /** Value */
+            value: string;
+        };
+        /**
+         * TemporalResponse
+         * @description When an observation or a medication statement is said to be true or to have happened.
+         *
+         *     `basis` says how it was obtained, and `not_stated` and `unresolved` are different: the document
+         *     gave no time, or gave one that could not be placed (then `phrase` shows the words). Dates are
+         *     `null` unless the basis places the time. A relative phrase is resolved only against the recorded
+         *     document date, which is returned as `anchor`; nothing is ever resolved against the upload time
+         *     or the current date.
+         */
+        TemporalResponse: {
+            anchor: components["schemas"]["TemporalDateResponse"] | null;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "stated_date" | "relative_to_document_date" | "unresolved" | "not_stated";
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            end: components["schemas"]["TemporalDateResponse"] | null;
+            /** Phrase */
+            phrase: string | null;
+            /** Phrase Evidence Id */
+            phrase_evidence_id: string | null;
+            /** Precision */
+            precision: ("year" | "month" | "day") | null;
+            /** Resolver Version */
+            resolver_version: string;
+            start: components["schemas"]["TemporalDateResponse"] | null;
         };
     };
     responses: never;
@@ -1358,6 +1567,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                /** @description Only facts of this type */
+                fact_type?: ("condition" | "observation" | "medication_statement") | null;
             };
             header?: never;
             path: {
@@ -1509,7 +1720,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FactResponse"];
+                    "application/json": components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
                 };
             };
             /** @description Not Found */

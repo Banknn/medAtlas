@@ -12,8 +12,12 @@ Every document also states in its first line that it is synthetic.
 
 | File | Purpose |
 |---|---|
-| `manifest.json` | The fixture set: its label, its subjects, and which document belongs to which subject |
+| `manifest.json` | The fixture set: its label, its subjects, which document belongs to which subject, and each document's recorded date |
 | `documents/` | The documents themselves (UTF-8 plain text and Markdown) |
+
+Each document's `document_date` is the date the document itself shows (the discharge date, the report date, the visit date, or the
+letter date), entered the way a person would record it at upload. It is recorded with the version when the set is loaded, so a
+development database that loaded the set before this field existed keeps versions with no document date (a version is immutable).
 
 The set is loaded into a development database with `make seed`. It is recorded as one
 `synthetic_batch` named in the manifest, so loading it again changes nothing.

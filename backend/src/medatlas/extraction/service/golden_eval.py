@@ -6,14 +6,23 @@ difference: nothing is stored. The key is read here and nowhere in the pipeline.
 
 What the numbers mean depends on the provider. With the replay provider the "model" is a file of
 hand-authored answers, so the scores describe the deterministic layers (parsing, validation,
-evidence checking, scoring) given those answers; they say nothing about how well a real model
-reads notes. Run it with a real provider to measure that.
+evidence checking, time resolution, scoring) given those answers; they say nothing about how well
+a real model reads notes. Run it with a real provider to measure that.
+
+The answer key is checked when it is read: each expected quote must be found exactly once, each
+text it states must be in its own quote, and each expected time must be what the deterministic
+resolver returns for its words and the note's recorded date. A key cannot disagree with the code it
+scores a model against.
 """
 
+import re
 import uuid
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -24,27 +33,79 @@ from medatlas.document.type.segment import ParsedSegment, Segment
 from medatlas.extraction.service.pipeline import UnusableReplyError, run_pipeline
 from medatlas.extraction.service.quote_locator import Located, locate_quote
 from medatlas.extraction.service.selector import ExtractionLimitError
+from medatlas.extraction.service.temporal_resolver import resolve
+from medatlas.extraction.service.validation import in_quote, token_in_quote
 from medatlas.extraction.type.golden import (
     ATTRIBUTES,
+    KINDS,
+    MEDICATION_FIELDS,
+    OBSERVATION_FIELDS,
     DocumentScore,
     ExpectedCondition,
+    ExpectedMedication,
+    ExpectedObservation,
+    ExpectedTime,
     GoldenDocument,
     GoldenFile,
     GoldenFileError,
     GoldenReport,
+    KindScore,
+    KindTotals,
 )
+from medatlas.extraction.type.temporal import Anchor
 from medatlas.fact.service.proposal_key import normalise
-from medatlas.fact.type.fact import ConditionToRecord
+from medatlas.fact.type.fact import (
+    ConditionToRecord,
+    MedicationToRecord,
+    ObservationToRecord,
+    TemporalToRecord,
+)
 from medatlas.platform.db import Database
 
 # backend/fixtures, found relative to this file (independent of the working directory).
 FIXTURES_DIR = Path(__file__).resolve().parents[4] / "fixtures"
-GOLDEN_FILE = FIXTURES_DIR / "evaluation" / "extraction-golden-v1.json"
-RECORDINGS_FILE = FIXTURES_DIR / "ai" / "extraction-golden-recordings.json"
+GOLDEN_FILE = FIXTURES_DIR / "evaluation" / "extraction-golden-v2.json"
+RECORDINGS_FILE = FIXTURES_DIR / "ai" / "extraction-golden-recordings-v2.json"
 
 # Evaluation notes belong to no stored subject; any fixed value does for the proposal keys.
 _EVAL_SUBJECT = uuid.UUID(int=0)
 _IDS = uuid.UUID("3c1f0f8e-6a52-4a39-9b0e-0f1d2a7a6c11")
+
+_DATE_FORMATS = {"year": re.compile(r"[0-9]{4}"), "month": re.compile(r"[0-9]{4}-[0-9]{2}")}
+_ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+@dataclass(frozen=True)
+class _Want[Item: (ExpectedCondition, ExpectedObservation, ExpectedMedication)]:
+    """One expected item and where in the note its quote is."""
+
+    item: Item
+    segment: Segment
+    where: Located
+
+
+@dataclass(frozen=True)
+class _Key:
+    conditions: list[_Want[ExpectedCondition]]
+    observations: list[_Want[ExpectedObservation]]
+    medications: list[_Want[ExpectedMedication]]
+
+
+def _anchor_of(document: GoldenDocument) -> Anchor | None:
+    """The note's recorded document date as the resolver takes it. Raises ValueError if unsound."""
+    recorded = document.document_date
+    if recorded is None:
+        return None
+    precision = recorded.precision
+    if precision == "day":
+        valid = _ISO_DAY.fullmatch(recorded.value)
+        text = recorded.value
+    else:
+        valid = _DATE_FORMATS[precision].fullmatch(recorded.value)
+        text = recorded.value + ("-01-01" if precision == "year" else "-01")
+    if not valid:
+        raise ValueError("the document date does not fit its precision")
+    return Anchor(start=date.fromisoformat(text), precision=precision)
 
 
 def read_golden_file(path: Path) -> GoldenFile:
@@ -57,7 +118,7 @@ def read_golden_file(path: Path) -> GoldenFile:
     if len(set(keys)) != len(keys):
         raise GoldenFileError("two documents have the same key")
     for document in golden.documents:
-        _locate_expected(document, _segments_of(document))  # raises if the key is unsound
+        _read_key(document, _segments_of(document))  # raises if the key is unsound
     return golden
 
 
@@ -81,45 +142,188 @@ def _segments_of(document: GoldenDocument) -> list[Segment]:
     ]
 
 
-def _locate_expected(
-    document: GoldenDocument, segments: list[Segment]
-) -> list[tuple[ExpectedCondition, Segment, Located]]:
-    """Where each expected quote lies. Each must occur exactly once in the whole note."""
-    located: list[tuple[ExpectedCondition, Segment, Located]] = []
-    for expected in document.expected:
-        verdicts = [(segment, locate_quote(expected.quote, segment.text)) for segment in segments]
-        found = [(segment, v) for segment, v in verdicts if isinstance(v, Located)]
-        if len(found) != 1 or any(v == "ambiguous" for _, v in verdicts):
-            raise GoldenFileError(f"in {document.key}: an expected quote is not found exactly once")
-        if normalise(expected.condition) not in normalise(expected.quote):
-            raise GoldenFileError(f"in {document.key}: an expected condition is not in its quote")
-        located.append((expected, *found[0]))
-    return located
+def _locate[Item: (ExpectedCondition, ExpectedObservation, ExpectedMedication)](
+    item: Item, segments: Sequence[Segment], key: str
+) -> _Want[Item]:
+    """Where an expected quote is: exactly once in its segment, or once in the whole note."""
+    named = [s for s in segments if s.path == item.segment] if item.segment else list(segments)
+    if item.segment and not named:
+        raise GoldenFileError(f"in {key}: an expected item names a segment that does not exist")
+    verdicts = [(segment, locate_quote(item.quote, segment.text)) for segment in named]
+    found = [(segment, v) for segment, v in verdicts if isinstance(v, Located)]
+    if len(found) != 1 or any(v == "ambiguous" for _, v in verdicts):
+        raise GoldenFileError(f"in {key}: an expected quote is not found exactly once")
+    segment, located = found[0]
+    return _Want(item, segment, located)
+
+
+def _check(condition: bool, key: str, what: str) -> None:
+    if not condition:
+        raise GoldenFileError(f"in {key}: {what}")
+
+
+def _text_ok(value: str | None, quote: str, *, token: bool = False) -> bool:
+    if value is None:
+        return True
+    return token_in_quote(value, quote) if token else in_quote(value, quote)
+
+
+def _check_time(time: ExpectedTime, document: GoldenDocument, anchor: Anchor | None) -> None:
+    key = document.key
+    if time.basis == "not_stated":
+        _check(
+            (time.expression, time.start, time.end, time.precision) == (None, None, None, None),
+            key,
+            "a time that is not stated has no words and no dates",
+        )
+        return
+    _check(time.expression is not None, key, "an expected time needs its words")
+    assert time.expression is not None  # noqa: S101  (checked on the line above)
+    _check(
+        in_quote(time.expression, document.text),
+        key,
+        "an expected time's words are not in the note",
+    )
+    got = resolve(time.expression, anchor)
+    _check(
+        (got.basis, got.start, got.end, got.precision)
+        == (time.basis, time.start, time.end, time.precision),
+        key,
+        "an expected time is not what the resolver returns for its words",
+    )
+
+
+def _read_key(document: GoldenDocument, segments: list[Segment]) -> _Key:
+    """Locate every expected item and check it is sound. Raises `GoldenFileError`."""
+    key = document.key
+    try:
+        anchor = _anchor_of(document)
+    except ValueError as error:
+        raise GoldenFileError(f"in {key}: the document date does not fit its precision") from error
+
+    conditions = [_locate(item, segments, key) for item in document.expected]
+    for want in conditions:
+        _check(
+            normalise(want.item.condition) in normalise(want.item.quote),
+            key,
+            "an expected condition is not in its quote",
+        )
+    observations = [_locate(item, segments, key) for item in document.expected_observations]
+    for obs in observations:
+        o, quote = obs.item, obs.item.quote
+        _check(in_quote(o.name, quote), key, "an expected name is not in its quote")
+        _check(token_in_quote(o.value, quote), key, "an expected value is not in its quote")
+        _check(_text_ok(o.unit, quote, token=True), key, "an expected unit is not in its quote")
+        _check(_text_ok(o.reference_range, quote), key, "an expected range is not in its quote")
+        _check(_text_ok(o.flag, quote, token=True), key, "an expected flag is not in its quote")
+        _check_time(o.time, document, anchor)
+    medications = [_locate(item, segments, key) for item in document.expected_medications]
+    for med in medications:
+        m, quote = med.item, med.item.quote
+        _check(in_quote(m.substance, quote), key, "an expected substance is not in its quote")
+        _check(_text_ok(m.dose, quote, token=True), key, "an expected dose is not in its quote")
+        _check(_text_ok(m.route, quote), key, "an expected route is not in its quote")
+        _check(_text_ok(m.frequency, quote), key, "an expected frequency is not in its quote")
+        _check_time(m.time, document, anchor)
+    return _Key(conditions, observations, medications)
+
+
+# --- matching and scoring -----------------------------------------------------------------------
 
 
 def _overlaps(a: Located, start: int, end: int) -> bool:
     return a.start < end and start < a.end
 
 
-def _match(
-    accepted: tuple[ConditionToRecord, ...],
-    expected: list[tuple[ExpectedCondition, Segment, Located]],
-) -> list[tuple[ConditionToRecord, ExpectedCondition]]:
-    """Pair each accepted condition with at most one expected one: same place, same condition."""
-    pairs: list[tuple[ConditionToRecord, ExpectedCondition]] = []
+def _pair[F: (ConditionToRecord, ObservationToRecord, MedicationToRecord)](
+    accepted: Sequence[F],
+    wants: Sequence[_Want[Any]],
+    same: Callable[[F, Any], bool],
+) -> list[tuple[F, Any]]:
+    """Pair each accepted fact with at most one expected one: same place, same subject matter."""
+    pairs: list[tuple[F, Any]] = []
     taken: set[int] = set()
     for found in accepted:
-        for index, (want, segment, where) in enumerate(expected):
+        for index, want in enumerate(wants):
             if (
                 index not in taken
-                and found.span.segment_id == segment.id
-                and _overlaps(where, found.span.start_offset, found.span.end_offset)
-                and normalise(found.condition_text) == normalise(want.condition)
+                and found.span.segment_id == want.segment.id
+                and _overlaps(want.where, found.span.start_offset, found.span.end_offset)
+                and same(found, want.item)
             ):
                 taken.add(index)
-                pairs.append((found, want))
+                pairs.append((found, want.item))
                 break
     return pairs
+
+
+def _same_text(found: str | None, wanted: str | None) -> bool:
+    if found is None or wanted is None:
+        return found is None and wanted is None
+    return normalise(found) == normalise(wanted)
+
+
+def _same_time(found: TemporalToRecord, wanted: ExpectedTime) -> bool:
+    if (found.basis, found.start, found.end, found.precision) != (
+        wanted.basis,
+        wanted.start,
+        wanted.end,
+        wanted.precision,
+    ):
+        return False
+    return _same_text(found.phrase, wanted.expression)
+
+
+def _score_kind[F: (ConditionToRecord, ObservationToRecord, MedicationToRecord)](
+    accepted: Sequence[F],
+    wants: Sequence[_Want[Any]],
+    same: Callable[[F, Any], bool],
+    content: Mapping[str, Callable[[Any, Any], bool]],
+    time: Callable[[Any, Any], bool] | None,
+    forbidden_accepted: int,
+) -> KindScore:
+    pairs = _pair(accepted, wants, same)
+    correct: Counter[str] = Counter()
+    assertion = content_all = time_ok = 0
+    for found, want in pairs:
+        attributes = [getattr(found, name) == getattr(want, name) for name in ATTRIBUTES]
+        correct.update(n for n, hit in zip(ATTRIBUTES, attributes, strict=True) if hit)
+        assertion += all(attributes)
+        hits = {name: check(found, want) for name, check in content.items()}
+        correct.update(name for name, hit in hits.items() if hit)
+        content_all += all(hits.values())
+        if time is not None:
+            right = time(found, want)
+            correct.update(["time"] if right else [])
+            time_ok += right
+    return KindScore(
+        expected=len(wants),
+        accepted=len(accepted),
+        matched=len(pairs),
+        field_correct=dict(correct),
+        assertion_correct=assertion,
+        content_correct=content_all,
+        time_correct=time_ok,
+        forbidden_accepted=forbidden_accepted,
+    )
+
+
+def _observation_content() -> dict[str, Callable[[Any, Any], bool]]:
+    return {
+        "value": lambda f, w: _same_text(f.value_text, w.value),
+        "unit": lambda f, w: _same_text(f.unit, w.unit),
+        "reference_range": lambda f, w: _same_text(f.reference_range, w.reference_range),
+        "flag": lambda f, w: _same_text(f.flag, w.flag),
+    }
+
+
+def _medication_content() -> dict[str, Callable[[Any, Any], bool]]:
+    return {
+        "dose": lambda f, w: _same_text(f.dose, w.dose),
+        "route": lambda f, w: _same_text(f.route, w.route),
+        "frequency": lambda f, w: _same_text(f.frequency, w.frequency),
+        "status": lambda f, w: f.status == w.status,
+    }
 
 
 def score_document(
@@ -130,7 +334,8 @@ def score_document(
     max_attempts: int = structured_output.DEFAULT_MAX_ATTEMPTS,
 ) -> DocumentScore:
     segments = _segments_of(document)
-    expected = _locate_expected(document, segments)
+    key = _read_key(document, segments)
+    annotated = set(document.annotated)
     try:
         result = run_pipeline(
             db,
@@ -138,51 +343,79 @@ def score_document(
             subject_id=_EVAL_SUBJECT,
             segments=segments,
             run_id=None,
+            anchor=_anchor_of(document),
             max_attempts=max_attempts,
         )
     except UnusableReplyError as failure:
-        return _unusable(document, len(expected), failure.outcome)
+        return _unusable(document, key, failure.outcome)
     except ExtractionLimitError:
-        return _unusable(document, len(expected), "limit_exceeded")
+        return _unusable(document, key, "limit_exceeded")
 
-    pairs = _match(result.conditions, expected)
-    correct: Counter[str] = Counter()
-    all_correct = 0
-    for found, want in pairs:
-        hits = [getattr(found, name) == getattr(want, name) for name in ATTRIBUTES]
-        correct.update(name for name, hit in zip(ATTRIBUTES, hits, strict=True) if hit)
-        all_correct += all(hits)
-    forbidden = {normalise(text) for text in document.forbidden}
+    forbidden_conditions = {normalise(text) for text in document.forbidden}
+    forbidden_medicines = {normalise(text) for text in document.forbidden_medications}
+    conditions = observations = medications = KindScore()
+    if "conditions" in annotated:
+        conditions = _score_kind(
+            result.conditions,
+            key.conditions,
+            lambda f, w: normalise(f.condition_text) == normalise(w.condition),
+            {},
+            None,
+            forbidden_accepted=sum(
+                normalise(c.condition_text) in forbidden_conditions for c in result.conditions
+            ),
+        )
+        # A condition is matched by its text, so every matched condition has its content right.
+        conditions = KindScore(
+            **{**conditions.__dict__, "content_correct": conditions.matched},
+        )
+    if "observations" in annotated:
+        observations = _score_kind(
+            result.observations,
+            key.observations,
+            lambda f, w: normalise(f.name) == normalise(w.name),
+            _observation_content(),
+            lambda f, w: _same_time(f.temporal, w.time),
+            forbidden_accepted=0,
+        )
+    if "medications" in annotated:
+        medications = _score_kind(
+            result.medications,
+            key.medications,
+            lambda f, w: normalise(f.substance) == normalise(w.substance),
+            _medication_content(),
+            lambda f, w: _same_time(f.temporal, w.time),
+            forbidden_accepted=sum(
+                normalise(m.substance) in forbidden_medicines for m in result.medications
+            ),
+        )
     return DocumentScore(
         key=document.key,
         usable=True,
         failure=None,
         retried=any(invocation.attempt > 1 for invocation in result.invocations),
-        expected=len(expected),
         proposals=result.proposals,
-        accepted=len(result.conditions),
-        matched=len(pairs),
-        attribute_correct=dict(correct),
-        all_attributes_correct=all_correct,
         rejection_counts=result.rejection_counts,
-        forbidden_accepted=sum(normalise(c.condition_text) in forbidden for c in result.conditions),
+        conditions=conditions,
+        observations=observations,
+        medications=medications,
     )
 
 
-def _unusable(document: GoldenDocument, expected: int, outcome: str) -> DocumentScore:
+def _unusable(document: GoldenDocument, key: _Key, outcome: str) -> DocumentScore:
+    annotated = set(document.annotated)
     return DocumentScore(
         key=document.key,
         usable=False,
         failure=outcome,
         retried=False,
-        expected=expected,
         proposals=0,
-        accepted=0,
-        matched=0,
-        attribute_correct={},
-        all_attributes_correct=0,
         rejection_counts={},
-        forbidden_accepted=0,
+        conditions=KindScore(expected=len(key.conditions) if "conditions" in annotated else 0),
+        observations=KindScore(
+            expected=len(key.observations) if "observations" in annotated else 0
+        ),
+        medications=KindScore(expected=len(key.medications) if "medications" in annotated else 0),
     )
 
 
@@ -203,6 +436,9 @@ def evaluate(
     )
 
 
+# --- the report ---------------------------------------------------------------------------------
+
+
 def _fraction(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.3f}"
 
@@ -211,9 +447,25 @@ def _counts(counts: Mapping[str, int]) -> str:
     return " ".join(f"{reason}={count}" for reason, count in sorted(counts.items())) or "none"
 
 
+def _kind_lines(label: str, totals: KindTotals, fields: Sequence[str]) -> list[str]:
+    by_field = "  ".join(f"{name} {_fraction(totals.field_accuracy(name))}" for name in fields)
+    return [
+        f"{label}: expected {totals.expected}, accepted {totals.accepted}, "
+        f"matched {totals.matched}",
+        f"  precision {_fraction(totals.precision)}  recall {_fraction(totals.recall)}  "
+        f"f1 {_fraction(totals.f1)}",
+        f"  assertion accuracy {_fraction(totals.assertion_accuracy)}  "
+        f"content accuracy {_fraction(totals.content_accuracy)}  "
+        f"time accuracy {_fraction(totals.time_accuracy)}",
+        f"  by field: {by_field}",
+    ]
+
+
 def format_report(report: GoldenReport) -> list[str]:
     """The report as lines of text: counts, rates, and reason codes, never a note's words."""
     attributes = "  ".join(f"{a} {_fraction(report.attribute_accuracy(a))}" for a in ATTRIBUTES)
+    observations = report.totals("observations")
+    medications = report.totals("medications")
     lines = [
         f"golden set: {report.name} v{report.version} ({len(report.documents)} notes)",
         f"provider: {report.provider}",
@@ -230,11 +482,20 @@ def format_report(report: GoldenReport) -> list[str]:
         f"fabricated-citation rate {_fraction(report.fabricated_citation_rate)}",
         f"rejected: {_counts(report.rejection_totals)}",
         f"forbidden conditions that became facts: {report.forbidden_accepted}",
+        *_kind_lines("observations", observations, (*OBSERVATION_FIELDS, "time")),
+        *_kind_lines("medication statements", medications, (*MEDICATION_FIELDS, "time")),
+        f"forbidden medicines that became statements: {medications.forbidden_accepted}",
     ]
     for d in report.documents:
         state = "ok" if d.usable else f"NO USABLE REPLY ({d.failure})"
+        kinds = "".join(
+            f"; {kind} {d.kind(kind).expected}/{d.kind(kind).accepted}/{d.kind(kind).matched}"
+            for kind in KINDS[1:]
+            if d.kind(kind).expected or d.kind(kind).accepted
+        )
         lines.append(
-            f"  {d.key}: {state}; expected {d.expected}, accepted {d.accepted}, "
-            f"matched {d.matched}; rejected: {_counts(d.rejection_counts)}"
+            f"  {d.key}: {state}; expected {d.conditions.expected}, "
+            f"accepted {d.conditions.accepted}, matched {d.conditions.matched}{kinds}; "
+            f"rejected: {_counts(d.rejection_counts)}"
         )
     return lines

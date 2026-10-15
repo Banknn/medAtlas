@@ -64,6 +64,29 @@ def test_the_fixture_set_loads_with_its_subjects_and_documents(
     assert all(d.is_synthetic and d.synthetic_batch_id == result.batch.id for d in documents)
 
 
+def test_every_fixture_document_is_recorded_with_the_date_it_shows(
+    db: Database, store: BlobStore
+) -> None:
+    """The recorded date is one the document itself states, so a fixture never invents a date."""
+    manifest = load_manifest(DEFAULT_FIXTURES_DIR)
+    load_fixture_set(db, store, get_actor(), max_bytes=MAX_BYTES)
+    recorded = {
+        d.latest_version.original_filename: d.latest_version.document_date
+        for d in _all_documents(db)
+    }
+    for fixture in manifest.documents:
+        assert fixture.document_date is not None, fixture.file
+        name = Path(fixture.file).name
+        stored = recorded[name]
+        assert stored is not None
+        assert (stored.to_text(), stored.precision) == (
+            fixture.document_date.value,
+            fixture.document_date.precision,
+        )
+        text = (DEFAULT_FIXTURES_DIR / fixture.file).read_text(encoding="utf-8")
+        assert fixture.document_date.value in text, fixture.file
+
+
 def test_one_fixture_document_is_deliberately_left_unassigned(
     db: Database, store: BlobStore
 ) -> None:

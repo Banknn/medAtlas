@@ -1,21 +1,40 @@
 """Types for the golden evaluation of extraction (docs/EVALUATION.md, docs/EXTRACTION.md).
 
-A golden file holds invented notes and, for each, the conditions a careful reader would list. That
-answer key is ground truth for *scoring only*: it is read by the evaluation and never by the
-pipeline it measures (AI-ARCHITECTURE 10.1), and it is never stored in a table the pipeline reads.
+A golden file holds invented notes and, for each, the conditions, observations, and medication
+statements a careful reader would list, with the time each one carries. That answer key is ground
+truth for *scoring only*: it is read by the evaluation and never by the pipeline it measures
+(AI-ARCHITECTURE 10.1), and it is never stored in a table the pipeline reads.
+
+A note says which kinds its key covers (`annotated`). A kind a note does not annotate is not scored
+for that note, so a model that finds a measurement in a note whose key lists only conditions is not
+marked wrong for it. The notes M5a wrote annotate conditions only.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 KEY = r"^[a-z][a-z0-9-]{0,59}$"
 ATTRIBUTES = ("polarity", "experiencer", "modality", "certainty")
-# Reasons that mean the model named words or a place that is not in the note.
-FABRICATION_REASONS = frozenset({"unknown_segment", "quote_not_found"})
-EVIDENCE_REASONS = FABRICATION_REASONS | {"quote_ambiguous"}
+OBSERVATION_FIELDS = ("value", "unit", "reference_range", "flag")
+MEDICATION_FIELDS = ("dose", "route", "frequency", "status")
+KINDS = ("conditions", "observations", "medications")
+# Reasons that mean the model named words or a place that is not in the note (a time's included).
+FABRICATION_REASONS = frozenset(
+    {"unknown_segment", "quote_not_found", "time_unknown_segment", "time_quote_not_found"}
+)
+EVIDENCE_REASONS = FABRICATION_REASONS | {"quote_ambiguous", "time_quote_ambiguous"}
+
+Kind = Literal["conditions", "observations", "medications"]
+Polarity = Literal["affirmed", "negated"]
+Experiencer = Literal["subject", "family_member", "other"]
+Modality = Literal["actual", "planned", "hypothetical", "historical"]
+Certainty = Literal["stated", "hedged", "unknown"]
+Precision = Literal["year", "month", "day"]
+Basis = Literal["stated_date", "relative_to_document_date", "unresolved", "not_stated"]
 
 
 class GoldenFileError(Exception):
@@ -31,10 +50,72 @@ class ExpectedCondition(_Strict):
 
     quote: str = Field(min_length=1, max_length=500)
     condition: str = Field(min_length=1, max_length=500)
-    polarity: Literal["affirmed", "negated"]
-    experiencer: Literal["subject", "family_member", "other"]
-    modality: Literal["actual", "planned", "hypothetical", "historical"]
-    certainty: Literal["stated", "hedged", "unknown"]
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    # The path of the segment the quote is in, when the quote is not unique in the whole note.
+    segment: str | None = None
+
+
+class ExpectedTime(_Strict):
+    """The time the note gives for a statement, and what resolving it must produce.
+
+    `expression` is the date words (None when the note gives no time, which is `not_stated`).
+    The answer is checked against the resolver when the file is read, so a key cannot disagree
+    with the deterministic code it is scoring the model's choice of words against.
+    """
+
+    basis: Basis
+    expression: str | None = None
+    start: date | None = None
+    end: date | None = None
+    precision: Precision | None = None
+
+
+class ExpectedObservation(_Strict):
+    """One measurement the note states, as it writes it, and the time that goes with it."""
+
+    quote: str = Field(min_length=1, max_length=500)
+    name: str = Field(min_length=1, max_length=200)
+    value: str = Field(min_length=1, max_length=100)
+    unit: str | None = None
+    reference_range: str | None = None
+    flag: str | None = None
+    polarity: Polarity = "affirmed"
+    experiencer: Experiencer = "subject"
+    modality: Modality = "actual"
+    certainty: Certainty = "stated"
+    time: ExpectedTime
+    segment: str | None = None
+
+
+class ExpectedMedication(_Strict):
+    """One statement the note makes about a medicine. `status` is null when it states none."""
+
+    quote: str = Field(min_length=1, max_length=500)
+    substance: str = Field(min_length=1, max_length=200)
+    dose: str | None = None
+    route: str | None = None
+    frequency: str | None = None
+    status: Literal["taking", "stopped", "planned"] | None = None
+    polarity: Polarity = "affirmed"
+    experiencer: Experiencer = "subject"
+    modality: Modality = "actual"
+    certainty: Certainty = "stated"
+    time: ExpectedTime
+    segment: str | None = None
+
+
+class GoldenDate(_Strict):
+    """The document date a person would record for the note, with its precision."""
+
+    value: str
+    precision: Precision
+
+
+def _all_kinds() -> list[Kind]:
+    return ["conditions", "observations", "medications"]
 
 
 class GoldenDocument(_Strict):
@@ -42,9 +123,16 @@ class GoldenDocument(_Strict):
     purpose: str = Field(min_length=1, max_length=200)
     media_type: Literal["text/plain", "text/markdown"]
     text: str = Field(min_length=1, max_length=20_000)
-    expected: list[ExpectedCondition]
+    # The recorded document date: the only anchor for a relative time. Absent means none recorded.
+    document_date: GoldenDate | None = None
+    annotated: list[Kind] = Field(default_factory=_all_kinds)
+    expected: list[ExpectedCondition] = []
+    expected_observations: list[ExpectedObservation] = []
+    expected_medications: list[ExpectedMedication] = []
     # Conditions that must NOT become facts, such as one that an injected order asks for.
     forbidden: list[str] = []
+    # Medicines that must NOT become statements, such as one an injected order asks for.
+    forbidden_medications: list[str] = []
 
 
 class GoldenFile(_Strict):
@@ -59,25 +147,91 @@ class GoldenFile(_Strict):
 
 
 @dataclass(frozen=True)
+class KindScore:
+    """How the pipeline did on one kind in one note. Counts only: never a word of the note."""
+
+    expected: int = 0
+    accepted: int = 0
+    matched: int = 0
+    # Of the matched, how many had each field right (assertion attributes, content, and the time).
+    field_correct: Mapping[str, int] = field(default_factory=dict)
+    assertion_correct: int = 0  # matched with all four assertion attributes right
+    content_correct: int = 0  # matched with every content field right (all, for a condition)
+    time_correct: int = 0  # matched with the time right (observations and medications)
+    forbidden_accepted: int = 0
+
+
+@dataclass(frozen=True)
 class DocumentScore:
-    """How the pipeline did on one note. No text: keys, counts, and reason codes only."""
+    """How the pipeline did on one note."""
 
     key: str
     usable: bool  # False: a call got no usable reply, so the pipeline produced nothing
     failure: str | None  # the call's outcome when it was not usable
     retried: bool
-    expected: int
     proposals: int
-    accepted: int
-    matched: int
-    attribute_correct: Mapping[str, int]  # per attribute, among matched
-    all_attributes_correct: int  # matched with all four attributes right
     rejection_counts: Mapping[str, int]
-    forbidden_accepted: int
+    conditions: KindScore
+    observations: KindScore
+    medications: KindScore
+
+    def kind(self, name: str) -> KindScore:
+        return {
+            "conditions": self.conditions,
+            "observations": self.observations,
+            "medications": self.medications,
+        }[name]
 
 
 def _rate(count: int, total: int) -> float | None:
     return None if total == 0 else count / total
+
+
+@dataclass(frozen=True)
+class KindTotals:
+    """The scores of one kind over a set of notes."""
+
+    expected: int
+    accepted: int
+    matched: int
+    field_correct: Mapping[str, int]
+    assertion_correct: int
+    content_correct: int
+    time_correct: int
+    forbidden_accepted: int
+
+    @property
+    def precision(self) -> float | None:
+        return _rate(self.matched, self.accepted)
+
+    @property
+    def recall(self) -> float | None:
+        return _rate(self.matched, self.expected)
+
+    @property
+    def f1(self) -> float | None:
+        if not self.matched:
+            return None if not (self.accepted or self.expected) else 0.0
+        precision, recall = self.matched / self.accepted, self.matched / self.expected
+        return 2 * precision * recall / (precision + recall)
+
+    def field_accuracy(self, name: str) -> float | None:
+        return _rate(self.field_correct.get(name, 0), self.matched)
+
+    @property
+    def assertion_accuracy(self) -> float | None:
+        """Of those found, the share whose four assertion attributes are all right."""
+        return _rate(self.assertion_correct, self.matched)
+
+    @property
+    def content_accuracy(self) -> float | None:
+        """Of those found, the share whose every content field (value, unit, dose, ...) is right."""
+        return _rate(self.content_correct, self.matched)
+
+    @property
+    def time_accuracy(self) -> float | None:
+        """Of those found, the share whose time (basis, dates, precision) is right."""
+        return _rate(self.time_correct, self.matched)
 
 
 @dataclass(frozen=True)
@@ -95,28 +249,67 @@ class GoldenReport:
                 totals[reason] = totals.get(reason, 0) + count
         object.__setattr__(self, "rejection_totals", dict(sorted(totals.items())))
 
-    def _sum(self, name: str) -> int:
-        return sum(getattr(d, name) for d in self.documents)
+    def totals(self, kind: str, *, keys: frozenset[str] | None = None) -> KindTotals:
+        """The scores of one kind, over every note or only over the notes named in `keys`."""
+        scores = [d.kind(kind) for d in self.documents if keys is None or d.key in keys]
+        fields: dict[str, int] = {}
+        for score in scores:
+            for name, count in score.field_correct.items():
+                fields[name] = fields.get(name, 0) + count
+        return KindTotals(
+            expected=sum(s.expected for s in scores),
+            accepted=sum(s.accepted for s in scores),
+            matched=sum(s.matched for s in scores),
+            field_correct=fields,
+            assertion_correct=sum(s.assertion_correct for s in scores),
+            content_correct=sum(s.content_correct for s in scores),
+            time_correct=sum(s.time_correct for s in scores),
+            forbidden_accepted=sum(s.forbidden_accepted for s in scores),
+        )
+
+    # The conditions' scores, under the names M5a used.
 
     @property
     def expected(self) -> int:
-        return self._sum("expected")
-
-    @property
-    def proposals(self) -> int:
-        return self._sum("proposals")
+        return self.totals("conditions").expected
 
     @property
     def accepted(self) -> int:
-        return self._sum("accepted")
+        return self.totals("conditions").accepted
 
     @property
     def matched(self) -> int:
-        return self._sum("matched")
+        return self.totals("conditions").matched
 
     @property
     def forbidden_accepted(self) -> int:
-        return self._sum("forbidden_accepted")
+        return self.totals("conditions").forbidden_accepted
+
+    @property
+    def precision(self) -> float | None:
+        return self.totals("conditions").precision
+
+    @property
+    def recall(self) -> float | None:
+        return self.totals("conditions").recall
+
+    @property
+    def f1(self) -> float | None:
+        return self.totals("conditions").f1
+
+    def attribute_accuracy(self, attribute: str) -> float | None:
+        return self.totals("conditions").field_accuracy(attribute)
+
+    @property
+    def assertion_accuracy(self) -> float | None:
+        """Of the conditions found, the share whose four attributes are all right."""
+        return self.totals("conditions").assertion_accuracy
+
+    # What is true of every proposal, whatever its kind.
+
+    @property
+    def proposals(self) -> int:
+        return sum(d.proposals for d in self.documents)
 
     @property
     def unusable(self) -> int:
@@ -127,33 +320,8 @@ class GoldenReport:
         return sum(1 for d in self.documents if d.retried)
 
     @property
-    def precision(self) -> float | None:
-        return _rate(self.matched, self.accepted)
-
-    @property
-    def recall(self) -> float | None:
-        return _rate(self.matched, self.expected)
-
-    @property
-    def f1(self) -> float | None:
-        if not self.matched:
-            return None if not (self.accepted or self.expected) else 0.0
-        precision, recall = self.matched / self.accepted, self.matched / self.expected
-        return 2 * precision * recall / (precision + recall)
-
-    def attribute_accuracy(self, attribute: str) -> float | None:
-        return _rate(
-            sum(d.attribute_correct.get(attribute, 0) for d in self.documents), self.matched
-        )
-
-    @property
-    def assertion_accuracy(self) -> float | None:
-        """Of the conditions found, the share whose four attributes are all right."""
-        return _rate(self._sum("all_attributes_correct"), self.matched)
-
-    @property
     def quote_found_rate(self) -> float | None:
-        """Of all proposals, the share whose segment and quote were found, exactly once."""
+        """Of all proposals, the share whose segment, quote, and time were found, exactly once."""
         bad = sum(self.rejection_totals.get(reason, 0) for reason in EVIDENCE_REASONS)
         return _rate(self.proposals - bad, self.proposals)
 

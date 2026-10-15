@@ -47,8 +47,9 @@
       "subject_required": "Assign this document to a subject first. Every fact belongs to a subject.",
       "parse_required": "Parse this version first. Extraction reads the parsed text.",
       "provider_not_configured": "No AI model is configured, so extraction is not available.",
-      "document_has_derived_data": "This document already has extracted conditions, so its subject can no longer be changed.",
-      "fact_not_found": "That condition no longer exists."
+      "document_has_derived_data": "This document already has extracted facts, so its subject can no longer be changed.",
+      "fact_not_found": "That condition no longer exists.",
+      "invalid_document_date": "The document date is not valid. Enter a real date that is not in the future."
     }
   },
   "status": {
@@ -206,12 +207,14 @@
         "mediaType": "Type",
         "size": "Size",
         "added": "Added",
-        "hash": "Content hash (SHA-256)"
+        "hash": "Content hash (SHA-256)",
+        "documentDate": "Document date"
       },
       "download": "Download",
       "downloadLabel": "Download {{name}}, version {{number}}",
       "read": "Read",
-      "readLabel": "Read {{name}}, version {{number}}"
+      "readLabel": "Read {{name}}, version {{number}}",
+      "documentDateNone": "Not recorded"
     },
     "assignment": {
       "heading": "Subject assignment",
@@ -265,9 +268,21 @@
       "submit": "Add version",
       "added": "Added version {{number}}.",
       "unchanged": "These exact bytes are already stored as version {{number}}. Nothing was added.",
-      "action": "New version"
+      "action": "New version",
+      "dateNotApplied": "These exact bytes are already stored as version {{number}}. Nothing was added, and the date you entered was not applied: a version keeps the date it was recorded with."
     },
-    "action": "Upload document"
+    "action": "Upload document",
+    "documentDate": {
+      "legend": "Document date (optional)",
+      "hint": "The date of the document, as you record it. Nothing checks it. It is the only date MedAtlas uses to work out times such as “two weeks ago”.",
+      "precision": "Precision",
+      "none": "Not recorded",
+      "year": "Year only",
+      "month": "Year and month",
+      "day": "Full date",
+      "value": "Document date",
+      "required": "Enter the document date, or choose “Not recorded”."
+    }
   },
   "viewer": {
     "back": "Back to document",
@@ -299,7 +314,9 @@
       "description": "It may belong to another version. Choose a parse from the history."
     },
     "parseCaption": "Parsed with {{parser}}, finished {{when}}.",
-    "earlierParse": "This is not the most recent successful parse."
+    "earlierParse": "This is not the most recent successful parse.",
+    "documentDate": "Document date as recorded: {{date}}. Times such as “two weeks ago” are worked out from it.",
+    "noDocumentDate": "No document date was recorded for this version, so times such as “two weeks ago” are kept as written and not worked out."
   },
   "processing": {
     "heading": "Parsing",
@@ -367,7 +384,7 @@
   },
   "extraction": {
     "heading": "Extraction",
-    "intro": "A model reads the parsed text and lists the medical conditions it mentions. Each result is an unverified suggestion with the exact words it came from. Nothing here is confirmed, and nothing here is advice.",
+    "intro": "A model reads the parsed text and lists the conditions, measurements, and medication statements it mentions. Each result is an unverified suggestion with the exact words it came from. Nothing here is confirmed, and nothing here is advice.",
     "status": {
       "none": "Not extracted yet",
       "queued": "Waiting for the worker",
@@ -384,7 +401,7 @@
     "rejected": "Rejected",
     "rejectedHint": "Rejected proposals quoted words that are not in the document exactly once, or could not be used. They were not saved.",
     "recordedNote": "This run used recorded sample answers, not a live model.",
-    "start": "Extract conditions",
+    "start": "Extract facts",
     "again": "Extract again",
     "retry": "Try extracting again",
     "starting": "Starting…",
@@ -407,20 +424,24 @@
     }
   },
   "facts": {
-    "heading": "Conditions found",
-    "caption": "Conditions found in this version, in the order they were extracted",
-    "intro": "Each condition is a suggestion from a model, with the words in the document it points to. None has been verified by a person.",
-    "loading": "Loading conditions…",
-    "error": "The conditions could not be loaded. Try again.",
+    "heading": "Facts found",
+    "caption": "Facts found in this version, in the order they were extracted",
+    "intro": "Each fact is a suggestion from a model, with the words in the document it points to. None has been verified by a person. A medication statement only reports what the document says about a medicine: it is not an order.",
+    "loading": "Loading facts…",
+    "error": "The facts could not be loaded. Try again.",
     "empty": {
-      "title": "No conditions yet",
-      "description": "Extract this version to list the conditions it mentions."
+      "title": "No facts yet",
+      "description": "Extract this version to list the conditions, measurements, and medication statements it mentions."
     },
     "emptyAfterRun": {
-      "title": "No conditions found",
-      "description": "The extraction ran and found no condition it could point to in the document."
+      "title": "No facts found",
+      "description": "The extraction ran and found nothing it could point to in the document."
     },
-    "pending": "The conditions will appear here when extraction has finished.",
+    "emptyFiltered": {
+      "title": "None of this kind",
+      "description": "The extraction found no fact of this kind in this version."
+    },
+    "pending": "The facts will appear here when extraction has finished.",
     "updating": "A new extraction is running. This list updates when it finishes.",
     "fromDocument": "From the document",
     "viewSource": "View source",
@@ -445,6 +466,53 @@
       "historical": "Past",
       "planned": "Planned",
       "hypothetical": "Hypothetical"
+    },
+    "filter": {
+      "label": "Show",
+      "all": "All",
+      "condition": "Conditions",
+      "observation": "Observations",
+      "medication_statement": "Medication statements"
+    },
+    "type": {
+      "label": "Kind",
+      "condition": "Condition",
+      "observation": "Observation",
+      "medication_statement": "Medication statement"
+    },
+    "observation": {
+      "value": "Value as written",
+      "unit": "Unit as written",
+      "range": "Reference range as stated",
+      "flag": "Flag as stated"
+    },
+    "medication": {
+      "dose": "Dose as stated",
+      "route": "Route as stated",
+      "frequency": "Frequency as stated",
+      "status": "Use as stated",
+      "statusValue": "{{status}}, from the words “{{words}}”",
+      "statusNone": "The document does not say whether it is being taken",
+      "notAnOrder": "Not an order",
+      "notAnOrderHint": "A statement the document makes about a medicine. MedAtlas does not order, recommend, or check any medicine or dose."
+    },
+    "status": {
+      "taking": "Taking",
+      "stopped": "Stopped",
+      "planned": "Planned"
+    },
+    "time": {
+      "label": "When",
+      "notStated": "Not stated in the document",
+      "unresolved": "The document says “{{phrase}}”, which MedAtlas could not turn into a date",
+      "asWritten": "As the document says: “{{phrase}}”",
+      "workedOut": "Worked out from “{{phrase}}” and the document date {{anchor}}",
+      "range": "{{start}} to {{end}}",
+      "since": "From {{start}}, no end stated",
+      "until": "Until {{end}}",
+      "hedged": "The document is unsure of this time",
+      "unclear": "The document does not make this time clear",
+      "source": "Where the time is stated"
     }
   },
   "notFound": {

@@ -2,9 +2,12 @@
 
 import hashlib
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from medatlas.fact.type.fact import ConditionContent, Fact
 from medatlas.platform.db import Connection
 from tests.db.ai_helpers import new_prompt
 from tests.db.helpers import (
@@ -15,6 +18,13 @@ from tests.db.helpers import (
     new_subject,
     new_version,
 )
+
+
+def condition_text(fact: Fact) -> str:
+    """The condition of a condition fact (a read fact's content is typed by its fact type)."""
+    assert isinstance(fact.content, ConditionContent)
+    return fact.content.condition_text
+
 
 TEXT = "The patient has type 2 diabetes mellitus and no chest pain."
 QUOTE = "type 2 diabetes mellitus"
@@ -141,3 +151,205 @@ def _insert(
     row = result.fetchone()
     assert row is not None
     return row[returning]
+
+
+# --- observations, medication statements, and their time (M5b) -------------------------------
+
+OBS_TEXT = (
+    "Haemoglobin 118 g/L was measured on 2024-03-04. Creatinine 92 umol/L was measured later."
+)
+OBS_QUOTE = "Haemoglobin 118 g/L"
+MED_TEXT = "Metformin 500 mg orally twice daily was restarted on 2024-03-07."
+MED_QUOTE = "Metformin 500 mg orally twice daily"
+PHRASE = "2024-03-04"
+
+
+def default_temporal(phrase: str | None = PHRASE) -> dict[str, Any]:
+    """A valid `stated_date` time, as the resolver returns it for `2024-03-04`."""
+    return {
+        "basis": "stated_date",
+        "phrase": phrase,
+        "temporal_certainty": "stated",
+        "start_date": date(2024, 3, 4),
+        "end_date": date(2024, 3, 4),
+        "precision": "day",
+        "resolver_version": "1",
+    }
+
+
+def shared_span(scene: Scene, quote: str) -> UUID:
+    """The span for this quote, shared by everything that cites it (one row per range)."""
+    start = scene.text.index(quote)
+    row = scene.conn.execute(
+        "SELECT id FROM source_span WHERE segment_id = %s AND start_offset = %s "
+        "AND end_offset = %s",
+        (scene.segment, start, start + len(quote)),
+    ).fetchone()
+    if row is not None:
+        existing: UUID = row["id"]
+        return existing
+    return new_span(scene.conn, scene.segment, start, start + len(quote), quote)
+
+
+def write_typed_fact(
+    scene: Scene,
+    *,
+    fact_type: str,
+    content_table: str,
+    content: dict[str, Any],
+    quote: str,
+    proposal: str,
+    revision: dict[str, Any] | None = None,
+    temporal: dict[str, Any] | None = None,
+    phrase_quote: str | None = PHRASE,
+    with_content: bool = True,
+    with_temporal: bool = True,
+    supports: bool = True,
+    context_run: UUID | None = None,
+    stray_context_quote: str | None = None,
+    phrase_on_support_link: bool = False,
+) -> UUID:
+    """Write one whole observation or medication statement (and its time) in one transaction.
+
+    `temporal` overrides columns of the time row; `phrase_quote` is the words of the time's own
+    evidence (None writes no evidence and no phrase link). `phrase_on_support_link` names the
+    fact's `supports` link as the time's evidence, which the database must refuse. The database
+    checks the fact is whole at commit.
+    """
+    conn = scene.conn
+    revision_values: dict[str, Any] = {
+        "revision_number": 1,
+        "fact_type": fact_type,
+        "polarity": "affirmed",
+        "experiencer": "subject",
+        "modality": "actual",
+        "certainty": "stated",
+        "created_by_run_id": scene.run,
+        **(revision or {}),
+    }
+    with conn.transaction():
+        fact_id = _insert(
+            conn,
+            "fact",
+            {
+                "subject_id": scene.subject,
+                "fact_type": fact_type,
+                "origin": "ai_extracted",
+                "processing_run_id": scene.run,
+                "proposal_key": key_for(proposal),
+            },
+            returning="id",
+        )
+        _insert(conn, "fact_revision", {"fact_id": fact_id, **revision_values})
+        if with_content:
+            _insert(conn, content_table, {"fact_id": fact_id, "revision_number": 1, **content})
+        support_link: UUID | None = None
+        if supports:
+            support_link = _insert(
+                conn,
+                "evidence_link",
+                {
+                    "fact_id": fact_id,
+                    "source_span_id": shared_span(scene, quote),
+                    "processing_run_id": scene.run,
+                },
+                returning="id",
+            )
+        phrase_link: UUID | None = support_link if phrase_on_support_link else None
+        if phrase_quote is not None and not phrase_on_support_link:
+            phrase_link = _insert(
+                conn,
+                "evidence_link",
+                {
+                    "fact_id": fact_id,
+                    "source_span_id": shared_span(scene, phrase_quote),
+                    "processing_run_id": context_run or scene.run,
+                    "role": "context",
+                },
+                returning="id",
+            )
+        if stray_context_quote is not None:  # a context link that no time names
+            _insert(
+                conn,
+                "evidence_link",
+                {
+                    "fact_id": fact_id,
+                    "source_span_id": shared_span(scene, stray_context_quote),
+                    "processing_run_id": scene.run,
+                    "role": "context",
+                },
+            )
+        if with_temporal:
+            _insert(
+                conn,
+                "fact_temporal",
+                {
+                    "fact_id": fact_id,
+                    "revision_number": 1,
+                    "fact_type": fact_type,
+                    "phrase_evidence_id": phrase_link,
+                    **{**default_temporal(phrase_quote), **(temporal or {})},
+                },
+            )
+    assert isinstance(fact_id, UUID)
+    return fact_id
+
+
+def write_observation(
+    scene: Scene,
+    *,
+    observation: dict[str, Any] | None = None,
+    quote: str = OBS_QUOTE,
+    proposal: str = "haemoglobin",
+    **options: Any,
+) -> UUID:
+    return write_typed_fact(
+        scene,
+        fact_type="observation",
+        content_table="fact_observation",
+        content={
+            "name": "Haemoglobin",
+            "value_text": "118",
+            "value_numeric": Decimal("118"),
+            "unit": "g/L",
+            **(observation or {}),
+        },
+        quote=quote,
+        proposal=proposal,
+        **options,
+    )
+
+
+def write_medication(
+    scene: Scene,
+    *,
+    medication: dict[str, Any] | None = None,
+    quote: str = MED_QUOTE,
+    proposal: str = "metformin",
+    phrase_quote: str | None = "2024-03-07",
+    temporal: dict[str, Any] | None = None,
+    **options: Any,
+) -> UUID:
+    return write_typed_fact(
+        scene,
+        fact_type="medication_statement",
+        content_table="fact_medication_statement",
+        content={
+            "substance": "Metformin",
+            "dose": "500 mg",
+            "route": "orally",
+            "frequency": "twice daily",
+            "status": "taking",
+            "status_text": "restarted",
+            **(medication or {}),
+        },
+        quote=quote,
+        proposal=proposal,
+        phrase_quote=phrase_quote,
+        temporal={
+            "start_date": date(2024, 3, 7),
+            "end_date": date(2024, 3, 7),
+            **(temporal or {}),
+        },
+        **options,
+    )

@@ -7,6 +7,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 
+from medatlas.subject.type.partial_date import PartialDate
+from medatlas.subject.type.subject import PartialDateModel
+
 DocumentType = Literal["discharge_summary", "lab_report", "note", "letter", "other"]
 SubjectState = Literal["unassigned", "assigned"]
 MediaType = Literal["text/plain", "text/markdown"]
@@ -36,6 +39,8 @@ class DocumentVersion:
     original_filename: str
     ingested_at: datetime
     ingested_by: UUID
+    # As recorded by the uploader, with its precision; None when none was recorded. Never inferred.
+    document_date: PartialDate | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +105,7 @@ class DocumentVersionResponse(BaseModel):
     original_filename: str
     ingested_at: datetime
     ingested_by: UUID
+    document_date: PartialDateModel | None
 
 
 class DocumentResponse(BaseModel):
