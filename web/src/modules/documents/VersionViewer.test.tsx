@@ -348,11 +348,26 @@ describe("VersionViewer: reading the text", () => {
     expect(await screen.findByText("ผู้ป่วยสังเคราะห์ มีไข้เล็กน้อย")).toHaveAttribute("dir", "auto");
   });
 
-  it("shows a loading state while the text arrives", async () => {
-    serve({ runs: [processingRun()] });
-    server.use(http.get(`${BASE}/segments`, () => new Promise(() => {})));
+  it("shows a loading state while the text arrives, then the text", async () => {
+    serve({ runs: [processingRun()], segments: { "r-1": OUTLINE } });
+    // Hold the answer back, then let it through. A request still waiting when the test ends is
+    // aborted by the cleanup, which destroys its pooled socket; the test runner's network mock
+    // then passes a spare connection through to the real network, and that connection's late
+    // DNS failure can land on a request of a later test ("The version could not be loaded").
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/segments`, async () => {
+        await held; // answers nothing, so the request falls through to the handler from serve()
+      }),
+    );
     renderViewer();
     expect(await screen.findByText("Loading text…")).toBeInTheDocument();
+
+    release();
+    expect(await screen.findByText("First paragraph.")).toBeInTheDocument();
   });
 
   it("says when a parse found no text", async () => {
