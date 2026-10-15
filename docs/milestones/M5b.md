@@ -1,14 +1,17 @@
 # M5b: Structured Extraction: Observations, Medications, Temporal Context: milestone report
 
-**Status:** complete and closed, 2026-10-15. Implemented 2026-10-14 to 2026-10-15. Committed as `c33e4fc` (`docs: accept
-ADR-0017 and the ADR-0015 amendment for M5b`) and `08dfd06` (`feat: add observations, medication statements, and temporal
-context (M5b)`, 99 files) on top of `e06aba9`, with this status recorded in a third, documentation-only commit. **Not pushed:**
-the result of CI is not recorded here (see *Closure of the committed tree* at the end). The plan was approved by the project owner on 2026-10-14 with three decisions (D1 the document
+**Status:** complete and closed, 2026-10-15; pushed, passed by remote CI, and applied to the development database by
+2026-10-16 (see *Closure after the push and the migration* at the end). Implemented 2026-10-14 to 2026-10-15. Committed as
+`c33e4fc` (`docs: accept ADR-0017 and the ADR-0015 amendment for M5b`) and `08dfd06` (`feat: add observations, medication
+statements, and temporal context (M5b)`, 99 files) on top of `e06aba9`, with this status recorded in a third,
+documentation-only commit (`e84707d`) and a fourth, test-only commit (`6288c8c`, the fix of the flaky web test described under
+Limitations). Sections dated before the push describe the state when they were written; where they say "not pushed" or "not
+applied", the last section supersedes them. The plan was approved by the project owner on 2026-10-14 with three decisions (D1 the document
 date, D2 per-revision temporal context with its own evidence, D3 closure on replay only); the roadmap records them as
 amendments. **ADR-0017 and the amendment to ADR-0015 were accepted on 2026-10-15** at the project owner's instruction, after
 being checked against the code and corrected (see *Finalisation of the ADRs and documentation* at the end). Migrations 0013 and
-0014 are **not applied to the development database**, which is still at `0012_fact`; a replay evaluation did write append-only
-rows to it (see Verification). Roadmap entry: [`../ROADMAP.md`](../ROADMAP.md) (M5b).
+0014 were **applied to the development database on 2026-10-16**; it had been at `0012_fact`, and the append-only rows that a
+replay evaluation had written to it (see Verification) are intact. Roadmap entry: [`../ROADMAP.md`](../ROADMAP.md) (M5b).
 
 **Playbook updated:** sections *What MedAtlas is for*, *Upload a document*, *Open a document*, *Add a new version*, *Read a
 version*, *Extract facts* (was *Extract conditions*), *Read the facts found* (was *Read the conditions found*), *Reassign a
@@ -88,7 +91,7 @@ and 4, DATA-MODEL 3.3 and 3.6 to 3.9.
 - Verified: apply from empty (twice; the second applies nothing); **applied to a scratch copy of the populated development
   database** (16 subjects, 21 documents, 31 versions, 13 segments, 1 run, 0 facts: counts unchanged; a content hash of the five
   existing tables identical before and after; no version has a date; a second `migrate` applied nothing). The development database
-  was read (a dump) for this check and is still at `0012_fact` (a separate replay evaluation later wrote rows to it: see
+  was read (a dump) for this check and was then at `0012_fact` (a separate replay evaluation later wrote rows to it: see
   Verification). Because it holds no facts, the preservation of existing facts rests on
   `tests/db/test_fact_upgrade.py`, which applies 0001 to 0012, writes M5a-shaped facts, applies 0013 and 0014, and requires every
   row of the fact, revision, condition, span, evidence, and version tables to be identical and readable through the current code.
@@ -262,16 +265,17 @@ shared component used by the two upload forms, and `CreateSubjectForm` was left 
 - Pre-existing, found while checking and **not touched** (out of scope): at 375 px the existing `<input type="file">` of the upload
   form (M2, `UploadFileField`) is 353 px wide inside a 293 px form and makes the page 19 px wider than the screen; hiding it
   removes the overflow, hiding the date fields does not.
-- **One web test failed once, and the cause is not known.** In the saved run of 2026-10-15 00:21 (`make-check-review.log`),
+- **One web test failed intermittently. It was not diagnosed when this report was written; it was diagnosed and fixed
+  afterwards (`6288c8c`, see the last section).** In the saved run of 2026-10-15 00:21 (`make-check-review.log`),
   `VersionViewer.test.tsx` > "shows an error with retry when the text cannot be loaded, and recovers" failed at its
   one-second wait (`web: 1 failed, 302 passed`; the backend tests had just run). The saved logs then show **eight passing
   web runs of the current tree** (four saved `vitest` results, three runs of the web part of `make check`, and one full
   `make check`) and **four passing runs of the M5a tree** at `HEAD` (249 tests), all within the next few minutes; the failure
-  did not recur in any of them. It was not diagnosed and not fixed. The same test is recorded in the M4 report as
+  did not recur in any of them. At that point it was not diagnosed and not fixed. The same test is recorded in the M4 report as
   intermittently flaky under load (about 2 failures in 17 full runs, a pre-existing M3 test). The failing test itself is
   unchanged by M5b, but `VersionViewer.tsx` gained one caption line (the document date) and `VersionViewer.test.tsx` gained two
-  tests, so this report cannot show that the failure is the one M4 saw or that M5b had no effect on its timing. CI could fail
-  on it.
+  tests, so this report could not show that the failure is the one M4 saw or that M5b had no effect on its timing. (The later
+  diagnosis found a cause in the test file's own isolation that was already there: see the last section.)
 
 ## Technical debt and deferred work
 
@@ -284,11 +288,13 @@ conditions; time of day; other languages and calendars; correcting or adding a d
 ## Decisions awaiting the project owner
 
 1. ~~Accept, amend, or reject ADR-0017 and the amendment of ADR-0015.~~ **Resolved 2026-10-15:** both are Accepted.
-2. **Apply migrations 0013 and 0014 to the development database** (`make migrate`), as at M5a, or leave it. They were verified on a
-   scratch copy of it. The development database is at `0012_fact` and already holds the replay-evaluation rows described under
-   Verification; applying the migrations does not touch them.
-3. Whether to fix the pre-existing 19 px overflow of the upload form's file input at 375 px.
-4. ~~Whether to commit.~~ **Done 2026-10-15** (`c33e4fc`, `08dfd06`, and the closure record). Whether to push is open.
+2. ~~Apply migrations 0013 and 0014 to the development database.~~ **Done 2026-10-16**, after a backup (see the last section).
+3. ~~Whether to commit, and whether to push.~~ **Done:** committed 2026-10-15 (`c33e4fc`, `08dfd06`, `e84707d`, then `6288c8c`)
+   and pushed the same day; remote CI passed (see the last section).
+4. **Follow-up, not a blocker for M5b:** whether to fix the pre-existing 19 px overflow of the upload form's file input at 375 px
+   (M2, `UploadFileField`).
+5. **Follow-up, not a blocker for M5b:** whether to relabel **As the document says:** on the facts page (see *Observation for the
+   owner* under *Finalisation of the ADRs and documentation*). It is a user-facing wording change.
 
 ## Next milestone
 
@@ -391,3 +397,70 @@ The development database was read again after these runs: all 21 tables are iden
 overflow; and a small wording decision in the interface: the facts page labels the model's `phrase` as **As the document says:**
 (and **The document says “…”** for an unresolved time), although the phrase is the model's wording checked against the quote and
 can differ from the source in letter case. It was left unchanged so that this commit sequence does not widen the diff.
+
+## Closure after the push and the migration (2026-10-16)
+
+This section records what happened after the sections above, and supersedes their "not pushed", "remote CI has not run", and
+"not applied" statements. It changed no code, test, migration, or database row.
+
+**Commits, pushed.** `main` and `origin/main` are both at `6288c8c`: `c33e4fc`, `08dfd06`, `e84707d`, `6288c8c`, on top of
+`e06aba9`. They were pushed on 2026-10-15 at about 21:56 (UTC+7) as a normal fast-forward, after a fetch showed the remote still
+at `e06aba9`.
+
+**Remote CI.** GitHub Actions run 38755861831 (workflow `CI`, a push to `main`, commit `6288c8c`), 2026-10-15 from 21:56 to
+21:59 (UTC+7): **both jobs succeeded.** `backend`: `ruff check`, `ruff format --check`, mypy, and pytest, `1595 passed, 2
+deselected in 120.15s`, on a fresh PostgreSQL 18 service (all 14 migrations from empty). `web`: lint, typecheck, test (26 files,
+303 tests passed), build, and `check:api`. The two deselected tests are the opt-in live-provider tests: `addopts` is `-m 'not
+live'`, and `pytest --collect-only -m live` lists exactly two, in `tests/live/test_anthropic_live.py` (1,597 collected, 1,595
+selected). They were not run. This is one green run; on its own it cannot show that an intermittent failure is gone.
+
+**The flaky web test: cause and fix (`6288c8c`).** The failing screen, "The version could not be loaded", was the version request
+reaching the real network (`TypeError: fetch failed … getaddrinfo ENOTFOUND api.test`) instead of the mock server. Cause: the
+test "shows a loading state while the text arrives" used a handler that never answers. When it ended, its request was aborted,
+which destroyed a pooled socket; the next connection was passed on to the real network by the mock library (`@mswjs/interceptors`
+0.45.6, through `msw` 3.0.0), a real DNS lookup of `api.test` failed about 27 ms later, and that error reached a pooled
+connection already assigned to a later test's version request. It is a test-isolation problem, not a defect in the application.
+Fix: that test now holds its text request, asserts the loading state, releases the request, and asserts the text, so no request is
+left in flight (`VersionViewer.test.tsx` only: 18 insertions, 3 deletions; the test is renamed "shows a loading state while the
+text arrives, then the text"). Evidence: before the fix, 6 of 6 instrumented runs of the file showed one aborted request and one
+pass-through socket, and about 4 of 38 full `make check`-ordered runs failed; a stand-alone reproduction let a stale error escape in
+29 of about 1,800 trials when an abort was followed by a failing lookup (none without the abort, or with a fast lookup). After the
+fix, 6 of 6 instrumented runs showed none of these, and 25 of 25 full `make check` runs exited 0 (1,595 backend and 303 web
+tests each). At a failure rate near 10%, 25 passes in a row would happen by chance about 6% of the time: persuasive, not proof.
+**Not changed:** five other web tests use a handler that never answers, so a request is still in flight when they end
+(`HealthPanel`, `UploadDocumentForm`, `SubjectList`, `DocumentList`, and `VersionFacts`). They carry the same latent risk; none
+has failed, and extending the fix was not asked for. Whether the mock library already has a report of the pass-through behaviour
+was not checked.
+
+**Migrations 0013 and 0014 applied to the development database, 2026-10-16.** Checked read-only first: the cluster is the
+project-local one (database `medatlas`, role `medatlas`, `127.0.0.1:54329`; its server process and data directory match
+`scripts/db.sh`), the ledger ended at `0012_fact` with exactly these two pending, no worker or API was running, and the one
+processing run had succeeded. A schema-only dump of the database differed from a database built from scratch by migrations 0001 to
+0014 only by the objects of 0013 and 0014 and the four lines of 0012 that 0014 replaces on purpose. **Backup:**
+`.local/backups/medatlas-pre-0013-20261016-005242.dump` (git-ignored; custom format; 118,400 bytes); `pg_dump` exited 0 and
+`pg_restore --list` read the archive (198 entries). **A restore was not tested.** `make migrate` then printed `applied 2
+migration(s): 0013_document_date, 0014_fact_observation_medication_temporal` (2026-10-16 about 00:52, UTC+7). Checked afterwards,
+read-only: the ledger has 14 migrations and ends at `0014_fact_observation_medication_temporal`; the protected counts are
+unchanged (`prompt_version` 1, `ai_invocation` 30, `ai_invocation_payload` 30, `ai_invocation_rejection` 7, `document_version`
+31, `document` 21, `subject` 16, `segment` 13, `processing_run` 1, `fact` 0); `fact_observation`, `fact_medication_statement`,
+and `fact_temporal` exist and are empty; no version has a document date (0 of 31); the schema is now identical to the
+from-scratch one; and a second `make migrate` applied nothing (`applied 0 migration(s): none pending`).
+
+**API smoke test (2026-10-16, about 01:22 UTC+7),** with only the API running (`make api`; no worker, no web server): `GET
+/api/v1/health` returned 200 with `status` `ok` and the `database` and `migrations` checks `ok`; `GET /api/v1/documents` returned
+200 with all 21 documents on one page and `document_date` `null` on every latest version. Before the migration the same
+endpoints returned 503 (`migrations` failed) and 500 (the `document_date` column did not exist). The web app and the worker were
+not run in this check, so the Playbook's workflows were not walked again against the migrated database, and no extraction was
+run (it would write to the database).
+
+**Follow-ups, none a blocker for M5b.** (1) The pre-existing 19 px sideways overflow of the upload form's file input at 375 px
+(M2). (2) The wording of **As the document says:** for the model's `phrase` on the facts page (a user-facing change, left as it
+is). (3) The five web tests above that leave a request in flight. Still deferred, as before: the live-model evaluation and the live
+check of the Anthropic adapter, which have never run.
+
+**Playbook:** Playbook reviewed; no user-facing changes in this closure. It states nothing that the push, the CI run, or the
+migration changes, and it was read, not walked through in a browser.
+
+**Not done in the closure pass that wrote this section, by instruction.** No code, test, migration, or documentation outside this
+report and the roadmap was changed; no commit or push was made; no service was started or stopped; no migration, replay, or seed
+command was run; M6 was not started.
