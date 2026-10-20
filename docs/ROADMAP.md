@@ -375,10 +375,10 @@ amendments change it, they win.*
 
 ### M6: Human Verification
 
-*Status: complete in code and documentation (2026-10-16). On 2026-10-20 migration 0015 was rehearsed on a restored copy of the
-development database and passed (it is still not applied to the development database itself), and the work was committed; the
-commits, the push, and the CI result are recorded in section 6. On 2026-10-20 the project owner resolved the open
-decisions: [ADR-0018](adr/0018-human-verification-decisions-and-corrections.md) (written as Proposed 2026-10-16) and the amendment to
+*Status: **CLOSED (2026-10-20)**: complete in code and documentation (2026-10-16); committed as `5dec012`, `5a32642`, and
+`84a6b19`, pushed to `origin/main`, and remote CI passed (run 39424819111); migration 0015 was rehearsed on a restored copy of the
+development database and passed, and is still not applied to the development database itself (section 6). On 2026-10-20 the
+project owner resolved the open decisions: [ADR-0018](adr/0018-human-verification-decisions-and-corrections.md) (written as Proposed 2026-10-16) and the amendment to
 ADR-0017 are **Accepted (2026-10-20)**, and [ADR-0019](adr/0019-browser-end-to-end-tests.md) (browser tests) stays **Proposed**,
 deferred by the owner and not a requirement of M6 (section 6). See [`milestones/M6.md`](milestones/M6.md). Most of the implementation was found
 uncommitted in the working tree, with no ADR, report, or documentation, when M6 was started, and was adopted, audited, tested, and
@@ -811,6 +811,7 @@ change it, they win.*
 | 2026-10-20 | **M6 backup and restore rehearsal of migration 0015 executed; passed; no scope change.** A sealed backup of the development database (custom-format dump 136,374 bytes, SHA-256 `1c9c32c82946f64d39c39d40fdbeef175a27c090cfff57703074a6b68462e4a1`; 11-blob storage archive, SHA-256 `5b4b7d7ad793a9d8e6200b256b2a9f16fd8f3f21384090bfe97a4572ab238c68`; manifest of ten files, SHA-256 `6c33dbbb6f69ff2a321116c6b3a07a326e24d73d82d302566656d198a9505225`; kept in the git-ignored `.local/backups/m6-0015-20261020-170739`) was restored into a scratch database on the project-local cluster, which was proved equal to the development database (ledger, every table's rows, schema); 0015 was then applied to that scratch database only and every post-migration assertion passed (ledger 14 + 1, one new table, original data unchanged, new objects on their own tables, `fact_verification_state_check` allowing exactly `corrected, rejected, unverified, verified`); the scratch database was dropped after its recorded identity matched, and the development database was unchanged throughout (still `0014`). Limits, stated plainly: the development database has no fact rows, so the rehearsal could not exercise 0015 on facts (the automated upgrade test does); the rehearsal script is not in the repository. Details: `milestones/M6.md`, *Closure of 2026-10-20*. |
 | 2026-10-20 | **Owner decisions at M6 closure; no scope change.** The M6 extras stay (`include_rejected`, the relabelled time wording, the shared fact display in `components/fact/`, the rewritten extraction-panel sentence). Further review of the Thai strings is not a condition for closing M6. Browser automation (ADR-0019) stays deferred. The development database is **not** migrated by the closure: `make migrate` remains the owner's step. Commits, the push, and the CI result are recorded in a later entry. |
 | 2026-10-20 | **M6 committed in three commits, on top of `7577e15`; not yet pushed when this row was written.** `5dec012` (ADR-0018 and the ADR-0017 amendment accepted, ADR-0019 deferred, the ADR index), `5a32642` (implementation, tests, and generated contracts: migration 0015, the `verification` module, the review workspace, the `components/fact/` move; 110 paths, eight of them recorded by Git as renames), and the documentation commit that contains this row (the M6 report, the roadmap, README, ARCHITECTURE, DATA-MODEL, AI-ARCHITECTURE, EXTRACTION, EVALUATION, PLAYBOOK). `make check` was not repeated at closure: no implementation file changed after its last passing run (backend 1,769 passed with 2 live-provider tests deselected, web 419 passed, build and drift checks passed); the CI workflow runs the same checks on the pushed commits. |
+| 2026-10-20 | **M6 pushed, remote CI passed; M6 closed; no scope change.** `git fetch` showed `origin/main` at `6288c8c` with no commits of its own, so `git push origin main` (no force) fast-forwarded it to `84a6b19`, carrying `7577e15` (the M5b record that was waiting locally), `5dec012`, `5a32642`, and `84a6b19`. GitHub Actions run 39424819111 on `84a6b19` passed (completed 2026-10-20 12:50 UTC): backend job 13 of 13 steps, with ruff, format check, mypy, and pytest 1,769 passed with 2 deselected; web job 14 of 14 steps, with biome, tsc, vitest 419 passed in 31 files, build, and the OpenAPI drift check (the CI log's own numbers). This supersedes "not yet pushed" in the entry above. What M6 leaves: migration 0015 is **not applied to the development database** (`0014`; `make migrate` is the owner's step, after a fresh backup if that database has changed since the 2026-10-20 backup); ADR-0019 (browser tests) is deferred and `Proposed`; the Thai strings added in M5b and M6 are unreviewed (an open follow-up, not a blocker); the rehearsal script is outside the repository. M7 has not been started. |
 
 ---
 
@@ -844,8 +845,8 @@ M1 to M6 are complete. M7's entry (section 5) is the baseline; the roadmap says 
 subset is decided by ADR, which must be written as `Proposed` first. What a plan for it should pick up from M6 (information; the
 binding statements are in the entries and section 6):
 
-- **State left by M6:** complete in code and documentation (the commits, the push, and the CI result are recorded in section 6 once
-  they exist). Migration 0015 was **rehearsed on a restored copy of the development database on 2026-10-20 and passed**, but it is
+- **State left by M6:** closed 2026-10-20 (committed as `5dec012`, `5a32642`, `84a6b19`, pushed, remote CI passed; section 6).
+  Migration 0015 was **rehearsed on a restored copy of the development database on 2026-10-20 and passed**, but it is
   **not applied to the development database** (still at `0014`; `make migrate` is the owner's step). **ADR-0018 and the ADR-0017 amendment are `Accepted` (2026-10-20)**, with the owner's answers D1 = C, D2 = A, D3 = (iii),
   D4 = A, D5 = C, D6 = A, and the code matches them (D1 was brought into the code the same day; section 6). What the owner has not
   yet decided, and M7 should not assume: the `include_rejected` addition, the relabelled time wording, the shared fact display
