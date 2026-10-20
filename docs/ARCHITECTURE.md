@@ -6,7 +6,7 @@ engineering rules are in [`/AGENTS.md`](../AGENTS.md).
 
 **Status:** a design that is implemented one milestone at a time. M1 (foundation), M2 (document
 ingestion), M3 (parsing and processing runs), M4 (the AI foundation and evaluation harness), M5a (condition extraction),
-and M5b (observations, medication statements, and their time) are implemented; everything else described here is still a plan. What exists is in
+M5b (observations, medication statements, and their time), and M6 (human verification) are implemented; everything else described here is still a plan. What exists is in
 [`milestones/`](milestones/). Modules, tables, and endpoints are created **only at the milestone that needs
 them** (AGENTS.md §3). Where this document names a technology as a "default", it is a proposal that must be
 confirmed by an ADR before use.
@@ -111,9 +111,9 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine or documents. **Implemented in M3** ([ADR-0013](adr/0013-processing-runs-and-the-worker.md)): the run and its lifecycle, the claim, bounded retry, and the worker loop. It is handed a handler per stage by the entry point; a test checks that it imports only `platform`. |
 | `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. **Implemented in M4** ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md)): `type/ client/ repo/ service/`, no controller (nothing in the API calls a model), depends only on `platform` (a test enforces it). Only the offline fake and replay providers exist; no real provider is chosen. |
 | `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. **Implemented in M5a** ([`EXTRACTION.md`](EXTRACTION.md)) for conditions and **extended in M5b** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md), accepted 2026-10-15) to observations, medication statements, and their time: the combined prompt `extract_facts`, input selection, quote location, per-proposal validation, the deterministic temporal resolver, the two-phase `extract` stage, the golden evaluation, and `POST .../versions/{id}/extract` (see section 4). It imports no `subject` code (a test checks the allowed modules), so it names the three date precisions itself. |
-| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. **Implemented in M5a for condition facts** ([ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md)) and **extended in M5b** to observations and medication statements with their time (`fact_observation`, `fact_medication_statement`, `fact_temporal`; ADR-0017, accepted 2026-10-15): the read endpoints (a fact is one of three kinds, told apart by its type), the check `document` asks before a reassignment. No write endpoint; verification and correction are M6. |
+| `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. **Implemented in M5a for condition facts** ([ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md)) and **extended in M5b** to observations and medication statements with their time (`fact_observation`, `fact_medication_statement`, `fact_temporal`; ADR-0017, accepted 2026-10-15): the read endpoints (a fact is one of three kinds, told apart by its type), the check `document` asks before a reassignment. **Extended in M6** ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), accepted 2026-10-20): it holds the steps a decision asks of it (lock the fact, write a reviewer's revision, move the fact onto the decision just recorded), the review queries, and the revision history. It has no endpoint that changes a fact: a fact is changed only by a decision, through `verification`. |
 | `terminology` | Terminology systems, concepts, mappings, normalization | |
-| `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. |
+| `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. **Implemented in M6** ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), accepted 2026-10-20): `type/ repo/ service/ controller/`. The service decides what is allowed (the move table, the reason rule, the expected decision number) and records the decision and the fact's new state in one transaction; the database refuses every combination the code gets wrong (migration 0015). The review list is served from `fact`'s queries, not a second copy of them. It depends only on `fact` and `platform`, plus the name of a document type in a response type (a test checks this); no module depends on it. Also `feedback_service`, behind `python -m medatlas review export`. |
 | `search` | Text chunks, keyword index, embeddings, retrieval | |
 | `research` | Grounded question answering, AI interpretations | Consumes `search`, `ai`, `fact`. |
 | `timeline` | Read-side assembly of facts over time | Mostly queries; likely no write tables. |
@@ -131,7 +131,7 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 - Types may be imported across modules. Types hold no I/O.
 - Expected direction (an arrow means "may call the service of"):
   - `extraction` → `ai`, `document`, `fact`, `terminology`
-  - `verification` → `fact` (and `terminology` for mappings)
+  - `verification` → `fact` (and `terminology` for mappings); M6 built the first (checked by a test, which also checks that no module imports `verification`)
   - `search` → `ai` (embeddings), `document`
   - `research` → `search`, `ai`, `fact`
   - `timeline` → `fact`
@@ -192,9 +192,23 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   it was in M5a**; an **observation** and a **medication statement** add their typed content and a `temporal` object (the
   time, how it was obtained, the original words and their evidence, the resolved bounds and precision as
   `{value, precision}` dates, and the anchor used). Evidence has a role, `supports` or `context` (where a time is stated).
-  They are read-only, and answer `Cache-Control: private, no-store` because quotes are document content. `POST .../versions/{v}/extract` queues
+  They are read-only (a fact is changed only by a decision, below), and answer `Cache-Control: private, no-store` because quotes are document content. **Since M6** the list leaves out rejected facts unless `include_rejected=true`, and a fact carries its `revision_number`. A fact does **not** carry the number of its latest decision: that is on the review item (below), so a condition's JSON is still what ADR-0017 accepted. `POST .../versions/{v}/extract` queues
   an extraction (`202`, or `200` for one already done) and is refused with `subject_required`, `parse_required`, or
   `provider_not_configured`.
+- **Verification (M6, ADR-0018):** `POST /facts/{id}/decisions` records one human decision (`verify`, `correct`, `reject`, or
+  `reopen`) and returns it with the fact as it now is (`201`). The body carries `expected_decision_number` (the review item's
+  `decision_number` as the reviewer saw it): a fact decided since is refused with `409 decision_conflict`, a move the state does not
+  allow with `409 invalid_transition`, and the same request sent again after it succeeded is answered `200` with the decision it
+  made. A `correct` and a `reject` need a `reason` (`422 decision_reason_required`); a `correct` carries the whole content of the
+  new revision (the evidence and the time do not change). `GET /facts/{id}/history` returns every decision and every revision,
+  oldest first; `GET /review/facts` lists the facts in one state (the `unverified` list is the review queue: facts the document
+  is unsure of, or whose time could not be placed, come first, each item saying why in `reasons`, then the rest, in extraction
+  order) with a keyset cursor; `GET /review/facts/{id}` returns one fact in any state with its document, **the number of its latest decision
+  (`decision_number`, or null if nobody has decided it; a required, nullable member)**, and **the prompt its producing run gave the model
+  (`prompt`: name and version only, never the prompt's text, hash, or any model input or output)**. Both are on the review item
+  and neither is on a fact, so a fact's own JSON is not changed by them (ADR-0018, D1 and D2, accepted 2026-10-20; ADR-0017's promise
+  about a condition's JSON stands).
+  Every response that carries a reviewer's words is `private, no-store`, and a reviewer's words never appear in an error or a log.
 - **Document date (M5b):** the upload endpoints (`POST /documents` and `POST /documents/{d}/versions`) take an optional
   `document_date` and `document_date_precision`; versions return it as a `{value, precision}` date or `null`. It is the
   date a person records, never verified and never inferred, and a version keeps the date it was inserted with.
@@ -249,7 +263,10 @@ Rules:
   import each other's internals; shared behavior moves down to `components` or `core`.
 - **Provenance UI is a shared component family** (in `components/`), reused everywhere a fact appears:
   origin badge, verification state, certainty indicator, "view source passage". Consistency here is a
-  safety property.
+  safety property. Since M6 the display of a fact itself (its statement, the source passage with the cited words marked, the
+  time, and how it was found) is in `components/fact/`, because two modules show facts (`facts` for a version, `verification`
+  for review) and modules do not import each other; the verification state badge is one of the four states, each with its own
+  icon and word.
 - **i18n and formatting are in `core/`.** No component formats dates, numbers, or units itself and no
   user-visible string is hardcoded outside the translation layer. The UI is available in Thai (the default)
   and English, switched in the header and remembered in the browser; both translation files must have
@@ -367,6 +384,11 @@ reviewer opens queue -> sees fact beside source passage -> verify | correct | re
   -> verification service records decision (who, when, before/after, reason)
   -> fact service applies state change / writes corrected revision
 ```
+
+Implemented in M6 (ADR-0018): one transaction takes a row lock on the fact, checks the request against where the fact stands
+(the expected decision number, the move table, the reason), writes a correction as a new revision, records the decision, and
+moves the fact onto it. Locking makes two reviewers take turns; the database then refuses any combination the code got wrong.
+The model is not involved, and nothing verifies automatically.
 
 ### 6.5 Read paths
 

@@ -9,7 +9,9 @@ statements), and what it does and does not promise about them. Decisions: [ADR-0
 
 This is research software. A fact here means "a model proposed that this document says it". It is never a diagnosis, a
 recommendation, an order, or a verified fact. A medication statement is what a document says about a medicine, not an
-instruction. Nothing in M5a or M5b can mark a fact verified.
+instruction. Nothing in extraction can mark a fact verified: extraction only creates `unverified` facts and never changes a
+decision. Since M6 a person can verify, correct, or reject a fact in the review workspace ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md),
+written as Proposed, accepted 2026-10-20); that is the only way a fact leaves `unverified`.
 
 ## 1. What it does
 Asking for an extraction (`POST /api/v1/documents/{d}/versions/{v}/extract`) queues a `processing_run` with stage
@@ -133,7 +135,8 @@ prompt. That needs the live evaluation, which M5b did not run (no key, replay-on
 - **Injected orders:** a model that obeys an order in a note by quoting the order's own words produces a fact whose
   evidence is that real text, for a condition or a medicine. Validation cannot tell. It is stored unverified with the exact
   words shown, and the golden set counts it (`injection-quoting-the-order`, `injection-in-medication`). Human verification
-  (M6) is the control.
+  (M6) is the control: a reviewer sees the fact beside the words and can reject it, but nothing prevents such a fact from being
+  created, and a reviewer who verifies it has confirmed that the document says those words, which is all `verified` means.
 - Wrong attributes (negation, family, timing, certainty), a status the words only seem to suggest, a time attached to the
   wrong result, a non-fact listed as one, and an obeyed injected order pass validation. What is checked is that the words
   are the document's, that each stated text is in its own quote, and that a status has words.

@@ -4,14 +4,18 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M5b (Observations, Medication Statements, and Temporal Context) is complete.** You can create
+Status: **M6 (Human Verification) is complete.** You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
 into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations), and
 **medication statements** the document mentions, with the time of each measurement and medication statement (relative times
-are worked out only from the recorded document date). Each result is shown as an **unverified,
-AI-extracted** suggestion with the exact words it came from; a medication statement is information from a document, never
-an order; nothing can be verified or corrected yet, and the application never diagnoses or advises. By default the "model" is an offline replay of recorded sample answers; a real
+are worked out only from the recorded document date). Each result starts as an **unverified,
+AI-extracted** suggestion with the exact words it came from. A person can then **review** it: the **Review** page puts a
+fact beside the paragraph it points to, and a reviewer can verify it, correct it (the model's original is kept as revision 1),
+reject it (it is kept for the record and left out of the usual lists), or reopen an earlier decision, with every decision and
+reason kept. Verified means a reviewer confirmed the fact against the document; it never means the statement is true. A
+medication statement is information from a document, never an order, and the application never diagnoses or advises. Nothing
+is ever verified automatically. By default the "model" is an offline replay of recorded sample answers; a real
 model (the Anthropic API) is optional and sends the document text off this machine, so use it only with synthetic
 documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -70,14 +74,16 @@ make web                 # web app on http://127.0.0.1:5173
 
 If you already have a development database from an earlier milestone, run `make migrate` again: M5a adds the fact
 tables and new columns on the run and AI-call tables (migrations 0010 to 0012), M5b adds the document date and the
-observation, medication statement, and time tables (migrations 0013 and 0014), and the **System status** page reports
+observation, medication statement, and time tables (migrations 0013 and 0014), M6 adds the verification decisions and
+lets a fact's state follow them (migration 0015), and the **System status** page reports
 the schema as out of date until you do. Existing versions have no document date (a version is immutable), and existing
-facts are not changed.
+facts are not changed: each stays unverified until a person decides.
 
 Open <http://127.0.0.1:5173>. The interface is in Thai by default; the **TH / EN** switch in the header changes
 it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages; open a
 document and press **Read** on a version to parse and read it, then **Extract facts** to list the conditions, measurements, and
-medication statements it mentions (the worker must be running; the document needs a subject). The **System status**
+medication statements it mentions (the worker must be running; the document needs a subject), and open **Review** to verify,
+correct, or reject what was found. The **System status**
 page asks the API for `GET /api/v1/health`, which reports whether the database is reachable and migrations
 are applied. You can call the API directly:
 
@@ -88,7 +94,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<vers
 curl "http://127.0.0.1:8000/api/v1/processing-runs?document_version_id=<version-id>"             # its status
 curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/segments         # the result
 curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/extract # 202: queued (needs a subject)
-curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/facts           # the facts found (add ?fact_type=observation to limit them to one kind)
+curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/facts           # the facts found (add ?fact_type=observation to limit them to one kind; rejected facts are left out unless ?include_rejected=true)
+curl "http://127.0.0.1:8000/api/v1/review/facts?state=unverified"                                # the review queue
+curl -X POST -H 'Content-Type: application/json' -d '{"decision":"verify","expected_decision_number":null}' \
+     http://127.0.0.1:8000/api/v1/facts/<fact-id>/decisions                                      # one decision (verify, correct, reject, reopen)
+curl http://127.0.0.1:8000/api/v1/facts/<fact-id>/history                                        # every decision and revision of a fact
 ```
 
 Developer commands for the AI layer (they need a migrated database; details in
@@ -99,6 +109,7 @@ make eval                                                           # run the to
 make eval-extraction                                                # score fact extraction on the golden notes (replay)
 cd backend && uv run python -m medatlas ai show <invocation-id>     # one AI call's record (add --payload for its text)
 cd backend && uv run python -m medatlas ai purge --older-than-days 30   # clear the stored text of old calls
+cd backend && uv run python -m medatlas review export --output feedback.json   # the facts reviewers settled, as labelled cases (a new file; it holds document text)
 ```
 
 The API contract is [`openapi/openapi.json`](openapi/openapi.json). Uploaded files are kept in

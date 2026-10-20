@@ -4,7 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 to M5b are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1 to M6 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -374,6 +374,16 @@ amendments change it, they win.*
 ---
 
 ### M6: Human Verification
+
+*Status: complete in code and documentation (2026-10-16). On 2026-10-20 migration 0015 was rehearsed on a restored copy of the
+development database and passed (it is still not applied to the development database itself), and the work was committed; the
+commits, the push, and the CI result are recorded in section 6. On 2026-10-20 the project owner resolved the open
+decisions: [ADR-0018](adr/0018-human-verification-decisions-and-corrections.md) (written as Proposed 2026-10-16) and the amendment to
+ADR-0017 are **Accepted (2026-10-20)**, and [ADR-0019](adr/0019-browser-end-to-end-tests.md) (browser tests) stays **Proposed**,
+deferred by the owner and not a requirement of M6 (section 6). See [`milestones/M6.md`](milestones/M6.md). Most of the implementation was found
+uncommitted in the working tree, with no ADR, report, or documentation, when M6 was started, and was adopted, audited, tested, and
+finished at the project owner's direction (section 6). The text of this entry is the original; where the refinements in section 6
+change it, they win.*
 
 - **Objective.** Let a reviewer verify, correct, or reject facts, with a full audit history.
 - **Value.** *User:* a fast review workflow with source beside value. *Developer:* the only legitimate
@@ -792,6 +802,15 @@ amendments change it, they win.*
 | 2026-10-15 | **M5b ADRs finalised, documentation corrected; no scope change.** On the project owner's instruction, ADR-0017 and the ADR-0015 amendment were checked against the code, migrations 0013 and 0014, and the generated API contract, and **accepted**. ADR-0017 was corrected first (prefixes are `on`, `in`, `as of`, `dated`, `since`, not `from`; time of day is dropped only after a full-day date; certainty is only lowered; the phrase is the model's wording checked against its quote after normalisation; the unchanged condition schema is separated from the wider contract change; the split between what the database and what application code enforces; and **the correction of a time is deferred to M6**, with the M5b constraints a new migration will have to revisit). The five pinned condition identity hashes were recomputed with the M5a code and are unchanged. The M5b report was corrected: the gate date, the "word for word" claim about the prompt, the anchor-alignment wording, the log-line count, the flaky-test account, and a disclosure that a replay evaluation wrote append-only `ai_invocation` rows to the development database (still at `0012_fact`; no document, subject, run, or fact changed). |
 | 2026-10-15 | M5b completed and committed as `08dfd06` (implementation, on top of `c33e4fc`, the ADR acceptance, which is on top of `e06aba9`). Status marked complete here and in the README; the report is `milestones/M5b.md`. Not pushed: the result of CI is not recorded here (the local equivalent is in the report). Migrations 0013 and 0014 are not applied to the development database. |
 | 2026-10-16 | **M5b closed; no scope change.** The M5b commits (`c33e4fc`, `08dfd06`, `e84707d`) and a test-only fix of an intermittently failing web test (`6288c8c`; a test-isolation cause in `VersionViewer.test.tsx`, not an application defect) were pushed on 2026-10-15, and GitHub Actions run 38755861831 passed on `6288c8c` (backend 1595 passed and 2 deselected live-provider tests, web 303 passed). Migrations 0013 and 0014 were applied to the development database on 2026-10-16, after a backup that was listed but not restored; the ledger has 14 migrations, the replay-evaluation rows and every other count are unchanged, and `/api/v1/health` and `/api/v1/documents` returned 200. This supersedes the "not pushed" and "not applied" statements of the two rows above. Two user-interface items stay open as follow-ups, not blockers: the 19 px upload-form overflow at 375 px (M2) and the wording **As the document says:** on the facts page. M6 is not started. |
+| 2026-10-16 | **M6 started on an existing uncommitted implementation; adopted by the project owner's decision.** The working tree already held migration 0015, a `verification` module, a review workspace, backend tests, and changes to `fact` and the web app (not committed, no ADR-0018 although the code cited it, no report, no documentation, no web tests for the review module). The owner chose to adopt and finish it rather than audit only or start again. Nothing of it was discarded or rewritten. |
+| 2026-10-16 | **M6 completed (not committed).** Refinements recorded here; two are smaller than the roadmap's ceiling and three go beyond its text. (1) **A time is not corrected in M6** (smaller): a correction changes the four assertion attributes and the typed content of the fact's own kind, never the time or the quoted words, and `fact_temporal` is limited by a check to revision 1; a wrong time has one remedy, rejecting the fact. This defers ADR-0017's "corrected times" a second time and leaves its five M5b constraints untouched (ADR-0018, Proposed). (2) **Reviewer decisions export as a JSON file**, `python -m medatlas review export`, not as rows in `eval_case`, which have no expected output (smaller than "export as evaluation cases" if read as tables; nothing reads the file back before M17). (3) **`include_rejected`**, an opt-in query parameter and a checkbox on the facts page, so the default view can hide rejected facts and still show them (beyond the text). (4) **The wording of a time's `phrase` was relabelled** on the facts page, from **As the document says:** to **Date words, as the model gave them:** (and the unresolved form), closing one of the two M5b follow-ups (beyond the text; a user-facing wording change the owner had left open). (5) **`GET /review/facts`, `GET /review/facts/{id}`, `GET /facts/{id}/history`, and `POST /facts/{id}/decisions`** with `expected_decision_number` for concurrency, and the shared fact display moved to `web/src/components/fact/` so two modules can show a fact. The 0015 migration is **not applied to the development database** (the owner decides, as for M5a and M5b). ADR-0018 is **Proposed**. |
+| 2026-10-16 | **M6 closure review and remediation; no scope added.** A read-only review found the M6 report's counts wrong in four places, the roadmap's "model/prompt/version" requirement only partly met, the "end-to-end review journey" only partly met, a stale sentence on the extraction panel, an undocumented contract change, and a browser walkthrough that cannot be re-run from the repository. Remediation: (1) **the review item now names the prompt** (name and version of the producing run's prompt, which the database already guaranteed for every fact; no migration; not on a fact, so a fact's JSON is not changed again); (2) **the extraction panel no longer says "Nothing here is confirmed"** above a list that can show a Verified fact (English and Thai; the Thai is unreviewed); (3) **repo-runnable tests**: `test_review_journey.py` (the journey at the API) and `contrast.test.ts` (colour contrast of every pair, light and dark), plus tests that pin the prompt is the run's prompt and that a reviewer can verify their own correction; (4) **ADR-0018 revised** (still Proposed): it now records that `decision_number` breaks ADR-0017's "a condition's JSON is unchanged" and relaxed its pinning test, the second deferral of corrected times, self-verification, and how the feedback export differs from `eval_case`, and lists **six open decisions (D1 to D6)** for the owner; a dated **Proposed** amendment was added to ADR-0017; (5) **ADR-0019 (Proposed)** proposes browser end-to-end tests (Playwright Test, one script, one CI job) and installs nothing, so the old "49 of 49" walkthrough is recorded as **not reproducible from the repository**; (6) the report's counts were corrected from the files. Nothing was committed, staged, or pushed, and migration 0015 was not applied. |
+| 2026-10-20 | **M6 decisions resolved by the project owner; no scope change.** (1) **ADR-0018 is Accepted** and **ADR-0017's amendment is Accepted**, with the owner's answers to the six open decisions: **D1 = C** (the number of a fact's latest decision is carried on the review endpoints only, so a fact's JSON stays as ADR-0017 accepted it), **D2 = A** (the prompt's name and version on the review item only), **D3 = (iii)** (no temporal correction in M6; a wrong time is remedied by rejecting the fact; no storage design for corrected times is chosen or promised), **D4 = A** (a reviewer may verify their own correction under the current workflow), **D5 = C** (reviewer feedback stays a file; see the loader entry below), and **D6 = A** (a verified fact is reopened before it is corrected). (2) **ADR-0019 is deferred, not accepted:** the ADR statuses have no `Deferred`, so it stays `Proposed`; Playwright is not adopted, nothing was installed, and browser tests are not an M6 requirement. This **supersedes**, from this date, the statements in the three 2026-10-16 rows above and in the M6 entry that ADR-0018, the ADR-0017 amendment, or ADR-0019 awaits the owner, and the statement that every fact response carries `decision_number`; those rows are kept as the record of that day. |
+| 2026-10-20 | **D1 brought into the code; no scope change.** `decision_number` was removed from the three fact response types and is now a required, nullable member of the review item (`ReviewItemResponse`) only; a decision record keeps its own number. `openapi/openapi.json` and the web types were regenerated (`make api-spec`) and differ from before only by that move and its descriptions; the web reads the number from the review item, and the pinning test of a condition's members is restored to exactly the M5a members. No migration, no development-database operation, and nothing committed or pushed. `make check` passed (backend 1,769 passed and 2 deselected; web 419 passed); the report is `milestones/M6.md`, *Update of 2026-10-20*. M6 remains uncommitted, and migration 0015 is still not applied to the development database. |
+| 2026-10-20 | **Planned for M17, not built: a loader for the reviewer-feedback file (ADR-0018, D5 = C).** M6 exports the facts a person settled to a JSON file (`python -m medatlas review export`) that nothing reads back. M17 is where a loader would turn such a file into an immutable evaluation-dataset version, and where the design the evaluation tables lack (an expected-output representation, label provenance, that each export becomes a new immutable version, how a long segment becomes a case; ADR-0018 lists them) belongs. This is recorded as a plan: M17's entry in section 5 and the earliest-milestone table in section 3 are **unchanged**, no table, code, endpoint, or schema is added now, and M17's own plan must pick the loader up or say why not. |
+| 2026-10-20 | **M6 backup and restore rehearsal of migration 0015 executed; passed; no scope change.** A sealed backup of the development database (custom-format dump 136,374 bytes, SHA-256 `1c9c32c82946f64d39c39d40fdbeef175a27c090cfff57703074a6b68462e4a1`; 11-blob storage archive, SHA-256 `5b4b7d7ad793a9d8e6200b256b2a9f16fd8f3f21384090bfe97a4572ab238c68`; manifest of ten files, SHA-256 `6c33dbbb6f69ff2a321116c6b3a07a326e24d73d82d302566656d198a9505225`; kept in the git-ignored `.local/backups/m6-0015-20261020-170739`) was restored into a scratch database on the project-local cluster, which was proved equal to the development database (ledger, every table's rows, schema); 0015 was then applied to that scratch database only and every post-migration assertion passed (ledger 14 + 1, one new table, original data unchanged, new objects on their own tables, `fact_verification_state_check` allowing exactly `corrected, rejected, unverified, verified`); the scratch database was dropped after its recorded identity matched, and the development database was unchanged throughout (still `0014`). Limits, stated plainly: the development database has no fact rows, so the rehearsal could not exercise 0015 on facts (the automated upgrade test does); the rehearsal script is not in the repository. Details: `milestones/M6.md`, *Closure of 2026-10-20*. |
+| 2026-10-20 | **Owner decisions at M6 closure; no scope change.** The M6 extras stay (`include_rejected`, the relabelled time wording, the shared fact display in `components/fact/`, the rewritten extraction-panel sentence). Further review of the Thai strings is not a condition for closing M6. Browser automation (ADR-0019) stays deferred. The development database is **not** migrated by the closure: `make migrate` remains the owner's step. Commits, the push, and the CI result are recorded in a later entry. |
+| 2026-10-20 | **M6 committed in three commits, on top of `7577e15`; not yet pushed when this row was written.** `5dec012` (ADR-0018 and the ADR-0017 amendment accepted, ADR-0019 deferred, the ADR index), `5a32642` (implementation, tests, and generated contracts: migration 0015, the `verification` module, the review workspace, the `components/fact/` move; 110 paths, eight of them recorded by Git as renames), and the documentation commit that contains this row (the M6 report, the roadmap, README, ARCHITECTURE, DATA-MODEL, AI-ARCHITECTURE, EXTRACTION, EVALUATION, PLAYBOOK). `make check` was not repeated at closure: no implementation file changed after its last passing run (backend 1,769 passed with 2 live-provider tests deselected, web 419 passed, build and drift checks passed); the CI workflow runs the same checks on the pushed commits. |
 
 ---
 
@@ -812,39 +831,52 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 - Text-based PDF parsing (the M3 entry allows it only through a small, ADR-approved library; none is approved)
 - Subject suggestion for unassigned documents; "move and re-derive" for wrongly assigned documents
 - Multi-tenancy, SSO, formal compliance work
+- Browser end-to-end tests (proposed in [ADR-0019](adr/0019-browser-end-to-end-tests.md), still `Proposed`: a dependency, a script, and a CI job; **deferred by the owner on 2026-10-20**, so not adopted and not an M6 requirement)
 - Any handling of real patient data (requires its own security, privacy, and legal design)
 
 ---
 
 ## 8. Next Milestone to Implement
 
-**M6: Human Verification.** Not started.
+**M7: Terminology & Normalization.** Not started. Its depends-on, M6, is complete (see [`milestones/M6.md`](milestones/M6.md)).
 
-M1 to M5b are complete (see [`milestones/M5b.md`](milestones/M5b.md)).
-What a plan for the next milestone should pick up from it (information; the binding statements are in the entries and §6):
+M1 to M6 are complete. M7's entry (section 5) is the baseline; the roadmap says its selection and licensing of a terminology
+subset is decided by ADR, which must be written as `Proposed` first. What a plan for it should pick up from M6 (information; the
+binding statements are in the entries and section 6):
 
-- **State left by M5b:** closed. The work is pushed (`main` and `origin/main` at `6288c8c`), remote CI passed, and migrations 0013
-  and 0014 are applied to the development database (ledger at `0014`; it still holds the replay-evaluation rows, see the M5b
-  report). ADR-0017 and the amendment of ADR-0015 were **accepted on 2026-10-15**, so M6 is not blocked by them. **Follow-ups that
-  do not block M6:** the 19 px sideways overflow of the upload form's file input at 375 px (M2), and the wording **As the document
-  says:** on the facts page (the model's `phrase` can differ from the source in letter case).
-- **Facts now have three kinds and two have a time.** `fact_revision` holds revision 1 only (`revision_number` is checked to be
-  1); the typed row (`fact_condition`, `fact_observation`, `fact_medication_statement`) and, for observations and medication
-  statements, `fact_temporal` are keyed by `(fact_id, revision_number)`. M6 adds `verification_decision`, corrections as
-  revision 2 and later, and the relaxation of `fact`'s immutability for the verification state only. Nothing can be verified
-  yet. **How a corrected time is stored is not decided** (ADR-0017, *Deferred: corrected times*): M5b's constraints assume
-  one time per fact, found by the extraction run (revision rules, `UNIQUE (phrase_evidence_id)`, the phrase-evidence/run
-  trigger, the extract-run requirement on evidence links, and the closed `basis` vocabulary), so M6 should plan a new forward
-  migration for them, and the original reading stays in revision 1.
-- **A condition has no time**, and neither do the conditions M5a stored. Condition onset is deferred until a milestone needs
-  it (M8's timeline is the likely one) and will meet the same legacy-condition question.
-- **The document date can be recorded only when a version is uploaded** (a version is immutable). A wrong date cannot be
-  corrected, and there is no way to add one to an existing version; a milestone that needs either must decide how.
-- **The Anthropic adapter has never run against the real service**, and the combined prompt has never been scored on a real
-  model: M5b's evidence is replay-only. Run the opt-in live check and a live evaluation (`MEDATLAS_AI_PROVIDER=anthropic make
-  eval-extraction`, synthetic notes only) before depending on either; expect to amend the adapter.
-- **Reassignment is refused once facts exist** (the standing obligation covers all three kinds). Chunks, embeddings, and
+- **State left by M6:** complete in code and documentation (the commits, the push, and the CI result are recorded in section 6 once
+  they exist). Migration 0015 was **rehearsed on a restored copy of the development database on 2026-10-20 and passed**, but it is
+  **not applied to the development database** (still at `0014`; `make migrate` is the owner's step). **ADR-0018 and the ADR-0017 amendment are `Accepted` (2026-10-20)**, with the owner's answers D1 = C, D2 = A, D3 = (iii),
+  D4 = A, D5 = C, D6 = A, and the code matches them (D1 was brought into the code the same day; section 6). What the owner has not
+  yet decided, and M7 should not assume: the `include_rejected` addition, the relabelled time wording, the shared fact display
+  moved to `components/fact/`, and the rewritten extraction-panel sentence (the M6 report, *Decisions that awaited the project
+  owner*, items 4 to 8). The System status page reports the schema as out of date until `make migrate` is run on the development
+  database.
+- **Verification is the machinery M7 reuses.** `verification_decision` targets a fact only, by a plain foreign key; M7's mapping
+  review extends the target by migration (the model that `DATA-MODEL` 6 describes: separate nullable foreign keys with a check). A
+  decision is numbered per fact, a state is tied to its latest decision by a composite foreign key, and the `fact` guard trigger
+  lets only `verification_state` and `last_decision_number` change; a mapping that wants the same rule will need its own.
+- **A corrected fact has a corrected content and the model's original time.** A normalised value built from a fact's content
+  should use the latest revision, keep the original wording (revision 1 and the evidence quote), and not assume a time was ever
+  corrected. **Unit normalisation is still M7** and nothing converts values or units.
+- **Correcting a time is not built, and no design for it is chosen or promised.** The owner confirmed the deferral on 2026-10-20
+  (ADR-0018, *Relationship with ADR-0017: correcting a time*, D3 = iii). M8's timeline is the likely milestone to need it: it must
+  decide a storage design in its own ADR or amendment, and a new forward migration would remove `fact_temporal_revision_one` and
+  revisit the five M5b constraints listed in ADR-0017. Condition onset is still deferred for the same reason.
+- **Single local reviewer.** There is no sign-in, role, or second-reviewer rule (M19), so a person can verify their own
+  correction. The rule that a `human_entered` fact is verified by someone else (DATA-MODEL 3.6) has nothing to apply to yet.
+- **Follow-ups that do not block M7:** the 19 px sideways overflow of the upload form's file input at 375 px (M2); the Thai strings
+  added in M5b and M6 are unreviewed (the changed and new ones from the remediation are tabulated in the M6 report); on a phone the
+  review page shows the whole queue above the open fact (a long scroll), which a later pass could reorder; five older web tests still
+  leave a request in flight (the M5b closure note); the browser evidence for M6 is not reproducible from the repository
+  (ADR-0019 is deferred by the owner and still `Proposed`; Playwright is not adopted); and the live evaluation and the live check of the Anthropic adapter have never been run (M5b D3, still
+  replay-only).
+- **Settled by the owner (2026-10-20), so M7 builds on them:** ADR-0018's D1 to D6 (a fact's JSON carries no decision number,
+  which is on the review item; the prompt is on the review item only; no time is corrected; a person may verify their own
+  correction; reviewer feedback stays a file; a verified fact is reopened before it is corrected). **Not to pre-empt:** ADR-0019
+  (browser tests), which the owner deferred.
+- **Reassignment is refused once any fact exists, in any state, including a rejected one** (tested in M6). Chunks, embeddings, and
   interpretations must add their own check, with a test, when they arrive.
-- **Unit normalisation is M7.** M5b stores values and units as written and never converts them.
-- The golden set's scores are from hand-authored recordings and test the validation and resolution code, not a model. A
-  recorder for live answers is not built; the recordings must be re-keyed when the prompt changes (EVALUATION.md).
+- The golden set's scores are from hand-authored recordings and test the validation and resolution code, not a model; reviewer
+  feedback is exported to a file nothing reads back (the scorer and gate are M17; a loader for the file is **planned for M17 and
+  not built**, section 6, 2026-10-20).

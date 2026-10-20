@@ -475,6 +475,19 @@ Principles:
   certainty, validation warnings). Ordering is deterministic and explainable.
 - Nothing is auto-verified by AI, by confidence, or by agreement between models.
 
+**Implemented (M6, [ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), written as Proposed, accepted 2026-10-20).** Extracted facts
+(conditions, observations, medication statements) can be verified, corrected, rejected, and reopened in the review workspace; the
+mapping and interpretation rows of the table above arrive with M7 and M13. The workspace shows the fact the model found beside the
+paragraph it points to, with the cited words marked, the origin, state, and certainty labels, why the fact may deserve a closer
+look, and how it was found (the component, the prompt's name and version, the provider, and the model, each on its own line;
+the prompt's text is never shown). The queue's order is the deterministic, explainable one the text above
+asks for: a fact the document itself is unsure of (`hedged` or `unknown` certainty), or whose time could not be placed or is
+doubtful, comes first, and each item says why; the model's confidence is never used. A reviewer's decision, reason, and
+correction are append-only records, and a correction is a revision beside the model's original. Reviewer decisions become
+evaluation data as a developer export (`python -m medatlas review export`): a JSON file of labelled cases with the original and
+the final content, the quoted words, the component, provider, and model, and every decision with its reviewer and reason. Nothing
+reads it back yet (the scorer and the regression gate are M17), and nothing in it reaches a prompt.
+
 ---
 
 ## 13. AI Provenance
@@ -516,8 +529,13 @@ document location (`fact`, `source_span`, `evidence_link`), M5a; verification an
 the segment, path, offsets, and quote (document, section, location); its producing run names the component, prompt
 version, provider, and model (extraction method), and the calls that run made; the run's accepted, corroborated, and
 rejected counts and the invocation's rejections answer validation by layer; `origin`, `verification_state`, and
-`certainty` answer the current state. **Only "Was it verified or corrected? By whom?" remains**: nothing in M5a can
-verify or correct a fact, and the database admits only `unverified` and revision 1 until M6 adds `verification_decision`.
+`certainty` answer the current state. **Only "Was it verified or corrected? By whom?" remained** in M5a: nothing in M5a could
+verify or correct a fact, and the database admitted only `unverified` and revision 1.
+
+**Implemented (M6).** The tenth question is answered: `verification_decision` names the reviewer, the decision, the reason, when,
+and the revision it concerns, and `fact_revision` holds the original and every correction, each with its author (a run or a
+reviewer). All ten questions can now be answered from stored links, and `tests/db/test_provenance_conformance.py` follows the
+links for a decided and a corrected fact.
 
 Observability for AI pipelines records stage, model, prompt version, validation outcome, duration, error
 class, and verification state, and never medical text, in logs or metrics.

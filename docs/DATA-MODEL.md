@@ -7,13 +7,14 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M5b):** `app_user`,
+Entities are introduced by the milestone that needs them. **Implemented so far (M6):** `app_user`,
 `synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
 `processing_run` and `segment` (M3), `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
 `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4), `ai_invocation_rejection`, `fact`, `fact_revision`,
 `fact_condition`, `source_span`, and `evidence_link` (M5a), and `fact_observation`, `fact_medication_statement`, and
-`fact_temporal` (M5b), plus the optional document date on `document_version` (M5b). Where building an entity refined this
-model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, or **(M5b)** note. Everything else here is
+`fact_temporal` (M5b), plus the optional document date on `document_version` (M5b), and `verification_decision` (M6) with the
+changes it made to `fact` and `fact_revision`. Where building an entity refined this
+model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, or **(M6)** note. Everything else here is
 still design only.
 
 ---
@@ -83,9 +84,9 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 | `document` | `document`, `document_subject_assignment`, `document_version`, `segment` |
 | `processing` | `processing_run` |
 | `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload`, `ai_invocation_rejection` (M5a) |
-| `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a and M5b built all but `fact_relation`) |
+| `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a, M5b, and M6 built all but `fact_relation`); M6 adds the reviewer's revisions to `fact_revision` and `last_decision_number` to `fact` |
 | `terminology` | `terminology_system`, `concept`, `concept_mapping` |
-| `verification` | `verification_decision` |
+| `verification` | `verification_decision` (M6) |
 | `search` | `text_chunk`, `embedding` |
 | `research` | `ai_interpretation`, interpretation claims, `information_gap`, agent step/tool-call records |
 | `evaluation` | `eval_dataset`, `eval_case`, `eval_run`, `eval_result`, `experiment` |
@@ -477,6 +478,18 @@ the time's quote; never the resolved dates), so the same words under different t
 `fact`** (it is immutable) but per revision, in `fact_temporal` (3.8). Not built: other fact types, `entered_by`,
 `derivation_*`, confidence, the current-revision pointer, `fact_relation`.
 
+**Implemented (M6, [ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), written as Proposed 2026-10-16, accepted 2026-10-20).**
+`verification_state` now admits `verified`, `corrected`, and `rejected` besides `unverified`, and the only thing that moves it is
+a decision. `fact.last_decision_number` is new, and a composite foreign key `(id, last_decision_number, verification_state)` ->
+`verification_decision (fact_id, decision_number, to_state)` ties the stored state to the decision that produced it; a check
+requires every state other than `unverified` to have a decision. A fact still never changes except in those two columns (a
+guard trigger compares whole rows, so a column added later stays protected) and is never deleted. At commit a fact must point
+at its **latest** decision (two deferred triggers). Origin, subject, type, producing run, and key are unchanged. Existing facts
+are unchanged: each is `unverified` with no decision. A rejected fact is left out of the default list of a version's facts
+(`include_rejected` brings it back); reading it by id, the review lists, and its history always show it, and the reassignment
+check still counts it. Re-extraction adds evidence to a fact in any state and changes no decision; a rejected fact is not made
+again.
+
 ### 3.7 `fact_revision`
 
 **Purpose.** History of a fact's content. A correction is a new revision, not an edit.
@@ -506,7 +519,19 @@ All fact tables are immutable; corrections (revision 2 and later) arrive with M6
 **Implemented (M5b).** Revision 1 of an observation or a medication statement is `fact_revision` plus its typed row
 (`fact_observation` or `fact_medication_statement`) plus its `fact_temporal` row, all keyed by `(fact_id, revision_number)`
 with the fact type carried by composite foreign keys, so a typed row cannot be attached to a fact of another type. A
-correction in M6 will add revision 2 with its own typed and temporal rows, and the original reading stays.
+correction adds revision 2 with its own typed row, and the original reading stays. *(M6 corrects the typed content and the
+assertion attributes only; it adds no temporal row. See the M6 note below and 3.8.)*
+
+**Implemented (M6).** A correction is a revision written by a reviewer. `fact_revision` gains `created_by_user_id`, and
+`created_by_run_id` is nullable: a check requires revision 1 to be written by a run and every later revision by a reviewer,
+never both. `revision_number` is no longer fixed to 1; revisions are numbered one after another (a trigger), and a deferred
+trigger requires a revision after the first to have the typed content of its fact's kind and to be the result of a `correct`
+decision by the reviewer who wrote it. A revision is the result of at most one correction. A reviewer sends the whole content
+the new revision should have: the four assertion attributes and the typed content of the fact's own kind. The evidence, the kind,
+the origin, and the time do not change. The reviewer's words are their own and need not occur in the quote; they are whole texts
+within the stored limits, a medication status comes with the words that state it, and an observation's numeric is derived with the
+extraction's rule. A correction that changes nothing is refused. Revision 1 and every earlier revision stay immutable, and a fact's
+current content is its latest revision's.
 
 ### 3.8 Temporal context
 
@@ -544,9 +569,14 @@ segment than the fact's quote (3.9). `resolver_version` names the deterministic 
 date (there is no link between the two; the extract stage supplies the anchor), that `phrase` occurs in its evidence quote, or
 that the dates follow from the phrase. It checks shape and consistency, not the correctness of the resolution.
 
-**Corrected times are not designed here.** Human-corrected temporal evidence belongs to M6. The M5b constraints assume revision
-1, one temporal row per fact, evidence found by the run that created the revision, and the four `basis` values; M6 is expected
-to need a new forward migration for these (ADR-0017, *Deferred: corrected times*).
+**Corrected times are not designed here, and M6 did not build them.** ADR-0017 deferred human-corrected temporal evidence to M6.
+M6 deferred it again, and the project owner confirmed the deferral on 2026-10-20 (ADR-0018, *Relationship with ADR-0017: correcting
+a time*, decision D3 = iii; the ADR-0017 amendment, accepted the same day): a correction changes no time, `fact_temporal` is limited
+by a check to revision 1, and a later revision has no time row of its own, so a reader takes the time of the latest revision that
+has one (the extraction's). A wrong time has one remedy, rejecting the fact. The M5b constraints (one temporal row per fact,
+evidence found by the run that created the revision, the four `basis` values) are untouched. No storage design for a corrected time
+is chosen or promised: a milestone that needs one (M8's timeline is the likely one) must decide it in its own ADR or amendment and a
+new forward migration.
 
 ### 3.9 `evidence_link`
 
@@ -651,6 +681,18 @@ code that is not present is discarded and logged as a validation failure.
 latest decision.
 
 **Provenance.** Reviewer identity is mandatory even in single-user local development.
+
+**Implemented (M6, ADR-0018).** `verification_decision (id, fact_id, decision_number, decision, from_state, to_state,
+revision_number, reviewer_id, reason, decided_at)`, append-only (update and delete are refused). The target is a fact, by an
+ordinary foreign key: a mapping target arrives with M7, by migration. A decision is **numbered per fact**, so "the latest" never
+depends on a clock, and records the state it started from and the one it produced. The database holds the move table (only an
+`unverified` fact is verified, corrected, or rejected; only a decided one is reopened, to `unverified`), requires a reason for a
+`correct` and a `reject` (1 to 1,000 characters), requires a decision to start from the fact's current state, to be the next
+number, and to concern the fact's current revision, and allows one correction per revision. `revision_number` names the revision
+the decision is about: the current one, or for a correction the one it created. The evidence the reviewer viewed is not stored.
+The reviewer is the local user until authentication exists (M19). **Reviewer feedback** is read from here: `python -m medatlas
+review export` writes the facts a person settled as labelled cases to a new JSON file (no evaluation table is written; see
+`docs/EVALUATION.md`).
 
 ### 3.14 `processing_run`
 
@@ -879,9 +921,11 @@ role changes). Introduced with authentication; not required earlier.
 2. **Quote integrity.** `source_span.quote == substring(segment.text, start, end)`. Enforced by
    application code at write time and re-checked by a data-integrity test/verification query.
 3. **No silent promotion.** No code path transitions a fact to `verified` or `corrected` without a
-   `verification_decision` row.
+   `verification_decision` row. *(Enforced by the database since M6: a decided state is tied to its decision by a foreign
+   key, and a test tries every route.)*
 4. **Default views are conservative.** Default queries and UI exclude `rejected` facts and clearly mark
-   `unverified`, `hedged`, and `inferred` ones.
+   `unverified`, `hedged`, and `inferred` ones. *(M6: the facts of a version leave out rejected facts unless
+   `include_rejected` is set; the review lists and a read by id show them.)*
 5. **State combinations** are constrained. For example `rejected` cannot also be the current revision
    of a `verified` fact; `human_entered` facts start `unverified` and are verified only by a user other
    than `entered_by` (3.6).
@@ -915,7 +959,8 @@ Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
 ## 6. Deferred / Open Items
 
 - `verification_decision.target` can point at several entity kinds; use separate nullable FKs with a
-  check (as for `evidence_link`) rather than a polymorphic pair.
+  check (as for `evidence_link`) rather than a polymorphic pair. (M6 built the fact target only, as a plain foreign key; M7 adds
+  the mapping target by migration.)
 - `information_gap.subject` is required but a cross-subject research question has no single subject;
   allow a null subject linked to the interpretation instead.
 - Exact schema of typed fact detail and revision storage (fact milestone).

@@ -2,7 +2,7 @@
 
 How AI behaviour is measured. Principles and the full metric list are in
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) section 10; the decisions behind this harness are in
-[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M5b.
+[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M6.
 
 **What M4 measures, and what it does not.** M4 measures the *form* of a model's answers: whether they are valid
 JSON and whether they match the output schema, with retry. It has **no answer key**, so it cannot say whether the
@@ -271,3 +271,35 @@ model on these notes) was not run for M5b.
 with it (a replay answer is looked up by the hash of the whole rendered input). Re-key the recordings by rendering each
 note's input again with the new template, appending the same retry text for a retried call, and keeping the answers; then the
 two tests above show whether anything moved.
+
+## Reviewer feedback export (M6)
+
+A person who verifies, corrects, or rejects a fact has labelled what a model proposed, and AI-ARCHITECTURE section 12 says
+those labels are evaluation data. M6 captures them as a file, not as rows in the evaluation tables (those have no expected
+output until the regression-gate work of M17 designs one; [ADR-0018](adr/0018-human-verification-decisions-and-corrections.md)):
+
+```bash
+cd backend && uv run python -m medatlas review export --output feedback.json     # a new file; it never overwrites one
+```
+
+Only facts a person has **settled** (`verified`, `corrected`, `rejected`) are exported, in a fixed order (extraction time, then
+id), so the same decisions always give the same file; an `unverified` fact has no label and a reopened one has lost its.
+The command prints a count, never text. It reads the database the way the API does and is not served over HTTP.
+
+The file stays the form of reviewer feedback for now (ADR-0018, D5, accepted 2026-10-20). A loader that turns it into an immutable
+evaluation-dataset version is **planned for M17 and not built**: nothing reads the file back, and no evaluation table or loader
+exists for it.
+
+```text
+{ "synthetic": true, "format": "reviewer-feedback", "version": 1, "description": "...", "case_count": N,
+  "cases": [ { "fact_id", "fact_type", "label": "verified|corrected|rejected", "subject", "document": {file_name, document_type},
+               "original": <revision 1: what the model proposed>, "final": <the latest revision: the reviewer's if corrected>,
+               "time": { basis, phrase, start, end, precision, certainty } | null,
+               "evidence": { segment_path, quote, segment_text } | null,
+               "extracted_by": { component, prompt: { name, version }, provider, model },
+               "decisions": [ { number, decision, from_state, to_state, revision, reviewer_id, reviewer, reason, decided_at } ] } ] }
+```
+
+The file holds document text (the quoted words and their paragraph) and the reviewer's own words, so keep an export out of version
+control unless it is deliberately added as a synthetic fixture. Nothing reads the file back in M6: there is no scorer for it, no
+gate, and nothing from it reaches a prompt. `tests/db/test_feedback_export.py` covers it.
