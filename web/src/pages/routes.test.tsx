@@ -117,6 +117,20 @@ describe("routes", () => {
     expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("renders the review page at /review, with the queue beside the fact and the safety words", async () => {
+    server.use(http.get(apiPath("/api/v1/review/facts"), () => HttpResponse.json(page([]))));
+    renderAt("/review");
+    expect(screen.getByRole("heading", { level: 1, name: "Review facts" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/It does not mean the statement is true, and nothing here is advice/),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Nothing left to review" }),
+    ).toBeInTheDocument();
+    // The menu marks Review as the current section.
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("aria-current", "page");
+  });
+
   it("renders the subjects page with its list and creation form at /subjects", async () => {
     server.use(http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([subject()]))));
     renderAt("/subjects");

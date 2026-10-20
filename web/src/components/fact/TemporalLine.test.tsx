@@ -22,7 +22,9 @@ describe("TemporalLine", () => {
   it("shows a stated date to its precision, with the words the document used", () => {
     renderTime();
     expect(screen.getByText("Mar 4, 2024")).toBeInTheDocument();
-    expect(screen.getByText("As the document says: “2024-03-04”")).toBeInTheDocument();
+    expect(
+      screen.getByText("Date words, as the model gave them: “2024-03-04”"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/When:/)).toBeInTheDocument();
   });
 
@@ -89,7 +91,7 @@ describe("TemporalLine", () => {
   it("says the document gave no time, without a date", () => {
     renderTime(NOT_STATED);
     expect(screen.getByText("Not stated in the document")).toBeInTheDocument();
-    expect(screen.queryByText(/As the document says/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/as the model gave them/)).not.toBeInTheDocument();
   });
 
   it("shows the words, and says they could not be turned into a date, when they could not", () => {
@@ -102,7 +104,7 @@ describe("TemporalLine", () => {
     });
     expect(
       screen.getByText(
-        "The document says “two weeks ago”, which MedAtlas could not turn into a date",
+        "The model gave the time words “two weeks ago”, which MedAtlas could not turn into a date",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Worked out from/)).not.toBeInTheDocument();
@@ -161,6 +163,6 @@ describe("TemporalLine", () => {
     await setLanguage("th");
     renderTime();
     expect(screen.getByText(/เมื่อ:/)).toBeInTheDocument();
-    expect(screen.getByText("ตามที่เอกสารระบุ: “2024-03-04”")).toBeInTheDocument();
+    expect(screen.getByText("คำบอกวันที่ตามที่โมเดลให้มา: “2024-03-04”")).toBeInTheDocument();
   });
 });

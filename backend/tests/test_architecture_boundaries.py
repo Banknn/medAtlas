@@ -178,3 +178,23 @@ def test_the_only_thing_document_takes_from_fact_is_the_reassignment_check() -> 
 def test_document_does_not_depend_on_extraction() -> None:
     """The extraction endpoint lives in `extraction`, not `document`, to keep this one-way."""
     assert "extraction" not in _modules_imported_by("document")
+
+
+def test_verification_depends_only_on_fact_and_platform_and_names_a_document_type() -> None:
+    """A reviewer's decision asks the `fact` service to move the fact (ADR-0018). It reads no
+    document code: the one import is the name of a document type in a response, a type.
+    """
+    imported = _modules_imported_by("verification")
+    assert set(imported) <= {"fact", "platform", "document"}
+    assert imported.get("document", set()) <= {"verification/type/verification.py"}
+
+
+def test_no_module_depends_on_verification() -> None:
+    """Facts do not know who decides them (ARCHITECTURE section 3.3: `verification` -> `fact`)."""
+    violations = []
+    for module_dir in sorted(
+        p for p in PACKAGE.iterdir() if p.is_dir() and p.name != "verification"
+    ):
+        if "verification" in _modules_imported_by(module_dir.name):
+            violations.append(module_dir.name)
+    assert not violations, violations

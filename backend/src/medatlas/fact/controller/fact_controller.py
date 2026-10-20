@@ -1,8 +1,9 @@
-"""HTTP boundary for facts: read-only in this milestone.
+"""HTTP boundary for facts: read-only. A fact changes only through a verification decision.
 
 Every fact is returned with its origin, verification state, and certainty, and with the evidence
 that supports it, because the API cannot show a fact stripped of what it is (ARCHITECTURE
 section 4). Responses carry document text (quotes and their segments), so they are never cached.
+Deciding a fact is the `verification` module's endpoint; this module only reads.
 """
 
 from datetime import date, datetime
@@ -93,7 +94,7 @@ class _Common(TypedDict):
     evidence: list[FactEvidenceResponse]
 
 
-def _fact_response(fact: Fact) -> FactResponse:
+def fact_response(fact: Fact) -> FactResponse:
     base = _Common(
         id=fact.id,
         subject_id=fact.subject_id,
@@ -173,8 +174,9 @@ def _fact_response(fact: Fact) -> FactResponse:
         "statements, each with its origin, verification state, certainty, assertion attributes, "
         "the run that produced it, and the quotes that support it. An observation and a "
         "medication statement also carry their time and how it was obtained. All of them are "
-        "AI-extracted and unverified in this version of MedAtlas. A medication statement is "
-        "information from a document, never an order. The quotes are document content."
+        "AI-extracted; a person may have verified, corrected, or rejected one. Rejected facts "
+        "are left out unless `include_rejected` is true. A medication statement is information "
+        "from a document, never an order. The quotes are document content."
     ),
     response_model=FactPageResponse,
     responses=problem_responses(404),
@@ -187,20 +189,29 @@ def list_document_version_facts(
     limit: Annotated[int, Query(ge=1, le=MAX_FACT_PAGE_SIZE)] = DEFAULT_FACT_PAGE_SIZE,
     cursor: str | None = None,
     fact_type: Annotated[FactType | None, Query(description="Only facts of this type")] = None,
+    include_rejected: Annotated[
+        bool, Query(description="Also list facts a reviewer rejected (hidden by default)")
+    ] = False,
 ) -> FactPageResponse:
     page = fact_service.list_facts_for_version(
-        db, document_id, version_id, limit=limit, cursor=cursor, fact_type=fact_type
+        db,
+        document_id,
+        version_id,
+        limit=limit,
+        cursor=cursor,
+        fact_type=fact_type,
+        include_rejected=include_rejected,
     )
     response.headers["Cache-Control"] = "private, no-store"  # medical content: never cached
     return FactPageResponse(
-        items=[_fact_response(fact) for fact in page.items], next_cursor=page.next_cursor
+        items=[fact_response(fact) for fact in page.items], next_cursor=page.next_cursor
     )
 
 
 @router.get(
     "/facts/{fact_id}",
     operation_id="getFact",
-    summary="One fact with all of its evidence",
+    summary="One fact with all of its evidence, in whatever state it is in",
     response_model=FactResponse,
     responses=problem_responses(404),
 )
@@ -209,4 +220,4 @@ def get_fact(
 ) -> FactResponse:
     fact = fact_service.get_fact(db, fact_id)
     response.headers["Cache-Control"] = "private, no-store"
-    return _fact_response(fact)
+    return fact_response(fact)

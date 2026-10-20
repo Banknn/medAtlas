@@ -17,7 +17,8 @@ import styles from "./VersionFacts.module.css";
  * conditions, observations, and medication statements. Every fact is shown as an unverified
  * suggestion with the words it came from. The list is read from stored facts, so it is the same
  * whether the run was a moment ago or last week, and it is refreshed when an extraction finishes.
- * It can be limited to one kind, which the server does (so paging counts only that kind).
+ * It can be limited to one kind, which the server does (so paging counts only that kind). Facts a
+ * reviewer rejected are left out unless asked for.
  */
 export function VersionFacts({
   documentId,
@@ -34,9 +35,11 @@ export function VersionFacts({
   const runs = useExtractionRuns(documentId, versionId);
   const state = extractionState(runs.data ?? []);
   const [factType, setFactType] = useState<FactType | undefined>(undefined);
+  const [includeRejected, setIncludeRejected] = useState(false);
   const facts = useFacts(documentId, versionId, state.latestSucceeded?.id, {
     enabled: !runs.isPending,
     factType,
+    includeRejected,
   });
   const items = facts.data?.pages.flatMap((page) => page.items) ?? [];
   const subjectAssigned = subjectState.data ? subjectState.data === "assigned" : undefined;
@@ -62,7 +65,17 @@ export function VersionFacts({
         <p className={styles.intro}>{t("facts.intro")}</p>
         {/* Offered once there is something to filter, and kept while a filter is chosen. */}
         {state.latestSucceeded || items.length > 0 || factType !== undefined ? (
-          <FactTypeFilter value={factType} onChange={setFactType} />
+          <div className={styles.filters}>
+            <FactTypeFilter value={factType} onChange={setFactType} />
+            <label className={styles.toggle}>
+              <input
+                type="checkbox"
+                checked={includeRejected}
+                onChange={(event) => setIncludeRejected(event.target.checked)}
+              />
+              {t("facts.includeRejected")}
+            </label>
+          </div>
         ) : null}
 
         {facts.isPending ? (

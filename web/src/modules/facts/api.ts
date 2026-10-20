@@ -1,17 +1,18 @@
+import type { FactType } from "@/components/fact/types";
 import { api } from "@/core/api/client";
 import { unwrap } from "@/core/api/problem";
 import type { components } from "@/core/api/schema";
 
-export type ConditionFact = components["schemas"]["ConditionFactResponse"];
-export type ObservationFact = components["schemas"]["ObservationFactResponse"];
-export type MedicationFact = components["schemas"]["MedicationStatementFactResponse"];
-/** A fact is one of three kinds, told apart by `fact_type`. */
-export type Fact = ConditionFact | ObservationFact | MedicationFact;
-export type FactType = Fact["fact_type"];
-export type FactEvidence = components["schemas"]["FactEvidenceResponse"];
-export type Temporal = components["schemas"]["TemporalResponse"];
-
-export const FACT_TYPES: readonly FactType[] = ["condition", "observation", "medication_statement"];
+export type {
+  ConditionFact,
+  Fact,
+  FactEvidence,
+  FactType,
+  MedicationFact,
+  ObservationFact,
+  Temporal,
+} from "@/components/fact/types";
+export { FACT_TYPES } from "@/components/fact/types";
 export type ExtractionRun = components["schemas"]["ProcessingRunResponse"];
 export type RunErrorCode = NonNullable<ExtractionRun["error_code"]>;
 
@@ -52,20 +53,23 @@ export async function listExtractionRuns(versionId: string, signal?: AbortSignal
 
 /**
  * A page of the facts evidenced in a version, in the order they were extracted. With a type, only
- * facts of that type (and the cursor then counts only those).
+ * facts of that type (and the cursor then counts only those). Facts a reviewer rejected are left out
+ * unless `includeRejected`.
  */
 export async function listFacts(
   documentId: string,
   versionId: string,
   cursor: string | undefined,
   factType: FactType | undefined,
+  includeRejected: boolean,
   signal?: AbortSignal,
 ) {
   return unwrap(
     await api.GET("/api/v1/documents/{document_id}/versions/{version_id}/facts", {
       params: {
         path: { document_id: documentId, version_id: versionId },
-        query: { cursor, fact_type: factType },
+        // Rejected facts are left out unless asked for, so the parameter is only sent when set.
+        query: { cursor, fact_type: factType, include_rejected: includeRejected || undefined },
       },
       signal,
     }),

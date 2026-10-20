@@ -82,7 +82,13 @@ function serve(initial: Partial<FakeServer> = {}): FakeServer {
       const params = new URL(request.url).searchParams;
       state.factRequests.push(params);
       const wanted = params.get("fact_type");
-      const matching = state.facts.filter((f) => wanted === null || f.fact_type === wanted);
+      // Like the API: a rejected fact is left out unless it is asked for.
+      const includeRejected = params.get("include_rejected") === "true";
+      const matching = state.facts.filter(
+        (f) =>
+          (wanted === null || f.fact_type === wanted) &&
+          (includeRejected || f.verification_state !== "rejected"),
+      );
       const offset = Number(params.get("cursor") ?? 0);
       const items = matching.slice(offset, offset + state.pageSize);
       const next = offset + items.length;
@@ -138,13 +144,32 @@ describe("VersionFacts: before anything is extracted", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("states that results are suggestions, not confirmed, and not advice", async () => {
+  it("says results start as unverified suggestions, that only a person decides, and that nothing is advice", async () => {
     serve();
     renderFacts();
+    const intro = await screen.findByText(/Each result starts as an unverified suggestion/);
+    expect(intro).toHaveTextContent(
+      "Only a person can verify, correct, or reject one, on the Review page; MedAtlas never does.",
+    );
+    expect(intro).toHaveTextContent("Nothing here is advice.");
     expect(
-      await screen.findByText(/Nothing here is confirmed, and nothing here is advice/),
+      screen.getByText(/says whether a person has verified, corrected, or rejected it/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/None has been verified by a person/)).toBeInTheDocument();
+  });
+
+  it("does not say nothing is confirmed above a list that can hold a verified fact", async () => {
+    // The extraction panel is on the same page as the facts, which may already be decided.
+    serve({
+      runs: [extractionRun()],
+      facts: [
+        DIABETES,
+        fact({ id: "f-9", condition_text: "gout", verification_state: "verified" }),
+      ],
+    });
+    renderFacts();
+    expect(await screen.findByText("Verified")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing here is confirmed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/nothing is confirmed/i)).not.toBeInTheDocument();
   });
 
   it("cannot extract a version that is not parsed, and says to parse it first", async () => {
@@ -420,6 +445,63 @@ describe("VersionFacts: the conditions", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
+  it("leaves out a fact a reviewer rejected, and brings it back when asked", async () => {
+    const REJECTED = fact({ id: "f-9", condition_text: "gout", verification_state: "rejected" });
+    const fake = serve({ runs: [extractionRun()], facts: [DIABETES, REJECTED] });
+    renderFacts();
+    await screen.findByText("type 2 diabetes mellitus", { selector: "p" });
+    expect(screen.queryByText("gout", { selector: "p" })).not.toBeInTheDocument();
+    // The parameter is only sent when it is set.
+    expect(fake.factRequests.at(-1)?.has("include_rejected")).toBe(false);
+
+    const toggle = screen.getByRole("checkbox", { name: "Include rejected facts" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    const gout = await screen.findByText("gout", { selector: "p" });
+    expect(fake.factRequests.at(-1)?.get("include_rejected")).toBe("true");
+    // It is shown as rejected, not as a fact in good standing.
+    expect(gout.closest("li")).toHaveTextContent("Rejected");
+
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(screen.queryByText("gout", { selector: "p" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows what a person did with each fact, and links each to where it is reviewed", async () => {
+    serve({
+      runs: [extractionRun()],
+      facts: [
+        DIABETES,
+        fact({ id: "f-6", condition_text: "asthma", verification_state: "verified" }),
+        fact({
+          id: "f-7",
+          condition_text: "gout",
+          verification_state: "corrected",
+          revision_number: 2,
+        }),
+      ],
+    });
+    renderFacts();
+    const list = await screen.findByRole("list", { name: /Facts found in this version/ });
+    expect(within(list).getAllByText("AI-extracted")).toHaveLength(3);
+    expect(within(list).getByText("Verified")).toBeInTheDocument();
+    expect(within(list).getByText("Corrected")).toBeInTheDocument();
+    expect(within(list).getByText("Unverified")).toBeInTheDocument();
+    expect(
+      within(list).getByText(
+        /A reviewer corrected this fact\. What it said when the model found it/,
+      ),
+    ).toBeInTheDocument();
+
+    const links = within(list).getAllByRole("link", { name: "Review this fact" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/review?fact=f-1&state=unverified",
+      "/review?fact=f-6&state=verified",
+      "/review?fact=f-7&state=corrected",
+    ]);
+  });
+
   it("offers nothing that could verify, correct, or reject a condition", async () => {
     serve({ runs: [extractionRun()], facts: [DIABETES] });
     renderFacts();
@@ -464,7 +546,9 @@ describe("VersionFacts: observations, medication statements, and their time", ()
     serve({ runs: [extractionRun()], facts: [HAEMOGLOBIN] });
     renderFacts();
     expect(await screen.findByText(/Mar 4, 2024/)).toBeInTheDocument();
-    expect(screen.getByText("As the document says: “2024-03-04”")).toBeInTheDocument();
+    expect(
+      screen.getByText("Date words, as the model gave them: “2024-03-04”"),
+    ).toBeInTheDocument();
   });
 
   it("offers no way to verify, correct, reject, or act on an observation or a medication statement", async () => {
@@ -558,6 +642,9 @@ describe("VersionFacts: in Thai", () => {
     expect(await screen.findAllByText("ยังไม่ได้ตรวจสอบ")).toHaveLength(3);
     expect(screen.getByText("ไม่ใช่คำสั่งใช้ยา.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "สกัดข้อมูลอีกครั้ง" })).toBeInTheDocument();
+    // The panel names the Review page by the same word as the menu, and does not say nothing is confirmed.
+    expect(screen.getByText(/ในหน้า “ตรวจทาน”/)).toBeInTheDocument();
+    expect(screen.queryByText(/ไม่มีสิ่งใดที่นี่ได้รับการยืนยัน/)).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 });

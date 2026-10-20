@@ -11,23 +11,40 @@ undone by extracting again, and a corroborating run stores no time of its own (r
 immutable, and a time's evidence belongs to the run that created the revision).
 """
 
+import base64
+import binascii
+import json
+import re
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from medatlas.fact.repo import fact_repo
 from medatlas.fact.service.proposal_key import fact_key
 from medatlas.fact.type.fact import (
+    ConditionRevisionContent,
     ConditionToRecord,
+    DecisionContext,
     Fact,
     FactEvidence,
     FactPage,
     FactToRecord,
     FactType,
+    MedicationRevisionContent,
     MedicationToRecord,
+    ObservationRevisionContent,
     ObservationToRecord,
     RecordResult,
+    ReviewContext,
+    ReviewEntry,
+    ReviewPage,
+    ReviewReason,
+    RevisionContent,
+    RevisionView,
+    VerificationState,
 )
 from medatlas.platform.db import Connection, Database
 from medatlas.platform.errors import AppError
@@ -193,10 +210,13 @@ def list_facts_for_version(
     limit: int,
     cursor: str | None,
     fact_type: FactType | None = None,
+    include_rejected: bool = False,
 ) -> FactPage:
     """One page of the facts evidenced in a version, in extraction order, with its evidence.
 
-    `fact_type` limits the page to one type; the cursor then counts only facts of that type.
+    `fact_type` limits the page to one type; the cursor then counts only facts of that type. A
+    rejected fact is left out unless `include_rejected` (the default view hides what a reviewer
+    threw away); reading one fact by id always shows it.
     """
     offset = _decode_cursor(cursor)
     with db.transaction() as conn:
@@ -205,7 +225,12 @@ def list_facts_for_version(
                 "document_version_not_found", "Document version not found", status_code=404
             )
         rows = fact_repo.list_for_version(
-            conn, version_id, limit=limit + 1, offset=offset, fact_type=fact_type
+            conn,
+            version_id,
+            limit=limit + 1,
+            offset=offset,
+            fact_type=fact_type,
+            include_rejected=include_rejected,
         )
         page_rows = rows[:limit]
         evidence_by_fact: dict[UUID, list[FactEvidence]] = defaultdict(list)
@@ -228,3 +253,221 @@ def get_fact(db: Database, fact_id: UUID) -> Fact:
             for e in fact_repo.evidence_rows(conn, [fact_id], version_id=None)
         ]
     return fact_repo.to_fact(row, evidence)
+
+
+# --- deciding (M6, ADR-0018) ---------------------------------------------------------------------
+# The `verification` service decides what may happen and records the decision; these are the steps
+# it asks of this module, all inside the one transaction it opened. Nothing else changes a fact's
+# state.
+
+# A plain decimal is the only value text that has a numeric (the same rule as extraction's, and the
+# database holds the numeric to exactly this parse).
+_PLAIN_DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?", re.ASCII)
+
+
+def lock_for_decision(conn: Connection, fact_id: UUID) -> DecisionContext:
+    """Lock the fact and say where it stands (404 if there is no such fact)."""
+    context = fact_repo.lock_for_decision(conn, fact_id)
+    if context is None:
+        raise AppError("fact_not_found", "Fact not found", status_code=404)
+    return context
+
+
+def current_content(conn: Connection, fact_id: UUID) -> RevisionContent:
+    """The content of the fact's current revision."""
+    return fact_repo.list_revisions(conn, fact_id)[-1].content
+
+
+def write_correction(
+    conn: Connection, context: DecisionContext, user_id: UUID, correction: RevisionContent
+) -> int:
+    """Write a reviewer's revision of the fact and return its number.
+
+    What may change is the assertion attributes and the typed content of the fact's own kind. The
+    evidence, the time, the kind, and the revisions before it stay as they are. The corrected words
+    are the reviewer's own (they need not appear in the quote); they are checked only for being
+    whole texts. A correction that says what the current revision already says is refused, so a
+    revision always means something changed.
+    """
+    if correction.fact_type != context.fact_type:
+        raise AppError(
+            "correction_type_mismatch",
+            "The correction is for another kind of fact",
+            status_code=422,
+        )
+    if correction == current_content(conn, context.fact_id):
+        raise AppError("correction_unchanged", "The correction changes nothing", status_code=422)
+    number = context.revision_number + 1
+    fact_repo.insert_reviewed_revision(
+        conn,
+        fact_id=context.fact_id,
+        fact_type=context.fact_type,
+        revision_number=number,
+        user_id=user_id,
+        polarity=correction.polarity,
+        experiencer=correction.experiencer,
+        modality=correction.modality,
+        certainty=correction.certainty,
+    )
+    if isinstance(correction, ConditionRevisionContent):
+        fact_repo.insert_condition_content(
+            conn,
+            fact_id=context.fact_id,
+            revision_number=number,
+            condition_text=correction.condition_text,
+        )
+    elif isinstance(correction, ObservationRevisionContent):
+        numeric = (
+            Decimal(correction.value_text)
+            if _PLAIN_DECIMAL.fullmatch(correction.value_text)
+            else None
+        )
+        fact_repo.insert_observation_content(
+            conn,
+            fact_id=context.fact_id,
+            revision_number=number,
+            name=correction.name,
+            value_text=correction.value_text,
+            value_numeric=numeric,
+            unit=correction.unit,
+            reference_range=correction.reference_range,
+            flag=correction.flag,
+        )
+    else:
+        assert isinstance(correction, MedicationRevisionContent)  # noqa: S101  (the union has no other)
+        fact_repo.insert_medication_content(
+            conn,
+            fact_id=context.fact_id,
+            revision_number=number,
+            substance=correction.substance,
+            dose=correction.dose,
+            route=correction.route,
+            frequency=correction.frequency,
+            status=correction.status,
+            status_text=correction.status_text,
+        )
+    return number
+
+
+def apply_decision(
+    conn: Connection, fact_id: UUID, *, state: VerificationState, decision_number: int
+) -> None:
+    """Move the fact onto the decision just recorded (the database refuses any other move)."""
+    fact_repo.move_to_decision(conn, fact_id, state=state, decision_number=decision_number)
+
+
+def load_fact(conn: Connection, fact_id: UUID) -> Fact:
+    """The fact as it stands in this transaction, with all its evidence."""
+    row = fact_repo.get_row(conn, fact_id)
+    if row is None:
+        raise AppError("fact_not_found", "Fact not found", status_code=404)
+    evidence = [
+        fact_repo.to_evidence(e) for e in fact_repo.evidence_rows(conn, [fact_id], version_id=None)
+    ]
+    return fact_repo.to_fact(row, evidence)
+
+
+def list_revisions(db: Database, fact_id: UUID) -> list[RevisionView]:
+    """Every revision of a fact, oldest first: the extraction's and each reviewer's correction."""
+    with db.transaction() as conn:
+        if fact_repo.get_row(conn, fact_id) is None:
+            raise AppError("fact_not_found", "Fact not found", status_code=404)
+        return fact_repo.list_revisions(conn, fact_id)
+
+
+# --- the review queue ----------------------------------------------------------------------------
+
+
+def _encode_review_cursor(priority: int, created_at: datetime, fact_id: UUID) -> str:
+    raw = json.dumps({"p": priority, "t": created_at.isoformat(), "i": str(fact_id)})
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _decode_review_cursor(token: str) -> tuple[int, datetime, UUID]:
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode()))
+        created_at = datetime.fromisoformat(data["t"])
+        if created_at.tzinfo is None or data["p"] not in (0, 1):
+            raise ValueError("not a cursor this service wrote")
+        return int(data["p"]), created_at, UUID(data["i"])
+    except (binascii.Error, ValueError, KeyError, TypeError) as error:
+        raise AppError("invalid_cursor", "Invalid page cursor", status_code=422) from error
+
+
+def _reasons(row: dict[str, Any]) -> tuple[ReviewReason, ...]:
+    reasons: list[ReviewReason] = []
+    if row["reason_hedged"]:
+        reasons.append("certainty_hedged")
+    if row["reason_unknown"]:
+        reasons.append("certainty_unknown")
+    if row["reason_time_unresolved"]:
+        reasons.append("time_unresolved")
+    if row["reason_time_uncertain"]:
+        reasons.append("time_uncertain")
+    return tuple(reasons)
+
+
+def _entry(row: dict[str, Any], evidence: list[FactEvidence]) -> ReviewEntry:
+    return ReviewEntry(
+        fact=fact_repo.to_fact(row, evidence),
+        context=ReviewContext(
+            document_id=row["document_id"],
+            version_id=row["version_id"],
+            file_name=row["file_name"],
+            document_type=row["document_type"],
+            subject_label=row["subject_label"],
+            prompt_name=row["prompt_name"],
+            prompt_version=row["prompt_version"],
+        ),
+        reasons=_reasons(row),
+    )
+
+
+def get_for_review(db: Database, fact_id: UUID) -> ReviewEntry:
+    """One fact in any state, with the document it is from and why it may need a closer look."""
+    with db.transaction() as conn:
+        row = fact_repo.get_for_review(conn, fact_id)
+        if row is None:
+            raise AppError("fact_not_found", "Fact not found", status_code=404)
+        evidence = [
+            fact_repo.to_evidence(e)
+            for e in fact_repo.evidence_rows(conn, [fact_id], version_id=None)
+        ]
+    return _entry(row, evidence)
+
+
+def list_for_review(
+    db: Database,
+    *,
+    state: VerificationState,
+    fact_type: FactType | None,
+    limit: int,
+    cursor: str | None,
+) -> ReviewPage:
+    """One page of the facts in a state, with the document each is from and why it may need a look.
+
+    For `unverified` this is the review queue: facts with a reason to look closer come first,
+    then the rest, each group in the order the facts were extracted. The reasons are shown with
+    each fact, so the order can always be explained.
+    """
+    after = _decode_review_cursor(cursor) if cursor else None
+    with db.transaction() as conn:
+        rows = fact_repo.list_for_review(
+            conn, state=state, fact_type=fact_type, limit=limit + 1, after=after
+        )
+        page_rows = rows[:limit]
+        evidence_by_fact: dict[UUID, list[FactEvidence]] = defaultdict(list)
+        for evidence in fact_repo.evidence_rows(
+            conn, [row["id"] for row in page_rows], version_id=None
+        ):
+            evidence_by_fact[evidence["fact_id"]].append(fact_repo.to_evidence(evidence))
+    items = [_entry(row, evidence_by_fact.get(row["id"], [])) for row in page_rows]
+    next_cursor = (
+        _encode_review_cursor(
+            page_rows[-1]["priority"], page_rows[-1]["created_at"], page_rows[-1]["id"]
+        )
+        if len(rows) > limit and page_rows
+        else None
+    )
+    return ReviewPage(items=items, next_cursor=next_cursor)

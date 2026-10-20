@@ -267,8 +267,8 @@ def test_one_fact_can_be_read_by_id_and_an_unknown_one_is_404(app_client: TestCl
     assert (missing.status_code, missing.json()["code"]) == (404, "fact_not_found")
 
 
-def test_there_is_no_endpoint_to_change_or_verify_a_fact(app_client: TestClient) -> None:
-    """Verification is a later milestone; nothing here can mark a fact as verified."""
+def test_there_is_no_endpoint_to_edit_or_delete_a_fact(app_client: TestClient) -> None:
+    """A fact changes only through a verification decision (ADR-0018), never by an edit."""
     document = _ready(app_client)
     start_extract(app_client, document)
     run_worker(app_client, _stage(_model(DIABETES)))

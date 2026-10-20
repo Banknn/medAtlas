@@ -3,16 +3,16 @@
 Section 13 lists ten questions the system must be able to answer about any AI-originated item. M4
 built the entities behind the questions about a *call* (`ai_invocation`, `prompt_version`,
 `ai_invocation_payload`). M5a adds the run link, the fact, and its evidence, which answer the
-questions about a *fact*; one question, whether a human verified or corrected it, belongs to M6.
-This file does two things:
+questions about a *fact*, and M6 adds `verification_decision`, which answers the last one: whether a
+human verified or corrected it, and who. This file does two things:
 
 1. it proves, with real calls and a real extraction, that every question that can be answered is
    answered, by following the stored links and not by reading one table; and
 2. it holds the complete map of the ten questions, checked against the document itself, so a
    question cannot be added to section 13, or quietly forgotten here, without a test noticing.
 
-When M6 adds `verification_decision`, `DEFERRED` and the "does not exist yet" test below must change
-in the same commit: that is the point of them.
+Before M6 the tenth question was deferred and a test held that nothing could verify a fact. M6 moved
+it into `ANSWERED` in the same change as the table that answers it: that is the point of the map.
 """
 
 from datetime import timedelta
@@ -28,9 +28,12 @@ from medatlas.ai.type.invocation import StructuredResult
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.type.document import Document
 from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
-from medatlas.fact.type.fact import Fact
+from medatlas.fact.type.fact import ConditionRevisionContent, Fact
+from medatlas.platform.actor import get_actor
 from medatlas.platform.db import Database
 from medatlas.processing.type.run import ProcessingRun
+from medatlas.verification.service import verification_service
+from medatlas.verification.type.verification import DecisionRequest
 from tests import extraction_support as extraction
 from tests.ai_support import ECHO, GOOD_JSON, MODEL, Answer, completion, key, rendered, sha256
 from tests.db.extraction_helpers import (
@@ -54,11 +57,11 @@ ANSWERED = {
     "Which document, page/section, location?",
     "Which extraction method?",
     "What is its current state?",
+    "Was it verified or corrected? By whom?",
 }
-# Answered by an entity a later milestone introduces.
-DEFERRED = {
-    "Was it verified or corrected? By whom?": "M6: verification_decision",
-}
+# Answered by an entity a later milestone introduces. Since M6 there is none left; a question added
+# to the document that no entity answers yet goes here, with the milestone that will answer it.
+DEFERRED: dict[str, str] = {}
 
 TOPIC = "pears"
 INPUT_IDS = (uuid4(), uuid4())
@@ -96,27 +99,6 @@ def test_every_section_13_question_is_accounted_for_exactly_once() -> None:
     mapped = [*ANSWERED, *DEFERRED]
     assert sorted(in_the_document) == sorted(mapped)
     assert len(set(mapped)) == len(mapped)
-
-
-def test_the_human_verification_that_belongs_to_m6_does_not_exist_yet(db: Database) -> None:
-    """No code path can mark a fact verified: nothing records a human decision yet.
-
-    If this fails because M6 added `verification_decision`, update `DEFERRED` and this test with it.
-    """
-    with db.transaction() as conn:
-        tables = {
-            row["table_name"]
-            for row in conn.execute(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
-            ).fetchall()
-        }
-        states = conn.execute(
-            "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint "
-            "WHERE conrelid = 'fact'::regclass AND contype = 'c'"
-        ).fetchall()
-    assert "verification_decision" not in tables
-    assert any("unverified" in row["definition"] for row in states)
-    assert not any("human_verified" in row["definition"] for row in states)
 
 
 # --- the questions about a call -------------------------------------------------------------------
@@ -306,3 +288,59 @@ def test_what_is_its_current_state(extraction_scene: Scene) -> None:
     assert fact.verification_state == "unverified"  # nobody has checked it
     assert fact.certainty == "stated"  # how sure the document itself is
     assert fact.revision_number == 1  # the original, as extracted
+
+
+def test_was_it_verified_or_corrected_and_by_whom(db: Database, extraction_scene: Scene) -> None:
+    """Follow the stored links from a fact to the person, the words, and the original."""
+    _, _, fact = extraction_scene
+    corrected = verification_service.decide(
+        db,
+        get_actor(),
+        fact.id,
+        DecisionRequest(
+            decision="correct",
+            reason="The note says it is newly diagnosed",
+            correction=ConditionRevisionContent(
+                fact_type="condition",
+                condition_text="type 2 diabetes mellitus, newly diagnosed",
+                polarity="affirmed",
+                experiencer="subject",
+                modality="actual",
+                certainty="stated",
+            ),
+        ),
+    )
+    assert corrected.fact.verification_state == "corrected"  # the current state ...
+    with db.transaction() as conn:
+        # ... is the result of its latest decision, which names the person, the time, and the words
+        row = conn.execute(
+            "SELECT d.decision, d.reason, d.decided_at, d.revision_number, u.display_name, "
+            "       f.verification_state, f.last_decision_number "
+            "FROM fact AS f JOIN verification_decision AS d "
+            "  ON d.fact_id = f.id AND d.decision_number = f.last_decision_number "
+            "JOIN app_user AS u ON u.id = d.reviewer_id WHERE f.id = %s",
+            (fact.id,),
+        ).fetchone()
+        # and the revision it made is the person's, while the original is still the model's.
+        revisions = conn.execute(
+            "SELECT revision_number, created_by_run_id, created_by_user_id, c.condition_text "
+            "FROM fact_revision JOIN fact_condition AS c USING (fact_id, revision_number) "
+            "WHERE fact_id = %s ORDER BY revision_number",
+            (fact.id,),
+        ).fetchall()
+    assert row is not None
+    assert (row["decision"], row["reason"], row["revision_number"]) == (
+        "correct",
+        "The note says it is newly diagnosed",
+        2,
+    )
+    assert (row["display_name"], row["verification_state"]) == ("Local user", "corrected")
+    assert row["decided_at"] is not None
+    assert [(r["revision_number"], r["condition_text"]) for r in revisions] == [
+        (1, "type 2 diabetes mellitus"),
+        (2, "type 2 diabetes mellitus, newly diagnosed"),
+    ]
+    assert revisions[0]["created_by_run_id"] is not None  # the extraction's original ...
+    assert revisions[0]["created_by_user_id"] is None
+    assert revisions[1]["created_by_run_id"] is None  # ... and the reviewer's correction
+    assert revisions[1]["created_by_user_id"] is not None

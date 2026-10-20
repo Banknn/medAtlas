@@ -73,7 +73,7 @@ ANSWER = reply(
     ),
 )
 
-# The exact members of a condition as M5a returned it. Nothing may be added to or taken from it.
+# The exact members of a condition as M5a returned it. None may be taken away or renamed.
 M5A_CONDITION_KEYS = {
     "id",
     "subject_id",
@@ -90,6 +90,8 @@ M5A_CONDITION_KEYS = {
     "producer",
     "evidence",
 }
+# A condition has exactly these members, and still has them after M6: the number of a fact's latest
+# decision is on the review item, never on a fact (ADR-0018 D1, keeping ADR-0017's promise).
 M5A_PRODUCER_KEYS = {
     "run_id",
     "component_name",
@@ -157,7 +159,7 @@ def test_the_list_shows_conditions_observations_and_medication_statements(
         assert item["producer"]["component_name"] == "extract_facts"
 
 
-def test_a_conditions_json_is_exactly_what_it_was_before_observations_existed(
+def test_a_conditions_json_keeps_every_member_it_had_before_observations_existed(
     app_client: TestClient,
 ) -> None:
     named = _named(_facts(app_client, _extracted(app_client)))
@@ -334,6 +336,19 @@ def test_one_fact_of_each_type_can_be_read_by_its_id(app_client: TestClient) -> 
         assert response.headers["cache-control"] == "private, no-store"
 
 
+def test_no_fact_of_any_type_carries_a_decision_number(app_client: TestClient) -> None:
+    """ADR-0018 D1: a fact's JSON, listed or read by id, says nothing of its decisions."""
+    items = _facts(app_client, _extracted(app_client))
+    assert {item["fact_type"] for item in items} == {
+        "condition",
+        "observation",
+        "medication_statement",
+    }
+    for item in items:
+        assert "decision_number" not in item
+        assert "decision_number" not in app_client.get(f"{API}/facts/{item['id']}").json()
+
+
 def test_listings_are_never_cached(app_client: TestClient) -> None:
     response = facts(app_client, _extracted(app_client))
     assert response.headers["cache-control"] == "private, no-store"
@@ -357,6 +372,18 @@ def test_the_contract_says_a_fact_is_one_of_three_told_apart_by_its_type(
     assert "temporal" in schemas["ObservationFactResponse"]["required"]
     assert "temporal" in schemas["MedicationStatementFactResponse"]["required"]
     assert "temporal" not in schemas["ConditionFactResponse"]["properties"]
+
+
+def test_the_contract_gives_no_fact_a_decision_number(app_client: TestClient) -> None:
+    """ADR-0018 D1: the number is on the review item (tested with the review endpoints)."""
+    schemas = app_client.app.openapi()["components"]["schemas"]  # type: ignore[attr-defined]
+    for name in (
+        "ConditionFactResponse",
+        "ObservationFactResponse",
+        "MedicationStatementFactResponse",
+    ):
+        assert "decision_number" not in schemas[name]["properties"], name
+        assert "decision_number" not in schemas[name].get("required", []), name
 
 
 # --- privacy ------------------------------------------------------------------------------------

@@ -147,7 +147,7 @@ export interface paths {
         };
         /**
          * The facts extracted from a version, in the order they were extracted
-         * @description Facts with evidence in this version: conditions, observations, and medication statements, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. An observation and a medication statement also carry their time and how it was obtained. All of them are AI-extracted and unverified in this version of MedAtlas. A medication statement is information from a document, never an order. The quotes are document content.
+         * @description Facts with evidence in this version: conditions, observations, and medication statements, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. An observation and a medication statement also carry their time and how it was obtained. All of them are AI-extracted; a person may have verified, corrected, or rejected one. Rejected facts are left out unless `include_rejected` is true. A medication statement is information from a document, never an order. The quotes are document content.
          */
         get: operations["listDocumentVersionFacts"];
         put?: never;
@@ -205,8 +205,48 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One fact with all of its evidence */
+        /** One fact with all of its evidence, in whatever state it is in */
         get: operations["getFact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facts/{fact_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify, correct, reject, or reopen a fact
+         * @description Records one human decision about a fact and returns it with the fact as it now is. Only an unverified fact can be verified, corrected, or rejected; only a decided one can be reopened. A correction and a rejection need a `reason`; a correction carries the whole content of the new revision (the evidence and the time stay as they are). Send the review item's `decision_number` as `expected_decision_number`: if someone decided meanwhile the request is refused with 409 `decision_conflict`, and the same request sent again after it succeeded is answered with 200 and the decision it made, not applied twice. Verified never means clinically true: a reviewer confirmed the fact against the document.
+         */
+        post: operations["decideFact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facts/{fact_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every decision and revision of a fact, oldest first
+         * @description Revision 1 is the original as the extraction produced it and is never changed; a later revision is a reviewer's correction. Each decision names the reviewer, the reason, and the revision it concerns.
+         */
+        get: operations["getFactHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -261,6 +301,46 @@ export interface paths {
         };
         /** Get one processing run */
         get: operations["getProcessingRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Facts in one verification state, the unverified ones being the review queue
+         * @description Each item is a fact with the document it is from and `reasons` it may deserve a closer look (the document itself is unsure of it, or of its time). In the queue (`unverified`), facts with a reason come first, then the rest, each group in the order the facts were extracted. Other states are listed in extraction order, so a reviewer can find a fact to reopen. Rejected facts appear here, not in the default fact lists.
+         */
+        get: operations["listFactsForReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/facts/{fact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One fact in any state, with the document it is from
+         * @description The same item the review list returns, for one fact: so a reviewer can open a fact straight from a link, whatever state it is in. Rejected facts can be read here.
+         */
+        get: operations["getFactForReview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -463,9 +543,39 @@ export interface components {
             subject_id: string;
             /**
              * Verification State
-             * @constant
+             * @enum {string}
              */
-            verification_state: "unverified";
+            verification_state: "unverified" | "verified" | "corrected" | "rejected";
+        };
+        /** ConditionRevisionContent */
+        ConditionRevisionContent: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /** Condition Text */
+            condition_text: string;
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "condition";
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
         };
         /**
          * CreateAssignmentRequest
@@ -495,6 +605,87 @@ export interface components {
             display_label: string;
             /** Recorded Sex */
             recorded_sex?: ("female" | "male" | "other" | "unknown") | null;
+        };
+        /**
+         * DecisionRequest
+         * @description A reviewer's decision about one fact.
+         */
+        DecisionRequest: {
+            /**
+             * Correction
+             * @description For a correction only: the whole content the new revision should have (assertion attributes and the typed content of the fact's own kind). The evidence and the time stay as they are.
+             */
+            correction?: (components["schemas"]["ConditionRevisionContent"] | components["schemas"]["ObservationRevisionContent"] | components["schemas"]["MedicationRevisionContent"]) | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "verify" | "correct" | "reject" | "reopen";
+            /**
+             * Expected Decision Number
+             * @description The number of the latest decision the reviewer has seen for this fact (the review item's `decision_number`), or null if it has none. A different number means someone decided meanwhile and the request is refused; the same request sent again after it succeeded is answered with the decision it made.
+             */
+            expected_decision_number?: number | null;
+            /**
+             * Reason
+             * @description Why. Required for a correction and a rejection. The reviewer's own words.
+             */
+            reason?: string | null;
+        };
+        /** DecisionResponse */
+        DecisionResponse: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "verify" | "correct" | "reject" | "reopen";
+            /** Decision Number */
+            decision_number: number;
+            /**
+             * Fact Id
+             * Format: uuid
+             */
+            fact_id: string;
+            /**
+             * From State
+             * @enum {string}
+             */
+            from_state: "unverified" | "verified" | "corrected" | "rejected";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
+            /** Reviewer Label */
+            reviewer_label: string;
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * To State
+             * @enum {string}
+             */
+            to_state: "unverified" | "verified" | "corrected" | "rejected";
+        };
+        /**
+         * DecisionResultResponse
+         * @description The decision recorded and the fact as it is now.
+         */
+        DecisionResultResponse: {
+            decision: components["schemas"]["DecisionResponse"];
+            /** Fact */
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
         };
         /** DocumentPageResponse */
         DocumentPageResponse: {
@@ -625,6 +816,16 @@ export interface components {
             /** Start Offset */
             start_offset: number;
         };
+        /**
+         * FactHistoryResponse
+         * @description Every decision and every revision of a fact, oldest first. Revision 1 is the original.
+         */
+        FactHistoryResponse: {
+            /** Decisions */
+            decisions: components["schemas"]["DecisionResponse"][];
+            /** Revisions */
+            revisions: components["schemas"]["RevisionResponse"][];
+        };
         /** FactPageResponse */
         FactPageResponse: {
             /** Items */
@@ -676,6 +877,49 @@ export interface components {
             status: "ok" | "unavailable";
             /** Version */
             version: string;
+        };
+        /**
+         * MedicationRevisionContent
+         * @description A medication statement as the document makes it; a status comes with its words.
+         */
+        MedicationRevisionContent: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /** Dose */
+            dose?: string | null;
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "medication_statement";
+            /** Frequency */
+            frequency?: string | null;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            /** Route */
+            route?: string | null;
+            /** Status */
+            status?: ("taking" | "stopped" | "planned") | null;
+            /** Status Text */
+            status_text?: string | null;
+            /** Substance */
+            substance: string;
         };
         /**
          * MedicationStatementFactResponse
@@ -747,9 +991,9 @@ export interface components {
             temporal: components["schemas"]["TemporalResponse"];
             /**
              * Verification State
-             * @constant
+             * @enum {string}
              */
-            verification_state: "unverified";
+            verification_state: "unverified" | "verified" | "corrected" | "rejected";
         };
         /**
          * ObservationFactResponse
@@ -821,9 +1065,50 @@ export interface components {
             value_text: string;
             /**
              * Verification State
-             * @constant
+             * @enum {string}
              */
-            verification_state: "unverified";
+            verification_state: "unverified" | "verified" | "corrected" | "rejected";
+        };
+        /**
+         * ObservationRevisionContent
+         * @description An observation as the document states it. `value_numeric` is not sent: code derives it.
+         */
+        ObservationRevisionContent: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "observation";
+            /** Flag */
+            flag?: string | null;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /** Name */
+            name: string;
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            /** Reference Range */
+            reference_range?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Value Text */
+            value_text: string;
         };
         /**
          * PartialDateModel
@@ -921,6 +1206,90 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed";
+        };
+        /** ReviewDocumentResponse */
+        ReviewDocumentResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "discharge_summary" | "lab_report" | "note" | "letter" | "other";
+            /** File Name */
+            file_name: string;
+            /** Subject Label */
+            subject_label: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * ReviewItemResponse
+         * @description A fact in the review list, with the document it is from and why it may need a closer look.
+         *
+         *     The number of the fact's latest decision is carried here and nowhere on a fact (ADR-0018, D1):
+         *     a fact's JSON is what ADR-0017 accepted.
+         */
+        ReviewItemResponse: {
+            /**
+             * Decision Number
+             * @description The number of the latest decision made about this fact, or null if nobody has decided it. Send it back as `expected_decision_number` when deciding, so a fact decided meanwhile is refused instead of overwritten.
+             */
+            decision_number: number | null;
+            document: components["schemas"]["ReviewDocumentResponse"];
+            /** Fact */
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
+            prompt: components["schemas"]["ReviewPromptResponse"];
+            /** Reasons */
+            reasons: ("certainty_hedged" | "certainty_unknown" | "time_unresolved" | "time_uncertain")[];
+        };
+        /** ReviewPageResponse */
+        ReviewPageResponse: {
+            /** Items */
+            items: components["schemas"]["ReviewItemResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * ReviewPromptResponse
+         * @description The prompt the producing run gave the model: its name and version, nothing else.
+         *
+         *     Not the prompt's text or hash, and not the model or provider (those are on the fact's
+         *     `producer`). A prompt name and a pipeline component can share a spelling; they are different
+         *     things.
+         */
+        ReviewPromptResponse: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
+        /** RevisionResponse */
+        RevisionResponse: {
+            /** Content */
+            content: components["schemas"]["ConditionRevisionContent"] | components["schemas"]["ObservationRevisionContent"] | components["schemas"]["MedicationRevisionContent"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reviewer Id */
+            reviewer_id: string | null;
+            /** Revision Number */
+            revision_number: number;
+            /** Run Id */
+            run_id: string | null;
+            /**
+             * Written By
+             * @enum {string}
+             */
+            written_by: "extraction" | "reviewer";
         };
         /**
          * SegmentPageResponse
@@ -1569,6 +1938,8 @@ export interface operations {
                 cursor?: string | null;
                 /** @description Only facts of this type */
                 fact_type?: ("condition" | "observation" | "medication_statement") | null;
+                /** @description Also list facts a reviewer rejected (hidden by default) */
+                include_rejected?: boolean;
             };
             header?: never;
             path: {
@@ -1743,6 +2114,108 @@ export interface operations {
             };
         };
     };
+    decideFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description The same decision, made earlier */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionResultResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionResultResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFactHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactHistoryResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -1824,6 +2297,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listFactsForReview: {
+        parameters: {
+            query?: {
+                /** @description The state to list */
+                state?: "unverified" | "verified" | "corrected" | "rejected";
+                /** @description Only facts of this type */
+                fact_type?: ("condition" | "observation" | "medication_statement") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFactForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewItemResponse"];
                 };
             };
             /** @description Not Found */

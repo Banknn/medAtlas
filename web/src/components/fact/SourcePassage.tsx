@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import type { FactEvidence } from "./api";
 import { splitAtCodePoints } from "./codePoints";
 import styles from "./SourcePassage.module.css";
+import type { FactEvidence } from "./types";
 
 /**
  * The paragraph a fact points at, with the cited words marked in place. The words come from the

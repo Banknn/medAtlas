@@ -13,11 +13,16 @@ from uuid import UUID
 
 from medatlas.fact.type.fact import (
     ConditionContent,
+    ConditionRevisionContent,
+    DecisionContext,
     Fact,
     FactEvidence,
     FactProducer,
     MedicationContent,
+    MedicationRevisionContent,
     ObservationContent,
+    ObservationRevisionContent,
+    RevisionView,
     Temporal,
     TemporalToRecord,
 )
@@ -74,10 +79,12 @@ def insert_revision(
     )
 
 
-def insert_condition_content(conn: Connection, *, fact_id: UUID, condition_text: str) -> None:
+def insert_condition_content(
+    conn: Connection, *, fact_id: UUID, condition_text: str, revision_number: int = 1
+) -> None:
     conn.execute(
-        "INSERT INTO fact_condition (fact_id, revision_number, condition_text) VALUES (%s, 1, %s)",
-        (fact_id, condition_text),
+        "INSERT INTO fact_condition (fact_id, revision_number, condition_text) VALUES (%s, %s, %s)",
+        (fact_id, revision_number, condition_text),
     )
 
 
@@ -91,15 +98,16 @@ def insert_observation_content(
     unit: str | None,
     reference_range: str | None,
     flag: str | None,
+    revision_number: int = 1,
 ) -> None:
     conn.execute(
         """
         INSERT INTO fact_observation
             (fact_id, revision_number, name, value_text, value_numeric, unit, reference_range,
              flag)
-        VALUES (%s, 1, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (fact_id, name, value_text, value_numeric, unit, reference_range, flag),
+        (fact_id, revision_number, name, value_text, value_numeric, unit, reference_range, flag),
     )
 
 
@@ -113,14 +121,15 @@ def insert_medication_content(
     frequency: str | None,
     status: str | None,
     status_text: str | None,
+    revision_number: int = 1,
 ) -> None:
     conn.execute(
         """
         INSERT INTO fact_medication_statement
             (fact_id, revision_number, substance, dose, route, frequency, status, status_text)
-        VALUES (%s, 1, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (fact_id, substance, dose, route, frequency, status, status_text),
+        (fact_id, revision_number, substance, dose, route, frequency, status, status_text),
     )
 
 
@@ -212,7 +221,8 @@ def insert_evidence(
 # --- reading -------------------------------------------------------------------------------------
 
 _FACT_COLUMNS = """
-    f.id, f.subject_id, f.fact_type, f.origin, f.verification_state, f.created_at,
+    f.id, f.subject_id, f.fact_type, f.origin, f.verification_state, f.last_decision_number,
+    f.created_at,
     r.revision_number, r.polarity, r.experiencer, r.modality, r.certainty,
     c.fact_id AS has_condition, c.condition_text,
     o.fact_id AS has_observation, o.name AS o_name, o.value_text AS o_value_text,
@@ -229,8 +239,10 @@ _FACT_COLUMNS = """
     run.id AS run_id, run.component_name, run.component_version, run.provider, run.model,
     run.finished_at
 """
-# The typed content and the time of the current revision. Each is a left join, so no fact is ever
-# left out of a list because of its type; `to_fact` refuses a fact whose content is missing instead.
+# The typed content of the current revision, and the time of the latest revision that has one: a
+# correction keeps the time it was made on (ADR-0018), so a corrected fact has no time row of its
+# own. Each is a left join, so no fact is ever left out of a list because of its type; `to_fact`
+# refuses a fact whose content is missing instead.
 _FACT_JOINS = """
     FROM fact AS f
     JOIN LATERAL (
@@ -240,7 +252,11 @@ _FACT_JOINS = """
     LEFT JOIN fact_observation AS o ON o.fact_id = f.id AND o.revision_number = r.revision_number
     LEFT JOIN fact_medication_statement AS m
         ON m.fact_id = f.id AND m.revision_number = r.revision_number
-    LEFT JOIN fact_temporal AS t ON t.fact_id = f.id AND t.revision_number = r.revision_number
+    LEFT JOIN LATERAL (
+        SELECT * FROM fact_temporal
+        WHERE fact_id = f.id AND revision_number <= r.revision_number
+        ORDER BY revision_number DESC LIMIT 1
+    ) AS t ON true
     JOIN processing_run AS run ON run.id = f.processing_run_id
 """
 
@@ -255,9 +271,19 @@ def version_exists(conn: Connection, document_id: UUID, version_id: UUID) -> boo
 
 
 def list_for_version(
-    conn: Connection, version_id: UUID, *, limit: int, offset: int, fact_type: str | None = None
+    conn: Connection,
+    version_id: UUID,
+    *,
+    limit: int,
+    offset: int,
+    fact_type: str | None = None,
+    include_rejected: bool = False,
 ) -> list[dict[str, Any]]:
-    """Facts with evidence in this version, in the order they were extracted (one type if asked)."""
+    """Facts with evidence in this version, in the order they were extracted (one type if asked).
+
+    A rejected fact is left out unless asked for: the default view shows what a reviewer has not
+    thrown away (DATA-MODEL 4.4).
+    """
     return list(
         conn.execute(
             f"""
@@ -269,10 +295,11 @@ def list_for_version(
                 WHERE e.fact_id = f.id AND g.document_version_id = %s
             )
             AND (%s::text IS NULL OR f.fact_type = %s::text)
+            AND (%s OR f.verification_state <> 'rejected')
             ORDER BY f.created_at, f.id
             LIMIT %s OFFSET %s
             """,  # noqa: S608  (constant column and join lists, no user input)
-            (version_id, fact_type, fact_type, limit, offset),
+            (version_id, fact_type, fact_type, include_rejected, limit, offset),
         ).fetchall()
     )
 
@@ -391,6 +418,7 @@ def to_fact(row: dict[str, Any], evidence: Sequence[FactEvidence]) -> Fact:
         content=_content(row),
         temporal=temporal,
         revision_number=row["revision_number"],
+        decision_number=row["last_decision_number"],
         created_at=row["created_at"],
         producer=FactProducer(
             run_id=row["run_id"],
@@ -417,4 +445,209 @@ def to_evidence(row: dict[str, Any]) -> FactEvidence:
         end_offset=row["end_offset"],
         quote=row["quote"],
         segment_text=row["segment_text"],
+    )
+
+
+# --- deciding (M6): the one place a fact's state is written --------------------------------------
+
+
+def lock_for_decision(conn: Connection, fact_id: UUID) -> DecisionContext | None:
+    """Lock the fact's row and read where it stands, so two decisions cannot interleave."""
+    row = conn.execute(
+        """
+        SELECT f.id, f.fact_type, f.verification_state, f.last_decision_number,
+               (SELECT max(revision_number) FROM fact_revision WHERE fact_id = f.id) AS revision
+        FROM fact AS f WHERE f.id = %s FOR UPDATE
+        """,
+        (fact_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return DecisionContext(
+        fact_id=row["id"],
+        fact_type=row["fact_type"],
+        state=row["verification_state"],
+        revision_number=row["revision"],
+        last_decision_number=row["last_decision_number"],
+    )
+
+
+def insert_reviewed_revision(
+    conn: Connection,
+    *,
+    fact_id: UUID,
+    fact_type: str,
+    revision_number: int,
+    user_id: UUID,
+    polarity: str,
+    experiencer: str,
+    modality: str,
+    certainty: str,
+) -> None:
+    """A reviewer's revision: written by a person, not by a run (the database checks which)."""
+    conn.execute(
+        """
+        INSERT INTO fact_revision
+            (fact_id, revision_number, fact_type, polarity, experiencer, modality, certainty,
+             created_by_user_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (fact_id, revision_number, fact_type, polarity, experiencer, modality, certainty, user_id),
+    )
+
+
+def move_to_decision(conn: Connection, fact_id: UUID, *, state: str, decision_number: int) -> None:
+    """Point the fact at the decision just recorded. The database refuses any other combination."""
+    conn.execute(
+        "UPDATE fact SET verification_state = %s, last_decision_number = %s WHERE id = %s",
+        (state, decision_number, fact_id),
+    )
+
+
+def list_revisions(conn: Connection, fact_id: UUID) -> list[RevisionView]:
+    """Every revision of a fact, oldest first, each with its own typed content."""
+    rows = conn.execute(
+        """
+        SELECT r.revision_number, r.fact_type, r.created_at, r.created_by_run_id,
+               r.created_by_user_id, r.polarity, r.experiencer, r.modality, r.certainty,
+               c.condition_text,
+               o.name AS o_name, o.value_text AS o_value_text, o.unit AS o_unit,
+               o.reference_range AS o_reference_range, o.flag AS o_flag,
+               m.substance AS m_substance, m.dose AS m_dose, m.route AS m_route,
+               m.frequency AS m_frequency, m.status AS m_status, m.status_text AS m_status_text
+        FROM fact_revision AS r
+        LEFT JOIN fact_condition AS c USING (fact_id, revision_number)
+        LEFT JOIN fact_observation AS o USING (fact_id, revision_number)
+        LEFT JOIN fact_medication_statement AS m USING (fact_id, revision_number)
+        WHERE r.fact_id = %s ORDER BY r.revision_number
+        """,
+        (fact_id,),
+    ).fetchall()
+    return [_revision_view(row) for row in rows]
+
+
+def _revision_view(row: dict[str, Any]) -> RevisionView:
+    attributes = {
+        "polarity": row["polarity"],
+        "experiencer": row["experiencer"],
+        "modality": row["modality"],
+        "certainty": row["certainty"],
+    }
+    content: ConditionRevisionContent | ObservationRevisionContent | MedicationRevisionContent
+    if row["fact_type"] == "condition":
+        content = ConditionRevisionContent(
+            fact_type="condition", condition_text=row["condition_text"], **attributes
+        )
+    elif row["fact_type"] == "observation":
+        content = ObservationRevisionContent(
+            fact_type="observation",
+            name=row["o_name"],
+            value_text=row["o_value_text"],
+            unit=row["o_unit"],
+            reference_range=row["o_reference_range"],
+            flag=row["o_flag"],
+            **attributes,
+        )
+    else:
+        content = MedicationRevisionContent(
+            fact_type="medication_statement",
+            substance=row["m_substance"],
+            dose=row["m_dose"],
+            route=row["m_route"],
+            frequency=row["m_frequency"],
+            status=row["m_status"],
+            status_text=row["m_status_text"],
+            **attributes,
+        )
+    return RevisionView(
+        revision_number=row["revision_number"],
+        created_at=row["created_at"],
+        created_by_run_id=row["created_by_run_id"],
+        created_by_user_id=row["created_by_user_id"],
+        content=content,
+    )
+
+
+# --- the review queue (M6) -----------------------------------------------------------------------
+# A read-only question about facts that also looks at the document tables, to say which document a
+# fact is from (the same exception as `evidence_rows`: a fact's evidence is a place in a document),
+# and at `prompt_version`, to say which prompt the producing run gave the model (its name and
+# version only; the run names it because the database requires an extract run to, migration 0010).
+
+# Why a fact deserves a closer look. Each is a column of the stored record, so the order can be
+# explained.
+_REASONS = """
+    (r.certainty = 'hedged') AS reason_hedged,
+    (r.certainty = 'unknown') AS reason_unknown,
+    coalesce(t.basis = 'unresolved', false) AS reason_time_unresolved,
+    coalesce(t.basis IN ('stated_date', 'relative_to_document_date')
+             AND t.temporal_certainty <> 'stated', false) AS reason_time_uncertain
+"""
+
+
+_REVIEW_SELECT = f"""
+    SELECT {_FACT_COLUMNS},
+           {_REASONS},
+           v.id AS version_id, v.document_id, v.original_filename AS file_name,
+           d.document_type, s.display_label AS subject_label,
+           pv.name AS prompt_name, pv.version AS prompt_version
+    {_FACT_JOINS}
+    JOIN document_version AS v ON v.id = run.document_version_id
+    JOIN document AS d ON d.id = v.document_id
+    JOIN subject AS s ON s.id = f.subject_id
+    JOIN prompt_version AS pv ON pv.id = run.prompt_version_id
+"""
+
+
+def get_for_review(conn: Connection, fact_id: UUID) -> dict[str, Any] | None:
+    """One fact in any state, with the document it is from and why it may need a closer look."""
+    return conn.execute(f"{_REVIEW_SELECT} WHERE f.id = %s", (fact_id,)).fetchone()
+
+
+def list_for_review(
+    conn: Connection,
+    *,
+    state: str,
+    fact_type: str | None,
+    limit: int,
+    after: tuple[int, Any, UUID] | None,
+) -> list[dict[str, Any]]:
+    """Facts in one state, with the document each is from and why it may need a closer look.
+
+    The `unverified` queue puts facts with a reason first (priority 0) and the rest after (priority
+    1); within a group, and for every other state, facts keep the order they were extracted in. The
+    page position is the last row's (priority, created_at, id), so a fact decided meanwhile cannot
+    make a page skip or repeat another.
+    """
+    position = (after[0], after[1], after[2]) if after else (-1, None, None)
+    return list(
+        conn.execute(
+            f"""
+            SELECT * FROM (
+                {_REVIEW_SELECT}
+                WHERE f.verification_state = %(state)s
+                  AND (%(fact_type)s::text IS NULL OR f.fact_type = %(fact_type)s::text)
+            ) AS q
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN q.verification_state = 'unverified'
+                             AND NOT (q.reason_hedged OR q.reason_unknown
+                                      OR q.reason_time_unresolved OR q.reason_time_uncertain)
+                            THEN 1 ELSE 0 END AS priority
+            ) AS p
+            WHERE %(has_after)s = false
+               OR (p.priority, q.created_at, q.id)
+                  > (%(priority)s::int, %(created_at)s::timestamptz, %(id)s::uuid)
+            ORDER BY p.priority, q.created_at, q.id
+            LIMIT %(limit)s
+            """,  # noqa: S608  (constant column and join lists, no user input)
+            {
+                "state": state,
+                "fact_type": fact_type,
+                "limit": limit,
+                "has_after": after is not None,
+                "priority": position[0],
+                "created_at": position[1],
+                "id": position[2],
+            },
+        ).fetchall()
     )

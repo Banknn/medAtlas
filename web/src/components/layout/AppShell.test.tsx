@@ -48,6 +48,7 @@ describe("AppShell", () => {
       "href",
       "/subjects",
     );
+    expect(within(nav).getByRole("link", { name: "Review" })).toHaveAttribute("href", "/review");
     expect(within(nav).getByRole("link", { name: "System status" })).toHaveAttribute("href", "/");
   });
 

@@ -13,7 +13,8 @@
   "nav": {
     "status": "System status",
     "subjects": "Subjects",
-    "documents": "Documents"
+    "documents": "Documents",
+    "review": "Review"
   },
   "common": {
     "loadMore": "Load more",
@@ -48,8 +49,16 @@
       "parse_required": "Parse this version first. Extraction reads the parsed text.",
       "provider_not_configured": "No AI model is configured, so extraction is not available.",
       "document_has_derived_data": "This document already has extracted facts, so its subject can no longer be changed.",
-      "fact_not_found": "That condition no longer exists.",
-      "invalid_document_date": "The document date is not valid. Enter a real date that is not in the future."
+      "fact_not_found": "That fact no longer exists.",
+      "invalid_document_date": "The document date is not valid. Enter a real date that is not in the future.",
+      "decision_conflict": "This fact was decided somewhere else after you opened it. The latest version is shown.",
+      "invalid_transition": "That decision is not possible for the fact as it is now.",
+      "decision_reason_required": "Give a reason.",
+      "correction_required": "A correction needs its content.",
+      "correction_not_allowed": "Only a correction carries content.",
+      "correction_unchanged": "The correction changes nothing. Change something first.",
+      "correction_type_mismatch": "The correction is for another kind of fact.",
+      "invalid_reason": "The reason cannot be saved. Shorten it or remove unusual characters."
     }
   },
   "status": {
@@ -366,7 +375,10 @@
     },
     "verification": {
       "label": "Verification",
-      "unverified": "Unverified"
+      "unverified": "Unverified",
+      "verified": "Verified",
+      "corrected": "Corrected",
+      "rejected": "Rejected"
     },
     "certainty": {
       "label": "Certainty in the document",
@@ -379,12 +391,15 @@
       "unverified": "No person has checked it.",
       "stated": "The document states it plainly.",
       "hedged": "The document itself is unsure (for example “possible”).",
-      "unknown": "The document does not make it clear."
+      "unknown": "The document does not make it clear.",
+      "verified": "A reviewer confirmed it against the document. That does not mean it is true.",
+      "corrected": "A reviewer corrected it. The model’s original is kept.",
+      "rejected": "A reviewer rejected it. It is kept for the record and left out of the usual lists."
     }
   },
   "extraction": {
     "heading": "Extraction",
-    "intro": "A model reads the parsed text and lists the conditions, measurements, and medication statements it mentions. Each result is an unverified suggestion with the exact words it came from. Nothing here is confirmed, and nothing here is advice.",
+    "intro": "A model reads the parsed text and lists the conditions, measurements, and medication statements it mentions. Each result starts as an unverified suggestion with the exact words it came from. Only a person can verify, correct, or reject one, on the Review page; MedAtlas never does. Nothing here is advice.",
     "status": {
       "none": "Not extracted yet",
       "queued": "Waiting for the worker",
@@ -426,7 +441,7 @@
   "facts": {
     "heading": "Facts found",
     "caption": "Facts found in this version, in the order they were extracted",
-    "intro": "Each fact is a suggestion from a model, with the words in the document it points to. None has been verified by a person. A medication statement only reports what the document says about a medicine: it is not an order.",
+    "intro": "Each fact is a suggestion from a model, with the words in the document it points to. The label on each says whether a person has verified, corrected, or rejected it. A medication statement only reports what the document says about a medicine: it is not an order.",
     "loading": "Loading facts…",
     "error": "The facts could not be loaded. Try again.",
     "empty": {
@@ -454,6 +469,8 @@
     "foundBy_one": "Found by {{count}} extraction",
     "foundBy_other": "Found by {{count}} extractions",
     "method": "Method",
+    "prompt": "Prompt",
+    "promptValue": "{{name}}, version {{version}}",
     "extractedAt": "Extracted",
     "assertion": {
       "label": "What the document says",
@@ -504,8 +521,8 @@
     "time": {
       "label": "When",
       "notStated": "Not stated in the document",
-      "unresolved": "The document says “{{phrase}}”, which MedAtlas could not turn into a date",
-      "asWritten": "As the document says: “{{phrase}}”",
+      "unresolved": "The model gave the time words “{{phrase}}”, which MedAtlas could not turn into a date",
+      "asWritten": "Date words, as the model gave them: “{{phrase}}”",
       "workedOut": "Worked out from “{{phrase}}” and the document date {{anchor}}",
       "range": "{{start}} to {{end}}",
       "since": "From {{start}}, no end stated",
@@ -513,7 +530,11 @@
       "hedged": "The document is unsure of this time",
       "unclear": "The document does not make this time clear",
       "source": "Where the time is stated"
-    }
+    },
+    "includeRejected": "Include rejected facts",
+    "reviewLink": "Review this fact",
+    "revision": "Revision {{number}}",
+    "correctedNote": "A reviewer corrected this fact. What it said when the model found it is kept in its history."
   },
   "notFound": {
     "title": "Page not found",
@@ -528,5 +549,150 @@
     "empty": "Empty state",
     "emptyTitle": "Nothing here yet",
     "emptyDescription": "When there is nothing to show, say why and what the person can do next."
+  },
+  "review": {
+    "heading": "Review facts",
+    "intro": "Check what a model found against the words in the document. You can verify a fact, correct it, reject it, or reopen an earlier decision, and every decision is kept with your reason. Verified means you confirmed it against the document. It does not mean the statement is true, and nothing here is advice.",
+    "state": {
+      "label": "Show",
+      "unverified": "To review",
+      "verified": "Verified",
+      "corrected": "Corrected",
+      "rejected": "Rejected"
+    },
+    "kind": {
+      "label": "Kind"
+    },
+    "queue": {
+      "label": "Facts",
+      "loading": "Loading facts…",
+      "error": "The facts could not be loaded. Try again.",
+      "order": "Facts the document itself is unsure of, or whose time could not be placed, come first.",
+      "from": "From {{file}} · {{subject}}",
+      "reasonsLabel": "Why this may deserve a closer look"
+    },
+    "empty": {
+      "unverified": {
+        "title": "Nothing left to review",
+        "description": "Every fact found so far has been decided. New facts appear here after a version is extracted."
+      },
+      "verified": {
+        "title": "No verified facts",
+        "description": "Facts you verify are listed here, where you can reopen them."
+      },
+      "corrected": {
+        "title": "No corrected facts",
+        "description": "Facts you correct are listed here, where you can reopen them."
+      },
+      "rejected": {
+        "title": "No rejected facts",
+        "description": "Facts you reject are kept here for the record, where you can reopen them."
+      },
+      "filtered": {
+        "title": "None of this kind",
+        "description": "No fact of this kind is in this list."
+      }
+    },
+    "reasons": {
+      "certainty_hedged": "The document itself is unsure",
+      "certainty_unknown": "The document does not make it clear",
+      "time_unresolved": "Its time could not be placed",
+      "time_uncertain": "Its time is doubtful"
+    },
+    "detail": {
+      "choose": "Choose a fact from the list to review it.",
+      "loading": "Loading the fact…",
+      "error": "The fact could not be loaded. Try again.",
+      "model": "What the model found",
+      "source": "In the document",
+      "from": "From {{file}}, {{subject}}",
+      "openDocument": "Open the document",
+      "previous": "Previous fact",
+      "next": "Next fact",
+      "more": "How it was found",
+      "asFound": "As the model found it",
+      "asCorrected": "As a reviewer corrected it (revision {{number}})"
+    },
+    "decision": {
+      "heading": "Your decision",
+      "verify": "Verify",
+      "correct": "Correct…",
+      "reject": "Reject…",
+      "reopen": "Reopen",
+      "undo": "Undo",
+      "saving": "Saving…",
+      "hintUnverified": "Compare what the model found with the words in the document. Verify only what the document supports.",
+      "hintDecided": "This fact has been decided. Reopen it to decide again; the earlier decision is kept.",
+      "reason": "Reason",
+      "reasonHint": "Say why, in a few words. It is kept with your decision.",
+      "reasonRequired": "Give a reason.",
+      "rejectNote": "A rejected fact is kept for the record. It is left out of the usual lists, and you can reopen it.",
+      "confirmReject": "Reject fact",
+      "cancel": "Cancel",
+      "done": {
+        "verify": "Verified.",
+        "correct": "Corrected. The model’s original is kept.",
+        "reject": "Rejected. It is kept for the record.",
+        "reopen": "Reopened. It is unverified again."
+      }
+    },
+    "correction": {
+      "heading": "Correct this fact",
+      "intro": "Write what the document says. Your wording is saved as a new revision. The model’s original is kept, and so are the quoted words and the time.",
+      "timeNote": "The time stays as it was read. If it is wrong, reject the fact.",
+      "save": "Save correction",
+      "condition": "Condition",
+      "name": "What was measured",
+      "value": "Value as written",
+      "unit": "Unit as written",
+      "range": "Reference range as stated",
+      "flag": "Flag as stated",
+      "substance": "Medicine",
+      "dose": "Dose as stated",
+      "route": "Route as stated",
+      "frequency": "Frequency as stated",
+      "status": "Use as stated",
+      "statusNone": "The document does not say",
+      "statusWords": "Words that state it",
+      "statusWordsHint": "The words in the document that say whether it is taken.",
+      "attributes": "What the document says about it",
+      "polarity": "Present or absent",
+      "experiencer": "About whom",
+      "modality": "When",
+      "certainty": "How sure the document is",
+      "required": "Fill this in.",
+      "tooLong": "This is too long.",
+      "statusWordsRequired": "Give the words that state it, or choose “The document does not say”.",
+      "unchanged": "Nothing has changed yet. Change something, or cancel."
+    },
+    "history": {
+      "heading": "History",
+      "loading": "Loading the history…",
+      "error": "The history could not be loaded. Try again.",
+      "none": "Nobody has decided this fact yet.",
+      "decisions": "Decisions",
+      "revisions": "Revisions",
+      "line": "{{decision}} by {{reviewer}}, {{when}}",
+      "reasonLabel": "Reason",
+      "revision": "Revision {{number}}",
+      "byModel": "found by the model",
+      "byReviewer": "written by a reviewer",
+      "decision": {
+        "verify": "Verified",
+        "correct": "Corrected",
+        "reject": "Rejected",
+        "reopen": "Reopened"
+      }
+    },
+    "shortcuts": {
+      "heading": "Keyboard shortcuts",
+      "intro": "They work when no text field is selected.",
+      "next": "Next fact",
+      "previous": "Previous fact",
+      "verify": "Verify",
+      "correct": "Correct",
+      "reject": "Reject",
+      "reopen": "Reopen"
+    }
   }
 }

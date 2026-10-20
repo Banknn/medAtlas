@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { CheckIcon, DashedCircleIcon, InfoIcon, SparkIcon } from "../icons";
+import { CheckIcon, CrossIcon, DashedCircleIcon, InfoIcon, PencilIcon, SparkIcon } from "../icons";
 import styles from "./ProvenanceBadges.module.css";
 
 /**
@@ -10,7 +10,7 @@ import styles from "./ProvenanceBadges.module.css";
  * word, so meaning never depends on colour alone.
  */
 export type Origin = "ai_extracted";
-export type VerificationState = "unverified";
+export type VerificationState = "unverified" | "verified" | "corrected" | "rejected";
 export type Certainty = "stated" | "hedged" | "unknown";
 
 export function OriginBadge({ origin }: { origin: Origin }) {
@@ -24,12 +24,25 @@ export function OriginBadge({ origin }: { origin: Origin }) {
   );
 }
 
+const VERIFICATION_ICONS = {
+  unverified: DashedCircleIcon,
+  verified: CheckIcon,
+  corrected: PencilIcon,
+  rejected: CrossIcon,
+} as const;
+
+/**
+ * What a person has done with the fact. A fact is `unverified` until someone decides; "verified"
+ * means a reviewer confirmed it against the document, never that the statement is true. Each state
+ * has its own icon and word, so none depends on colour.
+ */
 export function VerificationBadge({ state }: { state: VerificationState }) {
   const { t } = useTranslation();
+  const StateIcon = VERIFICATION_ICONS[state];
   return (
-    <span className={`${styles.badge} ${styles.unverified}`}>
+    <span className={`${styles.badge} ${styles[state]}`}>
       <span className="visually-hidden">{t("provenance.verification.label")}: </span>
-      <DashedCircleIcon width={14} height={14} className={styles.icon} />
+      <StateIcon width={14} height={14} className={styles.icon} />
       {t(`provenance.verification.${state}`)}
     </span>
   );

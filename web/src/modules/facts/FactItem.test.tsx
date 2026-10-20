@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setLanguage } from "@/core/i18n";
 import { expectNoAxeViolations } from "@/core/test/a11y";
@@ -9,10 +9,11 @@ import {
   observationFact,
   temporal,
 } from "@/core/test/fixtures";
+import { renderWithProviders } from "@/core/test/render";
 import { FactItem } from "./FactItem";
 
 function renderFact(overrides: Parameters<typeof fact>[0] = {}) {
-  return render(
+  return renderWithProviders(
     <ul>
       <FactItem fact={fact(overrides)} />
     </ul>,
@@ -69,6 +70,13 @@ describe("FactItem", () => {
     expect(screen.getByText("A model proposed this from the document text.")).toBeInTheDocument();
     expect(screen.getByText("No person has checked it.")).toBeInTheDocument();
     expect(screen.getByText("The document states it plainly.")).toBeInTheDocument();
+  });
+
+  it("does not show a prompt: the facts page has none to give, and nothing is made up", async () => {
+    const { container } = renderFact();
+    await userEvent.click(screen.getByText("View source"));
+    expect(container.querySelector("dl")).not.toHaveTextContent("Prompt");
+    expect(screen.queryByText("Prompt", { selector: "dt" })).not.toBeInTheDocument();
   });
 
   it("can be reached with the keyboard", async () => {
@@ -169,7 +177,7 @@ describe("FactItem", () => {
 
 describe("FactItem: an observation", () => {
   function renderObservation(overrides: Parameters<typeof observationFact>[0] = {}) {
-    return render(
+    return renderWithProviders(
       <ul>
         <FactItem fact={observationFact(overrides)} />
       </ul>,
@@ -269,7 +277,7 @@ describe("FactItem: an observation", () => {
 
 describe("FactItem: a medication statement", () => {
   function renderMedication(overrides: Parameters<typeof medicationFact>[0] = {}) {
-    return render(
+    return renderWithProviders(
       <ul>
         <FactItem fact={medicationFact(overrides)} />
       </ul>,
@@ -337,5 +345,59 @@ describe("FactItem: a medication statement", () => {
     renderMedication();
     expect(screen.getByText("ข้อความเกี่ยวกับยา")).toBeInTheDocument();
     expect(screen.getByText("ไม่ใช่คำสั่งใช้ยา.")).toBeInTheDocument();
+  });
+});
+
+describe("FactItem: after a person has decided", () => {
+  it.each([
+    [
+      "verified",
+      "Verified",
+      "A reviewer confirmed it against the document. That does not mean it is true.",
+    ],
+    ["corrected", "Corrected", "A reviewer corrected it. The model’s original is kept."],
+    [
+      "rejected",
+      "Rejected",
+      "A reviewer rejected it. It is kept for the record and left out of the usual lists.",
+    ],
+  ] as const)(
+    "says a %s fact is %s, keeps it labelled AI-extracted, and explains the word",
+    async (state, word, meaning) => {
+      renderFact({ verification_state: state });
+      expect(screen.getByText(word)).toBeInTheDocument();
+      expect(screen.queryByText("Unverified")).not.toBeInTheDocument();
+      // Verifying never turns an AI suggestion into something else: its origin stays visible.
+      expect(screen.getByText("AI-extracted")).toBeInTheDocument();
+      await userEvent.click(screen.getByText("View source"));
+      expect(screen.getByText(meaning)).toBeInTheDocument();
+    },
+  );
+
+  it("says when a reviewer corrected the fact and which revision this is", () => {
+    renderFact({ verification_state: "corrected", revision_number: 2 });
+    expect(
+      screen.getByText(
+        /Revision 2\. A reviewer corrected this fact\. What it said when the model found it/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("does not claim a correction for a fact nobody has corrected", () => {
+    renderFact({ verification_state: "verified" });
+    expect(screen.queryByText(/A reviewer corrected this fact/)).not.toBeInTheDocument();
+  });
+
+  it("links to where the fact is reviewed, in the state it is in", () => {
+    renderFact({ id: "f-8", verification_state: "rejected" });
+    expect(screen.getByRole("link", { name: "Review this fact" })).toHaveAttribute(
+      "href",
+      "/review?fact=f-8&state=rejected",
+    );
+  });
+
+  it("has no accessibility violations for a decided fact", async () => {
+    const { container } = renderFact({ verification_state: "corrected", revision_number: 2 });
+    await expectNoAxeViolations(container);
   });
 });

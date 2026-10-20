@@ -126,3 +126,23 @@ export const QuoteIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M4.5 13.5h3v-3h-3zM11 13.5h3v-3h-3z" />
   </Icon>
 );
+
+export const PencilIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="m12.5 4.5 3 3M4 16l.75-3.25L13 4.5l2.5 2.5-8.25 8.25L4 16Z" />
+  </Icon>
+);
+
+export const CrossIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <circle cx="10" cy="10" r="6.75" />
+    <path d="m7.5 7.5 5 5m0-5-5 5" />
+  </Icon>
+);
+
+export const ReviewIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M6 3.25h8a1 1 0 0 1 1 1v12.5l-5-2.5-5 2.5V4.25a1 1 0 0 1 1-1Z" />
+    <path d="m7.5 8.25 1.75 1.75 3.25-3.5" />
+  </Icon>
+);

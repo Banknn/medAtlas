@@ -33,6 +33,7 @@ from medatlas.platform.terminal import escape_for_terminal
 from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
 from medatlas.synthetic.service import fixture_service
+from medatlas.verification.service import feedback_service
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -79,6 +80,14 @@ def main(argv: list[str] | None = None) -> int:
         default=golden_eval.RECORDINGS_FILE,
         help="answers for the replay provider (ignored when MEDATLAS_AI_PROVIDER=anthropic)",
     )
+    review = commands.add_parser(
+        "review", help="reviewer decisions as evaluation data (development)"
+    )
+    review_commands = review.add_subparsers(dest="subcommand", required=True)
+    review_export = review_commands.add_parser(
+        "export", help="write the facts a reviewer settled as labelled cases to a new JSON file"
+    )
+    review_export.add_argument("--output", type=Path, required=True)
     serve = commands.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -104,12 +113,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "worker":
         return _worker(settings)
 
-    if args.command in {"ai", "eval"}:
+    if args.command in {"ai", "eval", "review"}:
         # The same safe JSON logging as the worker: identifiers and codes, never exception messages.
         configure_logging(settings.log_level)
 
     if args.command == "ai":
         return _ai_show(settings, args) if args.subcommand == "show" else _ai_purge(settings, args)
+
+    if args.command == "review":
+        return _review_export(settings, args)
 
     if args.command == "eval":
         return (
@@ -218,6 +230,23 @@ def _ai_purge(settings: Settings, args: argparse.Namespace) -> int:
     finally:
         db.close()
     print(f"purged the stored text of {purged} AI call(s) older than {days} day(s)")
+    return 0
+
+
+def _review_export(settings: Settings, args: argparse.Namespace) -> int:
+    """Write what reviewers settled as labelled cases (counts are printed, never text)."""
+    db = _open_database(settings)
+    try:
+        try:
+            count = feedback_service.write(db, args.output)
+        except feedback_service.ExportFileExistsError:
+            print(
+                "error: that file already exists; an export never overwrites one", file=sys.stderr
+            )
+            return 1
+    finally:
+        db.close()
+    print(f"wrote {count} labelled case(s) to {args.output}")
     return 0
 
 

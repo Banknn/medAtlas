@@ -1,0 +1,30 @@
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.details dt {
+  display: inline;
+  margin-inline-end: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.details dd {
+  display: inline;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  list-style: none;
+}

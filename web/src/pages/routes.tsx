@@ -5,6 +5,7 @@ import { DocumentDetailPage } from "./DocumentDetailPage";
 import { DocumentsPage } from "./DocumentsPage";
 import { DocumentVersionPage } from "./DocumentVersionPage";
 import { NotFoundPage } from "./NotFoundPage";
+import { ReviewPage } from "./ReviewPage";
 import { StatusPage } from "./StatusPage";
 import { SubjectDetailPage } from "./SubjectDetailPage";
 import { SubjectsPage } from "./SubjectsPage";
@@ -16,6 +17,7 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { index: true, element: <StatusPage /> },
+      { path: "review", element: <ReviewPage /> },
       { path: "subjects", element: <SubjectsPage /> },
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
       { path: "documents", element: <DocumentsPage /> },

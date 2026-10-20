@@ -67,9 +67,7 @@ def test_a_condition_without_its_condition_content_is_refused(scene: Scene) -> N
         ("fact", "fact_type", "event"),  # M8
         ("fact", "origin", "human_entered"),  # not produced by any milestone yet
         ("fact", "origin", "inferred"),
-        ("fact", "verification_state", "verified"),  # no code path may set it before M6
-        ("fact", "verification_state", "rejected"),
-        ("fact", "verification_state", "corrected"),
+        ("fact", "verification_state", "approved"),  # the four states are those of M6
         ("revision", "polarity", "maybe"),
         ("revision", "experiencer", "clinician"),
         ("revision", "modality", "past"),
@@ -96,8 +94,9 @@ def test_every_value_in_use_is_accepted(scene: Scene, polarity: str, certainty: 
     )
 
 
-def test_only_revision_1_exists_yet(scene: Scene) -> None:
-    with pytest.raises(errors.CheckViolation):
+def test_a_fact_starts_at_revision_1(scene: Scene) -> None:
+    """Revisions are numbered one after another (a later one is a reviewer's: M6 tests)."""
+    with pytest.raises(errors.IntegrityConstraintViolation, match="one after another"):
         write_fact(scene, revision={"revision_number": 2}, condition={"revision_number": 2})
 
 
@@ -310,12 +309,15 @@ def test_evidence_about_another_subject_is_refused_even_if_the_fact_check_were_b
 
 
 # --- nothing changes ----------------------------------------------------------------------------
+# A fact may change in exactly two columns, its verification state and the decision behind it (M6);
+# test_verification_schema.py covers that. Everything else about it, and every other table, is
+# fixed.
 
 
 @pytest.mark.parametrize(
     ("table", "assignment"),
     [
-        ("fact", "verification_state = 'unverified'"),
+        ("fact", "created_at = created_at + interval '1 second'"),
         ("fact_revision", "polarity = 'negated'"),
         ("fact_condition", "condition_text = 'something else'"),
         ("source_span", "quote = quote"),

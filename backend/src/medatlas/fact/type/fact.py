@@ -7,17 +7,28 @@ or what produced it), its **verification state** (what a person has done with it
 section 4).
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 FactType = Literal["condition", "observation", "medication_statement"]
 Origin = Literal["ai_extracted"]
-VerificationState = Literal["unverified"]
+# What a person has done with a fact (ADR-0002, ADR-0018). Only a decision moves it off
+# `unverified`.
+VerificationState = Literal["unverified", "verified", "corrected", "rejected"]
 Certainty = Literal["stated", "hedged", "unknown"]
 Polarity = Literal["affirmed", "negated"]
 Experiencer = Literal["subject", "family_member", "other"]
@@ -215,6 +226,9 @@ class Fact:
     content: ConditionContent | ObservationContent | MedicationContent
     temporal: Temporal | None
     revision_number: int
+    # The latest decision made about it, or None if nobody has decided. Read by the review item and
+    # the verification service; no fact response carries it (ADR-0018, D1).
+    decision_number: int | None
     created_at: datetime
     producer: FactProducer
     evidence: tuple[FactEvidence, ...]
@@ -339,4 +353,174 @@ FactResponse = Annotated[
 
 class FactPageResponse(BaseModel):
     items: list[FactResponse]
+    next_cursor: str | None
+
+
+# --- the content of one revision (ADR-0018) ------------------------------------------------------
+#
+# A revision is what a fact says at one point: the assertion attributes and the typed content of
+# its kind. Revision 1 is the extraction's, exactly as validated; a later one is a reviewer's
+# correction. The same models describe a correction a reviewer sends and a revision the history
+# shows. Texts are limited as the database limits them, trimmed, and may hold no control character
+# (a NUL cannot be stored); an optional text that is blank is no text.
+
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def _no_control_characters(value: str) -> str:
+    if _CONTROL_CHARACTER.search(value):
+        raise ValueError("a control character is not allowed")
+    return value
+
+
+def _blank_is_none(value: Any) -> Any:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+Text50 = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=50),
+    AfterValidator(_no_control_characters),
+]
+Text100 = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(_no_control_characters),
+]
+Text200 = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    AfterValidator(_no_control_characters),
+]
+Text500 = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+    AfterValidator(_no_control_characters),
+]
+OptionalText50 = Annotated[Text50 | None, BeforeValidator(_blank_is_none)]
+OptionalText100 = Annotated[Text100 | None, BeforeValidator(_blank_is_none)]
+
+
+class _RevisionAttributes(BaseModel):
+    """What the document says about a fact, whatever its kind (the four shared attributes)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+
+
+class ConditionRevisionContent(_RevisionAttributes):
+    fact_type: Literal["condition"]
+    condition_text: Text500
+
+
+class ObservationRevisionContent(_RevisionAttributes):
+    """An observation as the document states it. `value_numeric` is not sent: code derives it."""
+
+    fact_type: Literal["observation"]
+    name: Text200
+    value_text: Text100
+    unit: OptionalText50 = None
+    reference_range: OptionalText100 = None
+    flag: OptionalText50 = None
+
+
+class MedicationRevisionContent(_RevisionAttributes):
+    """A medication statement as the document makes it; a status comes with its words."""
+
+    fact_type: Literal["medication_statement"]
+    substance: Text200
+    dose: OptionalText100 = None
+    route: OptionalText50 = None
+    frequency: OptionalText100 = None
+    status: MedicationStatus | None = None
+    status_text: OptionalText100 = None
+
+    @model_validator(mode="after")
+    def _status_comes_with_its_words(self) -> "MedicationRevisionContent":
+        if (self.status is None) != (self.status_text is None):
+            raise ValueError(
+                "a status is given together with the words that state it, or not at all"
+            )
+        return self
+
+
+RevisionContent = Annotated[
+    ConditionRevisionContent | ObservationRevisionContent | MedicationRevisionContent,
+    Field(discriminator="fact_type"),
+]
+
+
+@dataclass(frozen=True)
+class RevisionView:
+    """One revision of a fact as stored: who wrote it (a run or a reviewer) and its content."""
+
+    revision_number: int
+    created_at: datetime
+    created_by_run_id: UUID | None
+    created_by_user_id: UUID | None
+    content: ConditionRevisionContent | ObservationRevisionContent | MedicationRevisionContent
+
+
+class RevisionResponse(BaseModel):
+    revision_number: int
+    created_at: datetime
+    written_by: Literal["extraction", "reviewer"]
+    run_id: UUID | None
+    reviewer_id: UUID | None
+    content: RevisionContent
+
+
+# --- what a decision needs to know about a fact, and the review queue ----------------------------
+
+
+@dataclass(frozen=True)
+class DecisionContext:
+    """A fact as it is while it is being decided (its row is locked)."""
+
+    fact_id: UUID
+    fact_type: FactType
+    state: VerificationState
+    revision_number: int
+    last_decision_number: int | None
+
+
+# Why a fact is worth a closer look, as codes. Each is a fact about the stored record, so the order
+# of the queue can always be explained: the document itself is unsure (`certainty_hedged`,
+# `certainty_unknown`), or its time could not be placed (`time_unresolved`) or is doubtful
+# (`time_uncertain`). The model's confidence is never used (ADR-0003).
+ReviewReason = Literal["certainty_hedged", "certainty_unknown", "time_unresolved", "time_uncertain"]
+
+
+@dataclass(frozen=True)
+class ReviewContext:
+    """Where a fact was found and what asked for it: its document and the prompt the model got.
+
+    The prompt is the producing run's (name and version only: never its text or hash). Every run
+    that produces a fact is an `extract` run, and the database requires such a run to name its
+    prompt version (migration 0010), so these are always present and never inferred.
+    """
+
+    document_id: UUID
+    version_id: UUID
+    file_name: str
+    document_type: str
+    subject_label: str
+    prompt_name: str
+    prompt_version: int
+
+
+@dataclass(frozen=True)
+class ReviewEntry:
+    fact: Fact
+    context: ReviewContext
+    reasons: tuple[ReviewReason, ...]
+
+
+@dataclass(frozen=True)
+class ReviewPage:
+    items: list[ReviewEntry]
     next_cursor: str | None

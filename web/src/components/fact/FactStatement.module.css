@@ -1,0 +1,72 @@
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+}
+
+.condition {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.assertion {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.kind {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.value {
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* What the document states about a measurement or a medicine, as it states it. */
+.stated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.stated dt {
+  display: inline;
+  margin-inline-end: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.stated dd {
+  display: inline;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* "Not an order": a plain notice with an icon, on every medication statement. */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-inline-size: var(--reading-width);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.noticeIcon {
+  flex: none;
+  margin-block-start: 0.2rem;
+}

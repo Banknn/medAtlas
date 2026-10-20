@@ -34,7 +34,11 @@ export function useFacts(
   documentId: string,
   versionId: string,
   latestSucceededId: string | undefined,
-  { enabled, factType }: { enabled: boolean; factType?: FactType },
+  {
+    enabled,
+    factType,
+    includeRejected = false,
+  }: { enabled: boolean; factType?: FactType; includeRejected?: boolean },
 ) {
   return useInfiniteQuery({
     queryKey: [
@@ -45,10 +49,11 @@ export function useFacts(
       "facts",
       latestSucceededId ?? null,
       factType ?? null,
+      includeRejected,
     ],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      listFacts(documentId, versionId, pageParam, factType, signal),
+      listFacts(documentId, versionId, pageParam, factType, includeRejected, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled,
   });

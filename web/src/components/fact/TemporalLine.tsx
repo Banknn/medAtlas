@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { DashedCircleIcon, InfoIcon } from "@/components/icons";
 import { formatPartialDate } from "@/core/format";
-import type { Temporal } from "./api";
 import styles from "./TemporalLine.module.css";
+import type { Temporal } from "./types";
 
 /**
  * When an observation or a medication statement is said to be true, and how that was worked out.

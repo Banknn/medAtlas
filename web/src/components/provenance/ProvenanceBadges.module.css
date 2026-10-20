@@ -38,6 +38,25 @@
   border-style: dashed;
 }
 
+/* A person has decided. Solid edges, and the words and icons say which; the colour only repeats them. */
+.verified {
+  border-color: var(--color-positive);
+  color: var(--color-positive);
+  background: var(--color-positive-bg);
+}
+
+.corrected {
+  border-color: var(--color-info);
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.rejected {
+  border-color: var(--color-critical);
+  color: var(--color-critical);
+  background: var(--color-critical-bg);
+}
+
 /* How sure the document is: a solid edge when plainly stated, dashed when it is not. */
 .hedged,
 .unknown {
