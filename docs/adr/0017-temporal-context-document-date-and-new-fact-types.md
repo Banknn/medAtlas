@@ -8,6 +8,8 @@ precision, recorded on `document_version`), **D2** (temporal context stored per 
 evidence and resolver metadata), and **D3** (closure on replay only, no live provider). It refines ADR-0002, ADR-0003, and
 ADR-0015 and changes none of them; the matching amendment to ADR-0015 is recorded there and was accepted on the same date.
 How a person will **correct** a time is not decided here: it is deferred to M6 (see *Deferred: corrected times*).
+**Amended 2026-10-20** (see *Amendments*): M6 did not build that correction and it stays deferred, and this ADR's promise about a
+condition's JSON stands. The amendment changes none of the decisions below.
 
 ## Context
 M5b extends extraction from conditions to **observations** and **medication statements** and adds honest **temporal
@@ -253,3 +255,27 @@ The text written on 2026-10-14 was checked against the implementation, and these
    that it does not check the anchor against the document date, the phrase against its evidence, or the resolution.
 7. The claim that a time "can be corrected by a revision in M6 without touching immutable rows" was replaced by the deferral
    above.
+
+## Amendments
+
+### 2026-10-16: corrected times deferred again, and a condition's JSON stays as accepted (written Proposed; Accepted 2026-10-20)
+**Status of this amendment: Accepted (2026-10-20).** Written in M6 on 2026-10-16 as Proposed, taking effect only if the project
+owner accepted [ADR-0018](0018-human-verification-decisions-and-corrections.md), which holds the reasoning and the alternatives.
+The owner resolved ADR-0018's six decisions and it was accepted on 2026-10-20, so this amendment is accepted with it. Its first
+text recorded that M6 had added a member to every fact response; the owner chose in ADR-0018 (D1 = C) not to, so the text was
+revised on 2026-10-20 to record that decision instead. It changes none of the decisions above. It records what became of two
+statements this ADR made.
+
+- *Deferred: corrected times (M6)* said M6 would plan how a corrected time is stored. M6 did not build it, and the owner chose in
+  ADR-0018 (D3 = iii) that it does not: M6 supports no temporal correction. A correction changes the wording and the four
+  assertion attributes only, `fact_temporal` is limited by a check to revision 1 (so the database refuses a time row on a later
+  revision), and a wrong time has one remedy, rejecting the fact. The five constraints listed above are untouched. This is a
+  deferral, not a design: no way of storing a corrected time is chosen, nothing here promises one will be supported, and the first
+  milestone that needs it (M8's timeline is the likely one) must decide it in its own ADR or amendment and a forward migration.
+- *Compatibility for conditions* said a condition's JSON is unchanged and pinned by a test. **That statement stands.** By
+  ADR-0018 (D1 = C) the number of a fact's latest decision is carried on the review endpoints only, so no fact response type, a
+  condition's included, gains a member, and the pinning test is not to be relaxed. **Implementation status: aligned on 2026-10-20.**
+  The first M6 build had carried `decision_number` as a required, nullable member of the three fact response types and had
+  relaxed `tests/api/test_facts_typed.py` to allow it (`M5A_CONDITION_KEYS | M6_ADDED_KEYS`), which departed from this ADR while
+  uncommitted and unpushed. That was removed the same day: the three fact response types and the generated contract no longer
+  have the member, it is on the review item, and the pinning test is back to exactly the M5a members.

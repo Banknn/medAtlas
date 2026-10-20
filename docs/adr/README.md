@@ -27,7 +27,9 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0014](0014-ai-provider-interface-and-invocation-recording.md) | The AI provider interface, prompt registry, invocation recording, and evaluation harness | Accepted |
 | [0015](0015-fact-storage-and-extraction-idempotency.md) | Fact storage, evidence, and idempotent extraction | Accepted (2026-10-14); amendment for M5b identity (written 2026-10-14) Accepted (2026-10-15) |
 | [0016](0016-model-provider-and-secrets.md) | The first model provider, its configuration, and where document text goes | Accepted (2026-10-14) |
-| [0017](0017-temporal-context-document-date-and-new-fact-types.md) | Temporal context, the document date, and the observation and medication statement fact types | Accepted (2026-10-15; written as Proposed 2026-10-14) |
+| [0017](0017-temporal-context-document-date-and-new-fact-types.md) | Temporal context, the document date, and the observation and medication statement fact types | Accepted (2026-10-15; written as Proposed 2026-10-14); amendment of 2026-10-16 (M6: corrected times deferred again, a condition's JSON stays as accepted) written Proposed, Accepted (2026-10-20) |
+| [0018](0018-human-verification-decisions-and-corrections.md) | Human verification: decisions, corrections as revisions, and what "verified" means | Accepted (2026-10-20; written as Proposed 2026-10-16; D1 to D6 resolved by the owner on 2026-10-20; D1 brought into the code the same day) |
+| [0019](0019-browser-end-to-end-tests.md) | Browser end-to-end tests | **Proposed** (written 2026-10-16; deferred by the owner on 2026-10-20: not accepted, not rejected, installs nothing, not a requirement for M6) |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -66,4 +68,29 @@ their text matched the implementation. Both were checked against the code, migra
 contract, and the five pinned condition identity hashes were recomputed with the M5a code. ADR-0017 was corrected before it
 was accepted (the list is at its end), and the amendment of ADR-0015 was made more exact in three places. Both are
 **Accepted (2026-10-15)**; their decisions are those the owner approved in the M5b plan. ADR-0017 defers how a time is
-corrected to M6 and lists the M5b constraints that M6's migration will have to revisit. No ADR is `Proposed` now.
+corrected to M6 and lists the M5b constraints that M6's migration will have to revisit.
+
+M6 wrote ADR-0018 as `Proposed` on 2026-10-16 (decisions and corrections as revisions, the database rules that tie a fact's state
+to its latest decision, concurrency and repeats, the review queue, the reviewer-feedback export, and a second deferral of
+corrected times). The implementation (migration 0015, the `verification` module, and the review workspace) was found in the
+working tree uncommitted and without an ADR when M6 was started, and the ADR was written from it and checked against it and its
+tests. After the M6 closure review it was revised the same day: it said that `decision_number` as first built changed a condition's
+JSON, which ADR-0017 had promised was unchanged; that the prompt is shown on the review item (name and version) and why not on a
+fact; that nothing stops a person verifying their own correction; how the feedback export differs from `eval_case` rows; and it
+listed six open decisions (D1 to D6) with their alternatives. A dated amendment was added to ADR-0017 recording the second deferral
+of corrected times, and **ADR-0019** (browser end-to-end tests) was written as `Proposed` in the same pass.
+
+On 2026-10-20 the project owner resolved ADR-0018's six decisions: **D1 = C** (the latest decision number is carried on the review
+endpoints only, so a fact's JSON stays as ADR-0017 accepted it), **D2 = A** (the prompt's name and version on the review item only),
+**D3 = (iii)** (no temporal correction in M6; a wrong time is remedied by rejecting the fact), **D4 = A** (a reviewer may verify their
+own correction), **D5 = C** (reviewer feedback stays a file, with a loader planned for M17), and **D6 = A** (a verified fact is
+reopened before it is corrected). **ADR-0018 and the ADR-0017 amendment are Accepted (2026-10-20).** Only D1 differed from the code
+(the first build carried `decision_number` on every fact response); it was brought into line the same day, in a separate step: the
+member is now on the review item only, the contract was regenerated, and `make check` passed. A decision record keeps its own number.
+The owner also **deferred ADR-0019**. The statuses have no `Deferred`, so it stays `Proposed` (not accepted, not rejected), installs
+nothing, and is not a requirement for M6. ADR-0019 is the only ADR that is `Proposed`.
+
+The documents outside this directory that cite these ADRs (the roadmap, the M6 report, DATA-MODEL, ARCHITECTURE, AI-ARCHITECTURE,
+EXTRACTION, EVALUATION) were written while the ADRs were `Proposed` and were brought up to these statuses on 2026-10-20. Their
+dated history (the roadmap's 2026-10-16 change-log rows, the M6 report's account of that day) was kept as written, with dated notes
+where a statement changed.
