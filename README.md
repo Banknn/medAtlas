@@ -47,7 +47,7 @@ documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/
 backend/    Python API and worker (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/ (synthetic documents, terminology files, the evaluation datasets, recorded AI answers), tests/
 web/        TypeScript app (src/{core,components,modules,pages})
 openapi/    the committed API contract (generated from the backend)
-scripts/    db.sh: the project-local PostgreSQL
+scripts/    db.sh: the project-local PostgreSQL; db-backup.sh: its backup and restore-check (through db.sh)
 docs/       documentation, ADRs, milestone reports
 ```
 
@@ -129,6 +129,14 @@ The API contract is [`openapi/openapi.json`](openapi/openapi.json). Uploaded fil
 and the original of any version can be downloaded exactly as it was uploaded.
 
 Stop the database with `make db-stop`. `make db-reset` destroys and recreates it (development data only).
+
+Back up a database, and check that a backup restores, with `scripts/db.sh backup --database NAME --out DIR (--storage-dir DIR | --no-storage)` and
+`scripts/db.sh restore-check BACKUP_DIR --into medatlas_scratch_SUFFIX`. The first only reads and never overwrites; the second restores only into a
+new scratch database it creates and never touches an existing one. They read the password from `MEDATLAS_DB_PASSWORD`, else the `PGPASSWORD` you
+exported, else the development default, and the client tools from `MEDATLAS_PG_BIN` or `PATH`. `scripts/db.sh backup --help` lists what they check and refuse; the steps for
+bringing the development database to M7 are in [`docs/runbooks/dev-db-m7-migration.md`](docs/runbooks/dev-db-m7-migration.md) (not yet run).
+Their real-run tests need PostgreSQL client tools of the server's major version and are **skipped, with the reason, where those are missing**, as CI is
+configured today (installing them there is a deferred decision; a skipped test has not passed).
 
 ## Everyday commands
 

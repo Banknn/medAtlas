@@ -6,6 +6,13 @@
 #   scripts/db.sh status   report whether the cluster accepts connections
 #   scripts/db.sh reset    DESTROY the dev cluster and recreate it (asks nothing; dev data only)
 #   scripts/db.sh psql     open psql on the dev database
+#   scripts/db.sh backup         --database NAME --out DIR (--storage-dir DIR | --no-storage)
+#                          read-only backup of one database; never overwrites (scripts/db-backup.sh)
+#   scripts/db.sh restore-check  BACKUP_DIR --into medatlas_scratch_SUFFIX [--keep]
+#                          restore a backup into a NEW scratch database and compare it; never touches
+#                          an existing database (scripts/db-backup.sh). Both are handed to that script
+#                          unchanged, before this one looks for server binaries or sets PGPASSWORD, so they
+#                          honor MEDATLAS_PG_BIN and a PGPASSWORD the caller exported (see its header).
 #
 # The cluster lives in .local/postgres (git-ignored), listens on 127.0.0.1 only, uses TCP only (no unix
 # socket), and authenticates with a development-only password. It never touches any other PostgreSQL
@@ -41,6 +48,13 @@ find_pg_bin() {
   echo "error: PostgreSQL server binaries (initdb, pg_ctl) not found. Install PostgreSQL 16 or newer." >&2
   exit 1
 }
+
+# backup and restore-check are handed over before this script looks for server binaries or sets PGPASSWORD below: they need
+# only the client tools, and scripts/db-backup.sh finds them itself (MEDATLAS_PG_BIN) and reads the password itself
+# (MEDATLAS_DB_PASSWORD, then PGPASSWORD as the caller set it, then the development default). Nothing here may touch either first.
+case "${1:-}" in
+  backup | restore-check) exec "$ROOT/scripts/db-backup.sh" "$@" ;;
+esac
 
 PG_BIN="$(find_pg_bin)"
 export PGPASSWORD="$DB_PASSWORD"
@@ -107,7 +121,7 @@ case "${1:-}" in
   reset) cmd_reset ;;
   psql) cmd_psql ;;
   *)
-    echo "usage: scripts/db.sh {start|stop|status|reset|psql}" >&2
+    echo "usage: scripts/db.sh {start|stop|status|reset|psql|backup|restore-check}" >&2
     exit 2
     ;;
 esac
