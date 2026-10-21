@@ -14,7 +14,8 @@
     "status": "System status",
     "subjects": "Subjects",
     "documents": "Documents",
-    "review": "Review"
+    "review": "Review",
+    "terminology": "Terminology"
   },
   "common": {
     "loadMore": "Load more",
@@ -58,7 +59,10 @@
       "correction_not_allowed": "Only a correction carries content.",
       "correction_unchanged": "The correction changes nothing. Change something first.",
       "correction_type_mismatch": "The correction is for another kind of fact.",
-      "invalid_reason": "The reason cannot be saved. Shorten it or remove unusual characters."
+      "invalid_reason": "The reason cannot be saved. Shorten it or remove unusual characters.",
+      "terminology_not_loaded": "No terminology is loaded yet, so there is nothing to match to. Load it first (see the README).",
+      "facts_required": "This version has no facts to match yet. Extract it first.",
+      "mapping_not_found": "That mapping no longer exists."
     }
   },
   "status": {
@@ -693,6 +697,231 @@
       "correct": "Correct",
       "reject": "Reject",
       "reopen": "Reopen"
+    }
+  },
+  "normalization": {
+    "heading": "Matching terms to concepts",
+    "intro": "For each wording in this version’s facts, MedAtlas first looks for a concept with the same words, or a synonym the loaded terminology lists. Only the wordings left over are put to a model, which may choose only from the concepts it is shown; anything it names that is not in that list is discarded. Every match starts as an unverified suggestion, and the fact’s own words are never changed. Nothing here is advice.",
+    "status": {
+      "none": "Not matched yet",
+      "queued": "Waiting for the worker",
+      "running": "Matching…",
+      "succeeded": "Matched",
+      "failed": "Matching failed"
+    },
+    "attempt": "Attempt {{number}}",
+    "queuedHint": "A background worker picks this up. If the status does not change, the worker may not be running.",
+    "model": "Model",
+    "finished": "Finished",
+    "matched": "Wordings matched",
+    "alreadyMapped": "Already mapped",
+    "discarded": "Discarded",
+    "discardedHint": "Discarded suggestions named a concept that is not in the list the model was shown. They were not saved.",
+    "recordedNote": "This run used recorded sample answers, not a live model.",
+    "start": "Match terms",
+    "again": "Match again",
+    "retry": "Try matching again",
+    "starting": "Starting…",
+    "alreadyDone": "This version has already been matched with this model. Nothing changed.",
+    "loading": "Loading…",
+    "loadError": "The matching status could not be loaded. Try again.",
+    "error": {
+      "source_unavailable": "The document could not be read, or it no longer has a subject, so nothing was matched.",
+      "limit_exceeded": "There are too many concepts to show a model at once, so nothing was matched.",
+      "component_unavailable": "The model or prompt this run was queued for is not the one the worker has now.",
+      "worker_lost": "The worker stopped before it finished.",
+      "internal_error": "Something went wrong while matching.",
+      "provider_unavailable": "The model service could not be used, so nothing was matched.",
+      "no_recorded_response": "The recorded sample answers have none for this request, so nothing was matched.",
+      "model_refused": "The model declined to answer, so nothing was matched.",
+      "model_output_invalid": "The model’s answer could not be used, so nothing was matched."
+    }
+  },
+  "mappings": {
+    "heading": "Terms matched to concepts",
+    "intro": "A wording a fact uses (a condition, a measurement and its unit, a medicine) can be matched to a concept in a loaded coding system. The fact’s own words stay as they are; a match adds a meaning beside them. Every match starts as a suggestion. Only a person can verify or reject one, on the Mapping review page; MedAtlas never does.",
+    "caption": "Mappings of this version",
+    "includeRejected": "Include rejected mappings",
+    "loading": "Loading mappings…",
+    "error": "The mappings could not be loaded. Try again.",
+    "pending": "Matching is in progress. Results appear here when it finishes.",
+    "updating": "Matching is in progress. This list updates when it finishes.",
+    "empty": {
+      "title": "Nothing matched yet",
+      "description": "Once terminology is loaded, use the button above to match the wordings of this version’s facts to concepts."
+    },
+    "emptyAfterRun": {
+      "title": "No wording was matched",
+      "description": "No wording of this version’s facts matched a concept in the loaded terminology, or the model chose none. The facts are unchanged."
+    },
+    "field": {
+      "condition_text": "Condition",
+      "observation_name": "Measurement",
+      "observation_unit": "Unit",
+      "medication_substance": "Medicine"
+    },
+    "concept": "Matched concept",
+    "revision": "For revision {{number}} of the fact, as a reviewer corrected it.",
+    "quantity": "Computed: {{sourceValue}} {{sourceUnit}} = {{value}} {{unit}}. The stated number converted to the standard unit of its kind. The stated number and unit stay as written; this is not stored and is only as reliable as the unit match.",
+    "earlier": {
+      "badge": "Earlier revision",
+      "text": "Made for revision {{made}} of the fact. The fact has since been corrected (now revision {{current}}), so these words may differ from the fact as it stands. This mapping is kept as it was; it is not moved to the new words."
+    },
+    "reviewLink": "Review this mapping",
+    "method": {
+      "label": "How it was found",
+      "exact": "Same words as the concept",
+      "rule": "Listed synonym",
+      "ai_suggested": "Suggested by AI"
+    }
+  },
+  "terminology": {
+    "heading": "Terminology",
+    "intro": "The coding systems loaded for matching, and a way to look up their concepts. A concept is a code with a name. Matching a wording to one is a suggestion until a person verifies it, and a local sample is not a standard.",
+    "nav": {
+      "label": "Terminology pages",
+      "concepts": "Concepts",
+      "review": "Mapping review"
+    },
+    "system": "{{name}} version {{version}}",
+    "kind": {
+      "local_sample": "Local sample, not a standard",
+      "external_subset": "Subset of an external standard"
+    },
+    "domain": {
+      "condition": "Condition",
+      "observation": "Measurement",
+      "substance": "Medicine",
+      "unit": "Unit"
+    },
+    "systems": {
+      "heading": "Loaded systems",
+      "loading": "Loading the systems…",
+      "error": "The systems could not be loaded. Try again.",
+      "empty": {
+        "title": "No terminology is loaded",
+        "description": "Load the sample concepts and units with “make terminology”, then reload this page."
+      },
+      "concepts_one": "{{count}} concept",
+      "concepts_other": "{{count}} concepts",
+      "licence": "Licence"
+    },
+    "concepts": {
+      "heading": "Look up a concept",
+      "intro": "Search by a concept’s name, a synonym, or its code. This only lists what is loaded; it chooses nothing and maps nothing.",
+      "search": "Search by name, synonym, or code",
+      "domain": "Kind",
+      "anyDomain": "Any kind",
+      "system": "System",
+      "anySystem": "Any system",
+      "loading": "Loading concepts…",
+      "error": "The concepts could not be loaded. Try again.",
+      "empty": {
+        "title": "No concepts",
+        "description": "Nothing is loaded to look up."
+      },
+      "noMatch": {
+        "title": "No concept matches",
+        "description": "Try other words, or remove a filter."
+      },
+      "shown": "{{number}} shown",
+      "caption": "Concepts",
+      "synonyms": "Also written"
+    }
+  },
+  "mappingReview": {
+    "heading": "Mapping review",
+    "intro": "Check each match of a wording to a concept against the words in the document. Verify only what the document supports; reject a match that does not fit. Nothing is verified for you.",
+    "filter": {
+      "label": "Wording",
+      "all": "All"
+    },
+    "queue": {
+      "label": "Mappings",
+      "loading": "Loading mappings…",
+      "error": "The mappings could not be loaded. Try again.",
+      "order": "What a model suggested comes first, then what a listed synonym matched, then what matched the concept’s own words.",
+      "matched": "Matched to {{concept}}",
+      "from": "From {{file}} · {{subject}}"
+    },
+    "empty": {
+      "unverified": {
+        "title": "Nothing left to review",
+        "description": "Every mapping found so far has been decided. New ones appear here after a version’s terms are matched."
+      },
+      "verified": {
+        "title": "No verified mappings",
+        "description": "Mappings you verify are listed here, where you can reopen them."
+      },
+      "rejected": {
+        "title": "No rejected mappings",
+        "description": "Mappings you reject are kept here for the record, where you can reopen them."
+      },
+      "filtered": {
+        "title": "None of this kind",
+        "description": "No mapping of this kind is in this list."
+      }
+    },
+    "detail": {
+      "choose": "Choose a mapping from the list to review it.",
+      "loading": "Loading the mapping…",
+      "error": "The mapping could not be loaded. Try again.",
+      "from": "From {{file}}, {{subject}}",
+      "openDocument": "Open the document",
+      "previous": "Previous mapping",
+      "next": "Next mapping",
+      "fact": "The fact",
+      "matchedWording": "The wording that was matched ({{field}}) is the title of this page.",
+      "concept": "Matched concept",
+      "source": "In the document",
+      "how": {
+        "exact": "The wording is the concept’s own name or code. No model took part.",
+        "rule": "The wording is a synonym the terminology file lists for this one concept. No model took part.",
+        "ai_suggested": "Nothing matched by rule, so a model chose this concept from the list it was shown. It is a suggestion: check it against the document."
+      },
+      "more": "How it was found",
+      "method": "Method",
+      "model": "Model",
+      "prompt": "Prompt"
+    },
+    "decision": {
+      "heading": "Your decision",
+      "verify": "Verify",
+      "reject": "Reject…",
+      "reopen": "Reopen",
+      "undo": "Undo",
+      "saving": "Saving…",
+      "hintUnverified": "Compare the concept with the words in the document. Verify only a concept that fits; if it does not, reject it. There is no way to pick another concept here.",
+      "hintDecided": "This mapping has been decided. Reopen it to decide again; the earlier decision is kept.",
+      "reason": "Reason",
+      "reasonHint": "Say why, in a few words. It is kept with your decision.",
+      "reasonRequired": "Give a reason.",
+      "tooLong": "The reason is too long. Shorten it.",
+      "rejectNote": "A rejected mapping is kept for the record and left out of the usual lists. The wording stays unmapped, and it is not matched again for this revision of the fact: only correcting the fact gives it a new match. You can reopen the mapping.",
+      "confirmReject": "Reject mapping",
+      "cancel": "Cancel",
+      "done": {
+        "verify": "Verified.",
+        "reject": "Rejected. It is kept for the record.",
+        "reopen": "Reopened. It is unverified again."
+      }
+    },
+    "error": {
+      "decision_conflict": "This mapping was decided somewhere else after you opened it. The latest version is shown.",
+      "invalid_transition": "That decision is not possible for the mapping as it is now."
+    },
+    "history": {
+      "heading": "History",
+      "loading": "Loading the history…",
+      "error": "The history could not be loaded. Try again.",
+      "none": "Nobody has decided this mapping yet.",
+      "line": "{{decision}} by {{reviewer}}, {{when}}",
+      "reasonLabel": "Reason",
+      "decision": {
+        "verify": "Verified",
+        "reject": "Rejected",
+        "reopen": "Reopened"
+      }
     }
   }
 }

@@ -146,3 +146,17 @@ export const ReviewIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="m7.5 8.25 1.75 1.75 3.25-3.5" />
   </Icon>
 );
+
+/** Points to what comes next in reading order; the shell mirrors it for right-to-left text. */
+export const ArrowIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M4 10h11.5m-4-4 4 4-4 4" />
+  </Icon>
+);
+
+export const BookIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M4.5 3.75h8.5a1.5 1.5 0 0 1 1.5 1.5v10.5h-8.5a1.5 1.5 0 0 0-1.5 1.5V3.75Z" />
+    <path d="M4.5 15.75a1.5 1.5 0 0 1 1.5-1.5h8.5M7.5 7.25h4.5M7.5 10h3" />
+  </Icon>
+);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet } from "react-router";
-import { DocumentIcon, MenuIcon, PeopleIcon, PulseIcon, ReviewIcon } from "../icons";
+import { BookIcon, DocumentIcon, MenuIcon, PeopleIcon, PulseIcon, ReviewIcon } from "../icons";
 import { SyntheticMarker } from "../SyntheticMarker";
 import styles from "./AppShell.module.css";
 import { LanguageSwitcher } from "./LanguageSwitcher";
@@ -71,6 +71,7 @@ export function AppShell() {
             <ul className={styles.nav}>
               {link("/documents", t("nav.documents"), <DocumentIcon />)}
               {link("/review", t("nav.review"), <ReviewIcon />)}
+              {link("/terminology", t("nav.terminology"), <BookIcon />)}
               {link("/subjects", t("nav.subjects"), <PeopleIcon />)}
               {link("/", t("nav.status"), <PulseIcon />, true)}
             </ul>

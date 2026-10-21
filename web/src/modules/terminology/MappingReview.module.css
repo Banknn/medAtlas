@@ -1,0 +1,46 @@
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.list,
+.detail {
+  min-inline-size: 0;
+}
+
+.choose {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* With room: the list stays beside the fact and scrolls on its own. */
+@media (min-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(15rem, 21rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .list {
+    position: sticky;
+    inset-block-start: var(--space-4);
+    max-block-size: calc(100dvh - var(--space-8));
+    padding-inline-end: var(--space-2);
+    overflow-y: auto;
+  }
+}

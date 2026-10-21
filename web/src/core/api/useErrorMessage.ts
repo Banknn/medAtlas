@@ -35,6 +35,9 @@ const problemKeys = {
   correction_unchanged: "errors.problem.correction_unchanged",
   correction_type_mismatch: "errors.problem.correction_type_mismatch",
   invalid_reason: "errors.problem.invalid_reason",
+  terminology_not_loaded: "errors.problem.terminology_not_loaded",
+  facts_required: "errors.problem.facts_required",
+  mapping_not_found: "errors.problem.mapping_not_found",
 } as const;
 
 function isKnownCode(code: string): code is keyof typeof problemKeys {

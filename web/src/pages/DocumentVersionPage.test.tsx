@@ -8,6 +8,8 @@ import {
   document,
   extractionRun,
   fact,
+  mapping,
+  normalizationRun,
   page,
   processingRun,
   segment,
@@ -27,6 +29,7 @@ function serve({ parsed }: { parsed: boolean }) {
     http.get(apiPath("/api/v1/processing-runs"), ({ request }) => {
       const stage = new URL(request.url).searchParams.get("stage");
       if (stage === "extract") return HttpResponse.json(page(parsed ? [extractionRun()] : []));
+      if (stage === "normalize") return HttpResponse.json(page(parsed ? [normalizationRun()] : []));
       return HttpResponse.json(page(parsed ? [processingRun()] : []));
     }),
     http.get(`${BASE}/segments`, () =>
@@ -37,6 +40,7 @@ function serve({ parsed }: { parsed: boolean }) {
       }),
     ),
     http.get(`${BASE}/facts`, () => HttpResponse.json(page([fact()]))),
+    http.get(`${BASE}/mappings`, () => HttpResponse.json(page([mapping()]))),
   );
 }
 
@@ -52,7 +56,7 @@ function renderPage() {
 }
 
 describe("the version page", () => {
-  it("shows parsing, extraction, the facts found, and the text, in that order", async () => {
+  it("shows parsing, extraction, the facts found, their matched terms, and the text, in that order", async () => {
     serve({ parsed: true });
     renderPage();
 
@@ -60,13 +64,26 @@ describe("the version page", () => {
     expect(await screen.findByRole("region", { name: "Extraction" })).toBeInTheDocument();
     const found = await screen.findByRole("region", { name: "Facts found" });
     expect(await within(found).findByText("AI-extracted")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Matching terms to concepts" }),
+    ).toBeInTheDocument();
+    const matched = await screen.findByRole("region", { name: "Terms matched to concepts" });
+    expect(await within(matched).findByText("Type 2 diabetes mellitus")).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Text" })).toBeInTheDocument();
 
+    const names = [
+      "Parsing",
+      "Extraction",
+      "Facts found",
+      "Matching terms to concepts",
+      "Terms matched to concepts",
+      "Text",
+    ];
     const order = screen
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent)
-      .filter((name) => ["Parsing", "Extraction", "Facts found", "Text"].includes(name ?? ""));
-    expect(order).toEqual(["Parsing", "Extraction", "Facts found", "Text"]);
+      .filter((name) => names.includes(name ?? ""));
+    expect(order).toEqual(names);
   });
 
   it("tells an unparsed version to be parsed first, and does not offer extraction", async () => {

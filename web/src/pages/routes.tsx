@@ -4,11 +4,13 @@ import { DevStatesPage } from "./DevStatesPage";
 import { DocumentDetailPage } from "./DocumentDetailPage";
 import { DocumentsPage } from "./DocumentsPage";
 import { DocumentVersionPage } from "./DocumentVersionPage";
+import { MappingReviewPage } from "./MappingReviewPage";
 import { NotFoundPage } from "./NotFoundPage";
 import { ReviewPage } from "./ReviewPage";
 import { StatusPage } from "./StatusPage";
 import { SubjectDetailPage } from "./SubjectDetailPage";
 import { SubjectsPage } from "./SubjectsPage";
+import { TerminologyPage } from "./TerminologyPage";
 
 /** The route table: which page renders at which URL. Pages compose modules and components. */
 export const routes: RouteObject[] = [
@@ -18,6 +20,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <StatusPage /> },
       { path: "review", element: <ReviewPage /> },
+      { path: "terminology", element: <TerminologyPage /> },
+      { path: "terminology/review", element: <MappingReviewPage /> },
       { path: "subjects", element: <SubjectsPage /> },
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
       { path: "documents", element: <DocumentsPage /> },

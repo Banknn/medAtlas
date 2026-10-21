@@ -131,6 +131,44 @@ describe("routes", () => {
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("renders the terminology page at /terminology, with what is loaded and a way to look concepts up", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/terminology/systems"), () => HttpResponse.json({ items: [] })),
+      http.get(apiPath("/api/v1/terminology/concepts"), () => HttpResponse.json(page([]))),
+    );
+    renderAt("/terminology");
+    expect(screen.getByRole("heading", { level: 1, name: "Terminology" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "No terminology is loaded" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Look up a concept" })).toBeInTheDocument();
+    // The menu marks Terminology as the current section, and the page links to its other page.
+    expect(screen.getAllByRole("link", { name: "Terminology" })[0]).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Mapping review" })).toHaveAttribute(
+      "href",
+      "/terminology/review",
+    );
+  });
+
+  it("renders the mapping review page at /terminology/review, with the safety words", async () => {
+    server.use(http.get(apiPath("/api/v1/review/mappings"), () => HttpResponse.json(page([]))));
+    renderAt("/terminology/review");
+    expect(screen.getByRole("heading", { level: 1, name: "Mapping review" })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is verified for you/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Nothing left to review" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Concepts" })).toHaveAttribute("href", "/terminology");
+    // The menu keeps Terminology as the current section on its second page.
+    expect(screen.getAllByRole("link", { name: "Terminology" })[0]).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
   it("renders the subjects page with its list and creation form at /subjects", async () => {
     server.use(http.get(apiPath("/api/v1/subjects"), () => HttpResponse.json(page([subject()]))));
     renderAt("/subjects");

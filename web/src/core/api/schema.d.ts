@@ -158,6 +158,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/versions/{version_id}/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The mappings of a version's facts, in the order the facts were extracted
+         * @description For each wording of a fact that was matched to a concept: the fact's own wording, exactly as stored, the concept, how it was matched (`exact`, `rule`, or `ai_suggested`), and whether a person has verified or rejected the mapping. A mapping adds a meaning beside a fact's words and never replaces them. Mappings a reviewer rejected, and mappings of rejected facts, are left out unless `include_rejected` is true. A unit mapping may carry `quantity`: the stated number in the canonical unit, computed on reading and never stored. The wordings are document content.
+         */
+        get: operations["listDocumentVersionMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/versions/{version_id}/normalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match the wordings of a version's facts to standard concepts (in the background)
+         * @description Queues a normalization of the version's facts and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). Each wording that a loaded concept matches exactly, or through a synonym the terminology file lists, is mapped without a model. A wording that matches nothing is put to a model, which may only choose from the concepts it is shown; a code it makes up is discarded and counted. Every mapping starts unverified and adds a meaning beside the fact's own words, never replacing them. A wording that already has a mapping is left alone. If the same normalization (same provider and model) is already queued, running, or done, that run is returned instead: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if no terminology is loaded (`terminology_not_loaded`), the document has no subject (`subject_required`), or the version has no facts (`facts_required`).
+         */
+        post: operations["startDocumentVersionNormalization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/versions/{version_id}/parse": {
         parameters: {
             query?: never;
@@ -255,6 +295,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facts/{fact_id}/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every mapping of one fact, of every revision, latest revision first
+         * @description A mapping belongs to the revision of the fact whose wording it was made for. A fact corrected after it was normalized keeps the mappings of its earlier revisions; `revision_number` and `source_text` say which words each is about.
+         */
+        get: operations["listFactMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -264,6 +324,43 @@ export interface paths {
         };
         /** Report whether the service can serve requests */
         get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mappings/{mapping_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify, reject, or reopen a mapping
+         * @description Records one human decision about a mapping and returns it with the mapping as it now is. Only an unverified mapping can be verified or rejected; only a decided one can be reopened. A rejection needs a `reason`. A mapping is not corrected: if the concept is wrong, reject it. Send the review item's `decision_number` as `expected_decision_number`: if someone decided meanwhile the request is refused with 409 `decision_conflict`, and the same request sent again after it succeeded is answered with 200 and the decision it made, not applied twice. Verified means a reviewer confirmed that the concept fits the fact's wording in the document; it never means the statement is true.
+         */
+        post: operations["decideMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mappings/{mapping_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every decision about a mapping, oldest first */
+        get: operations["getMappingHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -349,6 +446,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mappings in one verification state, the unverified ones being the review queue
+         * @description Each item is a mapping with the document its fact is from. In the queue (`unverified`), what a model suggested comes first, then what a listed synonym matched, then what matched a concept's own display text; each group in the order the mappings were made. The method is shown with each item, so the order can always be explained. Other states are listed in the order the mappings were made, so a reviewer can find one to reopen. Rejected mappings appear here, not in the default mapping lists.
+         */
+        get: operations["listMappingsForReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/mappings/{mapping_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One mapping in any state, with the fact and the words it came from
+         * @description The item the review list returns, for one mapping, plus the fact it is about with its evidence: the quoted words in the document that a reviewer compares the concept with.
+         */
+        get: operations["getMappingForReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subjects": {
         parameters: {
             query?: never;
@@ -376,6 +513,46 @@ export interface paths {
         };
         /** Get one subject */
         get: operations["getSubject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminology/concepts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look concepts up by code or wording
+         * @description Concepts whose code, display text, or any listed synonym contains `q` (case and spacing aside), by display text. Without `q`, every concept. This only lists what is loaded: it chooses nothing and maps nothing.
+         */
+        get: operations["searchConcepts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminology/systems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coding systems that are loaded
+         * @description Every loaded version of every coding system, with its kind (`local_sample`: codes invented for MedAtlas, standing for no standard; `external_subset`: some of the codes of a standard someone else maintains), its licence note, and how many concepts it holds. Reference data: nothing a model said is in it.
+         */
+        get: operations["listTerminologySystems"];
         put?: never;
         post?: never;
         delete?: never;
@@ -483,6 +660,37 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "failed";
+        };
+        /** ConceptEntryResponse */
+        ConceptEntryResponse: {
+            concept: components["schemas"]["ConceptResponse"];
+            /** Synonyms */
+            synonyms: string[];
+        };
+        /** ConceptPageResponse */
+        ConceptPageResponse: {
+            /** Items */
+            items: components["schemas"]["ConceptEntryResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ConceptResponse */
+        ConceptResponse: {
+            /** Code */
+            code: string;
+            /** Display */
+            display: string;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "condition" | "observation" | "substance" | "unit";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            system: components["schemas"]["SystemRefResponse"];
         };
         /**
          * ConditionFactResponse
@@ -879,6 +1087,209 @@ export interface components {
             version: string;
         };
         /**
+         * MappingDecisionRequest
+         * @description A reviewer's decision about one mapping.
+         */
+        MappingDecisionRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "verify" | "reject" | "reopen";
+            /**
+             * Expected Decision Number
+             * @description The number of the latest decision the reviewer has seen for this mapping (the review item's `decision_number`), or null if it has none. A different number means someone decided meanwhile and the request is refused; the same request sent again after it succeeded is answered with the decision it made.
+             */
+            expected_decision_number?: number | null;
+            /**
+             * Reason
+             * @description Why. Required for a rejection. The reviewer's own words.
+             */
+            reason?: string | null;
+        };
+        /** MappingDecisionResponse */
+        MappingDecisionResponse: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "verify" | "reject" | "reopen";
+            /** Decision Number */
+            decision_number: number;
+            /**
+             * From State
+             * @enum {string}
+             */
+            from_state: "unverified" | "verified" | "rejected";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mapping Id
+             * Format: uuid
+             */
+            mapping_id: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
+            /** Reviewer Label */
+            reviewer_label: string;
+            /**
+             * To State
+             * @enum {string}
+             */
+            to_state: "unverified" | "verified" | "rejected";
+        };
+        /**
+         * MappingDecisionResultResponse
+         * @description The decision recorded and the mapping as it is now.
+         */
+        MappingDecisionResultResponse: {
+            decision: components["schemas"]["MappingDecisionResponse"];
+            mapping: components["schemas"]["MappingResponse"];
+        };
+        /**
+         * MappingHistoryResponse
+         * @description Every decision about a mapping, oldest first.
+         */
+        MappingHistoryResponse: {
+            /** Decisions */
+            decisions: components["schemas"]["MappingDecisionResponse"][];
+        };
+        /** MappingPageResponse */
+        MappingPageResponse: {
+            /** Items */
+            items: components["schemas"]["MappingResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * MappingResponse
+         * @description A fact's wording beside the concept it was matched to. Not a fact, and not a diagnosis.
+         */
+        MappingResponse: {
+            concept: components["schemas"]["ConceptResponse"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Current Revision Number
+             * @description The fact's newest revision. When it is higher than `revision_number`, this mapping was made for earlier words of the fact: it is kept, labelled, and not remade.
+             */
+            current_revision_number: number;
+            /**
+             * Fact Id
+             * Format: uuid
+             */
+            fact_id: string;
+            /**
+             * Fact Type
+             * @enum {string}
+             */
+            fact_type: "condition" | "observation" | "medication_statement";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "condition_text" | "observation_name" | "observation_unit" | "medication_substance";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "exact" | "rule" | "ai_suggested";
+            quantity: components["schemas"]["NormalizedQuantityResponse"] | null;
+            /** Revision Number */
+            revision_number: number;
+            run: components["schemas"]["MappingRunResponse"];
+            /**
+             * Source Text
+             * @description The fact's own wording of that revision, exactly as stored. It is never replaced.
+             */
+            source_text: string;
+            /**
+             * Verification State
+             * @enum {string}
+             */
+            verification_state: "unverified" | "verified" | "rejected";
+        };
+        /**
+         * MappingReviewDetailResponse
+         * @description One mapping with the fact it is about; the quoted words are in `fact.evidence`.
+         */
+        MappingReviewDetailResponse: {
+            /**
+             * Decision Number
+             * @description The number of the latest decision made about this mapping, or null if nobody has decided it. Send it back as `expected_decision_number` when deciding.
+             */
+            decision_number: number | null;
+            document: components["schemas"]["ReviewDocumentResponse"];
+            /** Fact */
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
+            mapping: components["schemas"]["MappingResponse"];
+            prompt: components["schemas"]["ReviewPromptResponse"] | null;
+        };
+        /**
+         * MappingReviewItemResponse
+         * @description A mapping in the review list, with the document its fact is from.
+         *
+         *     The number of the mapping's latest decision is carried here and nowhere on a mapping, as for
+         *     a fact (ADR-0018, D1). `prompt` is set only for a mapping a model suggested: the name and
+         *     version of the prompt its run gave the model, never its text.
+         */
+        MappingReviewItemResponse: {
+            /**
+             * Decision Number
+             * @description The number of the latest decision made about this mapping, or null if nobody has decided it. Send it back as `expected_decision_number` when deciding.
+             */
+            decision_number: number | null;
+            document: components["schemas"]["ReviewDocumentResponse"];
+            mapping: components["schemas"]["MappingResponse"];
+            prompt: components["schemas"]["ReviewPromptResponse"] | null;
+        };
+        /** MappingReviewPageResponse */
+        MappingReviewPageResponse: {
+            /** Items */
+            items: components["schemas"]["MappingReviewItemResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** MappingRunResponse */
+        MappingRunResponse: {
+            /** Component Name */
+            component_name: string;
+            /** Component Version */
+            component_version: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Model */
+            model: string | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /**
          * MedicationRevisionContent
          * @description A medication statement as the document makes it; a status comes with its words.
          */
@@ -994,6 +1405,31 @@ export interface components {
              * @enum {string}
              */
             verification_state: "unverified" | "verified" | "corrected" | "rejected";
+        };
+        /**
+         * NormalizedQuantityResponse
+         * @description A stated number in the canonical unit of its dimension: computed on reading, never stored.
+         *
+         *     It exists only for a unit mapping whose unit has a conversion in the documented table, and it
+         *     is exactly as reliable as that mapping (an unverified mapping gives an unverified conversion).
+         *     A mapping a reviewer rejected has none. `source_value` and `source_unit` are what `value` and
+         *     `unit` were computed from: the stated number and the code of the unit it was mapped to.
+         */
+        NormalizedQuantityResponse: {
+            /**
+             * Source Unit
+             * @description The code of the unit concept the stated unit was mapped to (UCUM).
+             */
+            source_unit: string;
+            /**
+             * Source Value
+             * @description The number the document states, as a plain decimal.
+             */
+            source_value: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string;
         };
         /**
          * ObservationFactResponse
@@ -1198,7 +1634,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "parse" | "extract";
+            stage: "parse" | "extract" | "normalize";
             /** Started At */
             started_at: string | null;
             /**
@@ -1360,6 +1796,20 @@ export interface components {
             /** Synthetic Batch Id */
             synthetic_batch_id: string | null;
         };
+        /** SystemRefResponse */
+        SystemRefResponse: {
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "local_sample" | "external_subset";
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+        };
         /**
          * TemporalDateResponse
          * @description A clinical date with its precision: `{"value": "2024-03", "precision": "month"}`.
@@ -1405,6 +1855,39 @@ export interface components {
             /** Resolver Version */
             resolver_version: string;
             start: components["schemas"]["TemporalDateResponse"] | null;
+        };
+        /** TerminologySystemListResponse */
+        TerminologySystemListResponse: {
+            /** Items */
+            items: components["schemas"]["TerminologySystemResponse"][];
+        };
+        /** TerminologySystemResponse */
+        TerminologySystemResponse: {
+            /** Code */
+            code: string;
+            /** Concept Count */
+            concept_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "local_sample" | "external_subset";
+            /** License Note */
+            license_note: string;
+            /**
+             * Loaded At
+             * Format: date-time
+             */
+            loaded_at: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
         };
     };
     responses: never;
@@ -1979,6 +2462,120 @@ export interface operations {
             };
         };
     };
+    listDocumentVersionMappings: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                /** @description Also list rejected mappings and those of rejected facts */
+                include_rejected?: boolean;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingPageResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startDocumentVersionNormalization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Already normalized */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     startDocumentVersionParse: {
         parameters: {
             query?: never;
@@ -2216,6 +2813,46 @@ export interface operations {
             };
         };
     };
+    listFactMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingResponse"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -2245,11 +2882,113 @@ export interface operations {
             };
         };
     };
+    decideMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mapping_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MappingDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description The same decision, made earlier */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingDecisionResultResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingDecisionResultResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMappingHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mapping_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingHistoryResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listProcessingRuns: {
         parameters: {
             query?: {
                 document_version_id?: string | null;
-                stage?: ("parse" | "extract") | null;
+                stage?: ("parse" | "extract" | "normalize") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -2395,6 +3134,82 @@ export interface operations {
             };
         };
     };
+    listMappingsForReview: {
+        parameters: {
+            query?: {
+                /** @description The state to list */
+                state?: "unverified" | "verified" | "rejected";
+                /** @description Only mappings of this wording */
+                field?: ("condition_text" | "observation_name" | "observation_unit" | "medication_substance") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingReviewPageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMappingForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mapping_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingReviewDetailResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listSubjects: {
         parameters: {
             query?: {
@@ -2487,6 +3302,73 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchConcepts: {
+        parameters: {
+            query?: {
+                /** @description Text to look for */
+                q?: string | null;
+                /** @description Only concepts of this domain */
+                domain?: ("condition" | "observation" | "substance" | "unit") | null;
+                /** @description Only concepts of the system with this code */
+                system?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptPageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listTerminologySystems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminologySystemListResponse"];
                 };
             };
             /** @description Unprocessable Content */

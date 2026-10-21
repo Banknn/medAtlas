@@ -1,6 +1,7 @@
 import { useParams } from "react-router";
 import { VersionViewer } from "@/modules/documents/VersionViewer";
 import { VersionFacts } from "@/modules/facts/VersionFacts";
+import { VersionMappings } from "@/modules/terminology/VersionMappings";
 
 export function DocumentVersionPage() {
   const { documentId = "", versionId = "" } = useParams();
@@ -9,7 +10,10 @@ export function DocumentVersionPage() {
       documentId={documentId}
       versionId={versionId}
       afterParse={({ parsed }) => (
-        <VersionFacts documentId={documentId} versionId={versionId} parsed={parsed} />
+        <>
+          <VersionFacts documentId={documentId} versionId={versionId} parsed={parsed} />
+          <VersionMappings documentId={documentId} versionId={versionId} />
+        </>
       )}
     />
   );

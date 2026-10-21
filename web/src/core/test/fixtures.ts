@@ -309,3 +309,84 @@ export function medicationFact(
     ...overrides,
   } satisfies Schemas["MedicationStatementFactResponse"];
 }
+
+/** A normalization run that finished, with the counts it reports. */
+export function normalizationRun(overrides: Partial<Schemas["ProcessingRunResponse"]> = {}) {
+  return processingRun({
+    id: "n-1",
+    stage: "normalize",
+    component_name: "normalize_terms",
+    component_version: "1",
+    parent_run_id: null,
+    provider: "replay",
+    model: "recorded-model-1",
+    proposals_accepted: 4,
+    proposals_corroborated: 0,
+    proposals_rejected: 0,
+    ...overrides,
+  });
+}
+
+/** A concept of the local sample system (codes invented for MedAtlas, standing for no standard). */
+export function concept(overrides: Partial<Schemas["ConceptResponse"]> = {}) {
+  return {
+    id: "c-1",
+    system: {
+      code: "medatlas-sample",
+      version: "1",
+      name: "MedAtlas sample concepts (local, not a standard)",
+      kind: "local_sample" as const,
+    },
+    code: "COND-T2DM",
+    display: "Type 2 diabetes mellitus",
+    domain: "condition" as const,
+    ...overrides,
+  } satisfies Schemas["ConceptResponse"];
+}
+
+/** A mapping of a condition's wording to the sample concept, found by the same words, unverified. */
+export function mapping(overrides: Partial<Schemas["MappingResponse"]> = {}) {
+  return {
+    id: "m-1",
+    fact_id: "f-1",
+    fact_type: "condition" as const,
+    revision_number: 1,
+    field: "condition_text" as const,
+    source_text: "type 2 diabetes mellitus",
+    concept: concept(),
+    method: "exact" as const,
+    verification_state: "unverified" as const,
+    created_at: "2026-10-20T09:05:00Z",
+    run: {
+      run_id: "n-1",
+      component_name: "normalize_terms",
+      component_version: "1",
+      provider: "replay",
+      model: "recorded-model-1",
+      finished_at: "2026-10-20T09:05:00Z",
+    },
+    quantity: null as Schemas["MappingResponse"]["quantity"],
+    current_revision_number: 1,
+    ...overrides,
+  } satisfies Schemas["MappingResponse"];
+}
+
+export function terminologySystem(overrides: Partial<Schemas["TerminologySystemResponse"]> = {}) {
+  return {
+    id: "sys-1",
+    code: "medatlas-sample",
+    version: "1",
+    name: "MedAtlas sample concepts (local, not a standard)",
+    kind: "local_sample" as const,
+    license_note: "Invented for MedAtlas demonstration and tests; it stands for no standard.",
+    loaded_at: "2026-10-20T08:00:00Z",
+    concept_count: 47,
+    ...overrides,
+  } satisfies Schemas["TerminologySystemResponse"];
+}
+
+export function conceptEntry(
+  overrides: Partial<Schemas["ConceptEntryResponse"]> = {},
+): Schemas["ConceptEntryResponse"] {
+  return { concept: concept(), synonyms: ["T2DM", "type 2 diabetes"], ...overrides };
+}

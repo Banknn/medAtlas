@@ -49,6 +49,10 @@ describe("AppShell", () => {
       "/subjects",
     );
     expect(within(nav).getByRole("link", { name: "Review" })).toHaveAttribute("href", "/review");
+    expect(within(nav).getByRole("link", { name: "Terminology" })).toHaveAttribute(
+      "href",
+      "/terminology",
+    );
     expect(within(nav).getByRole("link", { name: "System status" })).toHaveAttribute("href", "/");
   });
 
@@ -122,6 +126,7 @@ describe("AppShell", () => {
         "/documents",
       );
       expect(within(nav).getByRole("link", { name: "บุคคล" })).toBeInTheDocument();
+      expect(within(nav).getByRole("link", { name: "ศัพท์และรหัส" })).toBeInTheDocument();
       expect(within(nav).getByRole("link", { name: "สถานะระบบ" })).toBeInTheDocument();
       expect(screen.getByRole("banner")).toHaveTextContent("ข้อมูลสังเคราะห์เท่านั้น");
       expect(screen.getByRole("contentinfo")).toHaveTextContent("ไม่ใช่เครื่องมือทางคลินิก");
