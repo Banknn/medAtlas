@@ -7,14 +7,15 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M6):** `app_user`,
+Entities are introduced by the milestone that needs them. **Implemented so far (M7):** `app_user`,
 `synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
 `processing_run` and `segment` (M3), `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
 `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4), `ai_invocation_rejection`, `fact`, `fact_revision`,
 `fact_condition`, `source_span`, and `evidence_link` (M5a), and `fact_observation`, `fact_medication_statement`, and
 `fact_temporal` (M5b), plus the optional document date on `document_version` (M5b), and `verification_decision` (M6) with the
-changes it made to `fact` and `fact_revision`. Where building an entity refined this
-model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, or **(M6)** note. Everything else here is
+changes it made to `fact` and `fact_revision`, and `terminology_system`, `concept`, `concept_term`, and `concept_mapping` (M7) with the
+second target it gave `verification_decision` and the stage it gave `processing_run`. Where building an entity refined this
+model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, **(M6)**, or **(M7)** note. Everything else here is
 still design only.
 
 ---
@@ -85,8 +86,8 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 | `processing` | `processing_run` |
 | `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload`, `ai_invocation_rejection` (M5a) |
 | `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a, M5b, and M6 built all but `fact_relation`); M6 adds the reviewer's revisions to `fact_revision` and `last_decision_number` to `fact` |
-| `terminology` | `terminology_system`, `concept`, `concept_mapping` |
-| `verification` | `verification_decision` (M6) |
+| `terminology` | `terminology_system`, `concept`, `concept_term` (M7), `concept_mapping` |
+| `verification` | `verification_decision` (M6; M7 gave it a second target, a mapping) |
 | `search` | `text_chunk`, `embedding` |
 | `research` | `ai_interpretation`, interpretation claims, `information_gap`, agent step/tool-call records |
 | `evaluation` | `eval_dataset`, `eval_case`, `eval_run`, `eval_result`, `experiment` |
@@ -669,6 +670,36 @@ never replaced by the concept's display text.
 **Rule.** A mapping may only reference a concept that exists in the loaded terminology. An AI-suggested
 code that is not present is discarded and logged as a validation failure.
 
+**Implemented (M7, [ADR-0020](adr/0020-terminology-and-normalization.md), written as Proposed 2026-10-20; [`TERMINOLOGY.md`](TERMINOLOGY.md)).**
+Migration 0016. Smaller than the sketch above in one way (a mapping is not corrected, so its states are `unverified`, `verified`, and
+`rejected`, and the method `human` does not exist) and one table larger (`concept_term`).
+- `terminology_system (code, version, name, kind, license_note, content_hash, loaded_at)`, unique by `(code, version)`. `kind` is
+  `local_sample` (codes invented for MedAtlas, standing for no standard) or `external_subset`. One row is one loaded version; a file
+  with the same code and version and different content is refused, so loading is idempotent and a change is a new version.
+- `concept (system, code, display, domain)` with `domain` in `condition`, `observation`, `substance`, `unit`; unique by `(system,
+  code)`. Concepts are loaded from a file by a person and never created by a model.
+- `concept_term (system, domain, normalized_term, concept, kind, term)`: a concept's display text, its code, and its listed
+  synonyms, each with the form it is compared by (`terms.py`). The primary key is `(system, domain, normalized_term)`, so in one
+  system and kind a normalized term names **one** concept and a match is never a choice. A foreign key carries the concept's system
+  and domain, so a term cannot name a concept of another. The three reference tables refuse update and delete.
+- `concept_mapping (fact, revision, field, concept, method, run, state, last decision)`. `field` is `condition_text`,
+  `observation_name`, `observation_unit`, or `medication_substance`; two generated columns (the fact type and the concept's domain,
+  both functions of the field) let **composite foreign keys** demand a revision of a fact of the field's kind, a concept of the
+  field's domain, and a run of stage `normalize`. A trigger requires the run to be a normalization of the version the fact comes from.
+  Unique by `(fact, revision, field)`: asking again is idempotent. `method` is `exact`, `rule`, or `ai_suggested`. A mapping may change
+  only in `verification_state` and `last_decision_number` (a guard that compares whole rows, as for `fact`) and is never deleted.
+  Its state follows its latest decision by the same composite foreign key and deferred check as a fact's; it starts `unverified`
+  and `fact`'s rows are untouched. The fact's own wording stays in `fact_condition`, `fact_observation`, and
+  `fact_medication_statement`; a mapping is read beside it by a read-only join, never copied into it, and **no fact response carries one**.
+- Matching and the catalog a model is shown use **only the latest loaded version of each system**, so two versions cannot make every
+  wording ambiguous. The comparison, the ambiguity rule, and the model's list are described in `TERMINOLOGY.md` and ADR-0020.
+- A converted unit value is **not stored**: it is a pure function of the fact's stated number and the mapped UCUM unit, computed on
+  reading (rule 6 of 3.6). It is read with what it was computed from (the stated number and the unit code), and it is not computed for a
+  mapping that is `rejected`.
+- A mapping stays attached to the revision it was made for (ADR-0020 D2): reads carry the fact's newest revision beside it, so an earlier
+  one can be told from a current one. Because a mapping is unique per `(fact, revision, field)` and a rejected one is still a mapping, a
+  wording whose mapping was rejected is not mapped again at that revision; a new revision of the fact is the way to a new mapping.
+
 ### 3.13 `verification_decision`
 
 **Purpose.** An auditable human action on a fact, mapping, or document attribute.
@@ -693,6 +724,14 @@ the decision is about: the current one, or for a correction the one it created. 
 The reviewer is the local user until authentication exists (M19). **Reviewer feedback** is read from here: `python -m medatlas
 review export` writes the facts a person settled as labelled cases to a new JSON file (no evaluation table is written; see
 `docs/EVALUATION.md`).
+
+**Implemented (M7).** The target of a decision is a fact **or a mapping**: `fact_id` and `concept_mapping_id` are both nullable and a
+check (and the insert trigger) requires exactly one; `revision_number` is for a fact only. Numbering is per target (`UNIQUE
+(concept_mapping_id, decision_number)`), a mapping decision starts from the mapping's state, and a mapping points at its latest
+decision by the composite key `(id, last_decision_number, verification_state)` and a deferred check, as a fact does. A check refuses
+the decision `correct` for a mapping: choosing another concept is not built (ADR-0020, D1), so a mapping is verified, rejected, or
+reopened. The fact decisions of migration 0015 are unchanged and a populated 0015 database upgrades without changing a row
+(`tests/db/test_terminology_upgrade.py`).
 
 ### 3.14 `processing_run`
 
@@ -742,6 +781,16 @@ new one. The lease is measured from `coalesce(heartbeat_at, started_at)` (ADR-00
 a version that M5a extracted under `extract_conditions` is a new run beside the old one (the unique key of a live run
 includes the component). No column, stage, or error code was added. A run queued under the old component and not yet started
 fails `component_unavailable` and is asked for again.
+
+**Implemented (M7).** Stage `normalize` is added (migration 0016). Like `extract` it names the prompt version, provider, and model it
+used (the identity check now covers both stages) and it carries the validation summary; unlike `extract` it reads no parse, so it has
+no parent run. Its component is `normalize_terms`, and the **component version carries a digest of the terminology in use and a digest of
+the wordings the run would read** (`1-`, twelve hexadecimal digits, `-`, twelve more: 27 characters of the 32 the column allows), so the
+same request with the same terminology and facts is one run, and a request after a system has been loaded, or after a fact was corrected or a
+rejected one reopened, is a new one. The summary columns keep their names: `proposals_accepted` is the mappings it made, `proposals_corroborated`
+those that already existed when it committed, and `proposals_rejected` the model's matches that were discarded; the rejections are in
+`ai_invocation_rejection` by position and reason code (`unknown_item`, `duplicate_item`, `incomplete_concept`, `concept_not_found`).
+No error code was added.
 
 ### 3.15 `ai_invocation` and `prompt_version`
 
@@ -925,7 +974,8 @@ role changes). Introduced with authentication; not required earlier.
    key, and a test tries every route.)*
 4. **Default views are conservative.** Default queries and UI exclude `rejected` facts and clearly mark
    `unverified`, `hedged`, and `inferred` ones. *(M6: the facts of a version leave out rejected facts unless
-   `include_rejected` is set; the review lists and a read by id show them.)*
+   `include_rejected` is set; the review lists and a read by id show them. M7: the mappings of a version leave out rejected mappings
+   and those of rejected facts the same way.)*
 5. **State combinations** are constrained. For example `rejected` cannot also be the current revision
    of a `verified` fact; `human_entered` facts start `unverified` and are verified only by a user other
    than `entered_by` (3.6).
@@ -947,7 +997,7 @@ Document subject:  unassigned ─(assign)▶ assigned ─(reassign, only before 
 Document version:  ingested ─(immutable)
 Segments:          written by parse run ─(immutable; superseded by newer parse runs)
 Fact:              (validated proposal) ─▶ unverified ─▶ verified | corrected | rejected   (revisions append)
-Mapping/relation:  unverified ─▶ verified | corrected | rejected   (same vocabulary as facts)
+Mapping/relation:  unverified ─▶ verified | corrected | rejected   (same vocabulary as facts; M7's mapping is never `corrected`)
 Any reviewed item: verified | corrected | rejected ─(reopen)─▶ unverified
 Interpretation:    generated ─(immutable)
 Information gap:   open ─▶ resolved | acknowledged
@@ -959,15 +1009,15 @@ Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
 ## 6. Deferred / Open Items
 
 - `verification_decision.target` can point at several entity kinds; use separate nullable FKs with a
-  check (as for `evidence_link`) rather than a polymorphic pair. (M6 built the fact target only, as a plain foreign key; M7 adds
-  the mapping target by migration.)
+  check (as for `evidence_link`) rather than a polymorphic pair. (M6 built the fact target only, as a plain foreign key; **M7 added
+  the mapping target by migration 0016, exactly so**; M14's relations will add theirs.)
 - `information_gap.subject` is required but a cross-subject research question has no single subject;
   allow a null subject linked to the interpretation instead.
 - Exact schema of typed fact detail and revision storage (fact milestone).
 - Automatic subject suggestion for unassigned documents, and a "move and re-derive" workflow for wrongly
   assigned documents (both unscheduled; see 3.2a).
 - Whether verification of document-level attributes uses `verification_decision` or `audit_event`.
-- Terminology systems chosen and loaded (normalization milestone).
+- Which real coding systems are loaded beyond the local sample and the unit subset (M7 chose none; ADR-0020, D5).
 - Knowledge graph representation: begins as relational edges derived from facts and evidence; a
   dedicated store requires an ADR.
 - Retention and deletion policy for derived chunks and embeddings (rebuildable; raw model I/O is decided

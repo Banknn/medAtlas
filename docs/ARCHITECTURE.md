@@ -6,7 +6,7 @@ engineering rules are in [`/AGENTS.md`](../AGENTS.md).
 
 **Status:** a design that is implemented one milestone at a time. M1 (foundation), M2 (document
 ingestion), M3 (parsing and processing runs), M4 (the AI foundation and evaluation harness), M5a (condition extraction),
-M5b (observations, medication statements, and their time), and M6 (human verification) are implemented; everything else described here is still a plan. What exists is in
+M5b (observations, medication statements, and their time), M6 (human verification), and M7 (terminology and normalization) are implemented; everything else described here is still a plan. What exists is in
 [`milestones/`](milestones/). Modules, tables, and endpoints are created **only at the milestone that needs
 them** (AGENTS.md §3). Where this document names a technology as a "default", it is a proposal that must be
 confirmed by an ADR before use.
@@ -110,10 +110,10 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `document` | Documents, subject-assignment history, versions, stored blobs, parsed segments and source locations | Includes the deterministic parse stage. M2 implemented documents, assignment history, versions, and blob storage; M3 added the parsers, segments, and the parse endpoints ([`PARSING.md`](PARSING.md)); M5b added the optional document date a person records when uploading a version (the only anchor for relative times). |
 | `processing` | Processing runs, job queue, worker loop, stage orchestration | Generic; knows nothing about medicine or documents. **Implemented in M3** ([ADR-0013](adr/0013-processing-runs-and-the-worker.md)): the run and its lifecycle, the claim, bounded retry, and the worker loop. It is handed a handler per stage by the entry point; a test checks that it imports only `platform`. |
 | `ai` | Model-provider interface, prompt registry, AI invocation records, structured-output helpers | The only module that talks to model providers. **Implemented in M4** ([ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md)): `type/ client/ repo/ service/`, no controller (nothing in the API calls a model), depends only on `platform` (a test enforces it). Only the offline fake and replay providers exist; no real provider is chosen. |
-| `extraction` | Extraction pipelines that turn segments into fact proposals | Calls `ai`, validates, hands to `fact`. **Implemented in M5a** ([`EXTRACTION.md`](EXTRACTION.md)) for conditions and **extended in M5b** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md), accepted 2026-10-15) to observations, medication statements, and their time: the combined prompt `extract_facts`, input selection, quote location, per-proposal validation, the deterministic temporal resolver, the two-phase `extract` stage, the golden evaluation, and `POST .../versions/{id}/extract` (see section 4). It imports no `subject` code (a test checks the allowed modules), so it names the three date precisions itself. |
+| `extraction` | Extraction pipelines that turn segments into fact proposals; the `normalize` stage (M7) | Calls `ai`, validates, hands to `fact`. **Implemented in M5a** ([`EXTRACTION.md`](EXTRACTION.md)) for conditions and **extended in M5b** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md), accepted 2026-10-15) to observations, medication statements, and their time: the combined prompt `extract_facts`, input selection, quote location, per-proposal validation, the deterministic temporal resolver, the two-phase `extract` stage, the golden evaluation, and `POST .../versions/{id}/extract` (see section 4). It imports no `subject` code (a test checks the allowed modules), so it names the three date precisions itself. **The `normalize` stage lives here too (M7)**: it reads a version's wordings from `fact`, matches them through `terminology`, asks a model about what is left with a prompt authored here (`suggest_concepts`), validates the answer against the list the model was shown, and hands the mappings to `terminology`; `POST .../versions/{id}/normalize` is its endpoint. |
 | `fact` | Facts, revisions, evidence links, assertions, temporal context | Central domain module. **Implemented in M5a for condition facts** ([ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md)) and **extended in M5b** to observations and medication statements with their time (`fact_observation`, `fact_medication_statement`, `fact_temporal`; ADR-0017, accepted 2026-10-15): the read endpoints (a fact is one of three kinds, told apart by its type), the check `document` asks before a reassignment. **Extended in M6** ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), accepted 2026-10-20): it holds the steps a decision asks of it (lock the fact, write a reviewer's revision, move the fact onto the decision just recorded), the review queries, and the revision history. It has no endpoint that changes a fact: a fact is changed only by a decision, through `verification`. |
-| `terminology` | Terminology systems, concepts, mappings, normalization | |
-| `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. **Implemented in M6** ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), accepted 2026-10-20): `type/ repo/ service/ controller/`. The service decides what is allowed (the move table, the reason rule, the expected decision number) and records the decision and the fact's new state in one transaction; the database refuses every combination the code gets wrong (migration 0015). The review list is served from `fact`'s queries, not a second copy of them. It depends only on `fact` and `platform`, plus the name of a document type in a response type (a test checks this); no module depends on it. Also `feedback_service`, behind `python -m medatlas review export`. |
+| `terminology` | Terminology systems, concepts, their terms, mappings | **Implemented in M7** ([ADR-0020](adr/0020-terminology-and-normalization.md), `Proposed`; [`TERMINOLOGY.md`](TERMINOLOGY.md)): `type/ repo/ service/ controller/`. It loads coding systems from files (the loader is idempotent and append-only), compares a wording with their terms, stores and reads mappings, serves the lookup and the version's mappings, converts a unit's number on reading, and gives the `verification` service the two steps a decision about a mapping asks of it. It calls no model and imports only `platform` and the fact *types* (a test checks both). Its reads of mappings join the fact and document tables read-only, documented in the repo. |
+| `verification` | Review queue, verification decisions | Writes decisions; changes fact state via `fact` service. **Implemented in M6** ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md), accepted 2026-10-20): `type/ repo/ service/ controller/`. The service decides what is allowed (the move table, the reason rule, the expected decision number) and records the decision and the fact's new state in one transaction; the database refuses every combination the code gets wrong (migration 0015). The review list is served from `fact`'s queries, not a second copy of them. It depends only on `fact` and `platform`, plus the name of a document type in a response type (a test checks this); no module depends on it. **Extended in M7**: a decision may be about a mapping, through `terminology` (the same moves without `correct`, `mapping_decision_service`), so it also depends on `terminology`. Also `feedback_service`, behind `python -m medatlas review export`. |
 | `search` | Text chunks, keyword index, embeddings, retrieval | |
 | `research` | Grounded question answering, AI interpretations | Consumes `search`, `ai`, `fact`. |
 | `timeline` | Read-side assembly of facts over time | Mostly queries; likely no write tables. |
@@ -130,14 +130,14 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   clearly named read-only query in the consuming module, documented as such.)
 - Types may be imported across modules. Types hold no I/O.
 - Expected direction (an arrow means "may call the service of"):
-  - `extraction` → `ai`, `document`, `fact`, `terminology`
-  - `verification` → `fact` (and `terminology` for mappings); M6 built the first (checked by a test, which also checks that no module imports `verification`)
+  - `extraction` → `ai`, `document`, `fact`, `terminology` (M7 built the last; a test checks the set)
+  - `verification` → `fact` and `terminology` (checked by a test, which also checks that no module imports `verification`)
   - `search` → `ai` (embeddings), `document`
   - `research` → `search`, `ai`, `fact`
   - `timeline` → `fact`
   - `evaluation` → `extraction`, `research`, `search` (runs them; never writes production fact views)
   - `fact`, `document`, `terminology`, `subject`, `user` depend only on `platform` (and on each other's
-    types and ids). **One exception, added in M5a:** `document`'s assignment service asks `fact` whether any
+    types and ids; `terminology` takes the names of a fact's mappable fields from the `fact` types, and a test limits it to that). **One exception, added in M5a:** `document`'s assignment service asks `fact` whether any
     fact cites a document before it may be reassigned (ADR-0005). `fact` imports nothing from `document`, so
     there is no cycle, and a test limits the exception to that one file.
   - `ai` depends only on `platform`
@@ -209,6 +209,21 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   and neither is on a fact, so a fact's own JSON is not changed by them (ADR-0018, D1 and D2, accepted 2026-10-20; ADR-0017's promise
   about a condition's JSON stands).
   Every response that carries a reviewer's words is `private, no-store`, and a reviewer's words never appear in an error or a log.
+- **Terminology and mappings (M7, ADR-0020):** `GET /terminology/systems` lists the loaded coding systems (kind, licence note, size) and
+  `GET /terminology/concepts` looks concepts up by code, name, or synonym (paged). `POST .../versions/{v}/normalize` queues a
+  `normalize` run (`202`, or `200` for one already done) and is refused with `terminology_not_loaded`, `subject_required`, or
+  `facts_required` (`409`), or `provider_not_configured` (`503`). `GET .../versions/{v}/mappings` lists a version's mappings in fact
+  order, each with the fact's own wording (`source_text`), the concept and its system, the method, the state, the run, and, for a unit
+  mapping that converts, `quantity` (computed on reading, never stored, with the `source_value` and `source_unit` it was computed from, and
+  absent for a mapping a reviewer rejected), and `current_revision_number` (the fact's newest revision, so an earlier-revision mapping can be told
+  from a current one); rejected mappings and those of rejected facts are left out
+  unless `include_rejected`. `GET /facts/{id}/mappings` lists a fact's mappings across revisions. `GET /review/mappings` (the
+  `unverified` list is the mapping review queue: a model's suggestions first, then synonym matches, then exact matches) and `GET
+  /review/mappings/{id}` (with the fact and its evidence, **the number of the latest decision**, and for a model's suggestion the prompt's
+  name and version) serve the review; `POST /mappings/{id}/decisions` (`verify`, `reject`, `reopen`, with `expected_decision_number`, the
+  same conflict and repeat rules as a fact's) and `GET /mappings/{id}/history` record and show decisions. **No fact schema changed**,
+  and a mapping, like a fact, carries no decision number: that is on the review item only. Responses that carry a wording are
+  `private, no-store`.
 - **Document date (M5b):** the upload endpoints (`POST /documents` and `POST /documents/{d}/versions`) take an optional
   `document_date` and `document_date_precision`; versions return it as a `{value, precision}` date or `null`. It is the
   date a person records, never verified and never inferred, and a version keeps the date it was inserted with.
@@ -267,6 +282,10 @@ Rules:
   time, and how it was found) is in `components/fact/`, because two modules show facts (`facts` for a version, `verification`
   for review) and modules do not import each other; the verification state badge is one of the four states, each with its own
   icon and word.
+- **Terminology screens (M7)** are one module, `web/modules/terminology`: the matching panel and the version's mappings (composed on the
+  version page beside the facts), the mapping review workspace, and the concept lookup. It does not import the `facts` or
+  `verification` modules; it shows the fact through the shared `components/fact/` display, and it has its own, smaller decision panel
+  because a mapping has no correction.
 - **i18n and formatting are in `core/`.** No component formats dates, numbers, or units itself and no
   user-visible string is hardcoded outside the translation layer. The UI is available in Thai (the default)
   and English, switched in the header and remembered in the browser; both translation files must have
@@ -340,7 +359,7 @@ parse  ->  extract  ->  normalize  ->  (verification queue)
 | `parse` | Yes | Segments with text and locations for one document version |
 | `chunk` | Yes | Retrieval chunks derived from segments |
 | `extract` | AI-assisted | Fact proposals with evidence spans (validated; see AI-ARCHITECTURE) |
-| `normalize` | Mostly deterministic | Concept mappings; AI may suggest candidates, never assign unverified codes |
+| `normalize` | Mostly deterministic | Concept mappings; AI may suggest candidates, never assign unverified codes. **Implemented in M7** ([`TERMINOLOGY.md`](TERMINOLOGY.md)): rules first, a model only for what they leave, a code outside the list it was shown discarded and counted |
 | `embed` | Model call | Vectors for chunks (only when search milestone needs it) |
 
 Parsing is re-runnable: a new parser version produces a new set of segments for the same version; old
@@ -358,7 +377,7 @@ transactions, calls the model, validates, and keeps the proposals in memory, sen
 step so that the ten minutes measure silence rather than total time), and `commit` runs inside the worker's
 transaction, which also marks the run `succeeded`. Output and success still commit together or not at all.
 `parse` stays a single-phase handler. The entry point (`__main__`) builds the configured provider and hands the
-worker the `extract` stage; `processing` still imports nothing but `platform`.
+worker the `extract` and (M7) `normalize` stages; `processing` still imports nothing but `platform`.
 
 ### 6.3 AI processing flow
 

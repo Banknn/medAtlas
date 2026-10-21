@@ -4,7 +4,7 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M6 (Human Verification) is complete.** You can create
+Status: **M7 (Terminology & Normalization) is complete.** You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
 into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations), and
@@ -15,8 +15,12 @@ fact beside the paragraph it points to, and a reviewer can verify it, correct it
 reject it (it is kept for the record and left out of the usual lists), or reopen an earlier decision, with every decision and
 reason kept. Verified means a reviewer confirmed the fact against the document; it never means the statement is true. A
 medication statement is information from a document, never an order, and the application never diagnoses or advises. Nothing
-is ever verified automatically. By default the "model" is an offline replay of recorded sample answers; a real
-model (the Anthropic API) is optional and sends the document text off this machine, so use it only with synthetic
+is ever verified automatically. Once terminology is loaded (`make terminology`), the words of those facts can also be **matched to
+concepts** of a coding system: the same words, or a synonym the loaded file lists, are matched without a model, and a model is asked only
+about what is left and may choose only from the concepts it is shown. A match is an unverified suggestion beside the fact's own words
+(which never change), and a person verifies or rejects it on the **Terminology** pages; the sample codes are invented for MedAtlas and
+stand for no standard. By default the "model" is an offline replay of recorded sample answers; a real
+model (the Anthropic API) is optional and sends the document text (for matching, the words of facts) off this machine, so use it only with synthetic
 documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
@@ -30,8 +34,9 @@ documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/
 | [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) | Conceptual data model |
 | [`docs/PARSING.md`](docs/PARSING.md) | How a document becomes sections and paragraphs: segment kinds, paths, parsers |
 | [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained, and the provider interface |
+| [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) | How the words of facts are matched to concepts: the terminology files and loader, the matching rules, the model's part and its checks, units and conversions, review, limitations |
 | [`docs/EXTRACTION.md`](docs/EXTRACTION.md) | How facts (conditions, observations, medication statements) and their times are extracted, validated, and stored; the golden evaluation; limitations |
-| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval`, `make eval-extraction` |
+| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval`, `make eval-extraction`, `make eval-mapping` |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestone plan |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
 | [`docs/milestones/`](docs/milestones/) | What each completed milestone delivered |
@@ -39,7 +44,7 @@ documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/
 ## Repository layout
 
 ```text
-backend/    Python API and worker (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/ (synthetic documents, the evaluation dataset, recorded AI answers), tests/
+backend/    Python API and worker (src/medatlas/<module>/{type,repo,service,controller}), migrations/, fixtures/ (synthetic documents, terminology files, the evaluation datasets, recorded AI answers), tests/
 web/        TypeScript app (src/{core,components,modules,pages})
 openapi/    the committed API contract (generated from the backend)
 scripts/    db.sh: the project-local PostgreSQL
@@ -62,6 +67,7 @@ make setup               # install backend and web dependencies
 make db-start            # create and start the project-local PostgreSQL (127.0.0.1:54329)
 make migrate             # apply database migrations
 make seed                # optional: load a small set of hand-authored synthetic documents
+make terminology         # optional: load the sample concepts and the unit subset, so terms can be matched
 ```
 
 Then, in three terminals:
@@ -75,15 +81,17 @@ make web                 # web app on http://127.0.0.1:5173
 If you already have a development database from an earlier milestone, run `make migrate` again: M5a adds the fact
 tables and new columns on the run and AI-call tables (migrations 0010 to 0012), M5b adds the document date and the
 observation, medication statement, and time tables (migrations 0013 and 0014), M6 adds the verification decisions and
-lets a fact's state follow them (migration 0015), and the **System status** page reports
+lets a fact's state follow them (migration 0015), M7 adds the coding systems, concepts, and mappings and lets a decision be about a
+mapping (migration 0016), and the **System status** page reports
 the schema as out of date until you do. Existing versions have no document date (a version is immutable), and existing
 facts are not changed: each stays unverified until a person decides.
 
 Open <http://127.0.0.1:5173>. The interface is in Thai by default; the **TH / EN** switch in the header changes
 it and the choice is remembered in the browser. **Documents** and **Subjects** are the working pages; open a
 document and press **Read** on a version to parse and read it, then **Extract facts** to list the conditions, measurements, and
-medication statements it mentions (the worker must be running; the document needs a subject), and open **Review** to verify,
-correct, or reject what was found. The **System status**
+medication statements it mentions (the worker must be running; the document needs a subject), open **Review** to verify,
+correct, or reject what was found. On the version page, **Match terms** then matches their words to concepts (loaded with `make
+terminology`), and **Terminology** is where to look concepts up and review the matches. The **System status**
 page asks the API for `GET /api/v1/health`, which reports whether the database is reachable and migrations
 are applied. You can call the API directly:
 
@@ -99,6 +107,10 @@ curl "http://127.0.0.1:8000/api/v1/review/facts?state=unverified"               
 curl -X POST -H 'Content-Type: application/json' -d '{"decision":"verify","expected_decision_number":null}' \
      http://127.0.0.1:8000/api/v1/facts/<fact-id>/decisions                                      # one decision (verify, correct, reject, reopen)
 curl http://127.0.0.1:8000/api/v1/facts/<fact-id>/history                                        # every decision and revision of a fact
+curl -X POST http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/normalize  # 202: queued (needs facts and loaded terminology)
+curl http://127.0.0.1:8000/api/v1/documents/<document-id>/versions/<version-id>/mappings         # the words of the facts, each beside its concept
+curl "http://127.0.0.1:8000/api/v1/terminology/concepts?q=blood"                                  # look concepts up
+curl "http://127.0.0.1:8000/api/v1/review/mappings?state=unverified"                              # the mapping review queue
 ```
 
 Developer commands for the AI layer (they need a migrated database; details in
@@ -128,9 +140,11 @@ Stop the database with `make db-stop`. `make db-reset` destroys and recreates it
 | `make lint` | Lint, format check, and type check |
 | `make migrate` | Apply pending migrations |
 | `make seed` | Load the synthetic fixtures in `backend/fixtures/synthetic/` (safe to repeat; run `make migrate` first) |
-| `make worker` | Run the worker that executes queued processing runs (parsing, extraction); Ctrl-C finishes the current run and stops |
+| `make terminology` | Load the sample concepts and the unit subset in `backend/fixtures/terminology/` (safe to repeat; run `make migrate` first) |
+| `make worker` | Run the worker that executes queued processing runs (parsing, extraction, matching terms); Ctrl-C finishes the current run and stops |
 | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
 | `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
+| `make eval-mapping` | Score how well wordings are matched to concepts on the golden wordings over recorded replies (needs `make migrate`; it loads the terminology files first); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
 | `make db-psql` | Open `psql` on the development database |
 

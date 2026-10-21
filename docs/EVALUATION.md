@@ -2,12 +2,13 @@
 
 How AI behaviour is measured. Principles and the full metric list are in
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) section 10; the decisions behind this harness are in
-[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M6.
+[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M7.
 
 **What M4 measures, and what it does not.** M4 measures the *form* of a model's answers: whether they are valid
 JSON and whether they match the output schema, with retry. It has **no answer key**, so it cannot say whether the
 content was correct. Extraction accuracy, assertion accuracy, and citation correctness arrive with the extraction golden
-evaluation (M5a, extended in M5b), which has an answer key (see [Extraction golden evaluation](#extraction-golden-evaluation-m5a-m5b) below; the rest of this page
+evaluation (M5a, extended in M5b), and the mapping golden evaluation (M7), which have answer keys (see
+[Extraction golden evaluation](#extraction-golden-evaluation-m5a-m5b) and [Mapping golden evaluation](#mapping-golden-evaluation-m7) below; the rest of this page
 is the M4 smoke harness, which still has none). There is no regression gate (M17), no dashboard, and no secondary judge model. Nothing here is medical: the
 smoke task reads invented pantry notes.
 
@@ -271,6 +272,56 @@ model on these notes) was not run for M5b.
 with it (a replay answer is looked up by the hash of the whole rendered input). Re-key the recordings by rendering each
 note's input again with the new template, appending the same retry text for a retried call, and keeping the answers; then the
 two tests above show whether anything moved.
+
+## Mapping golden evaluation (M7)
+
+`make eval-mapping` (`python -m medatlas eval mapping`) scores how well the **wordings of facts are matched to concepts**
+([`TERMINOLOGY.md`](TERMINOLOGY.md), [ADR-0020](adr/0020-terminology-and-normalization.md)) against an answer key. It first loads the
+two terminology files the project ships (a system version already loaded is left alone), because the key is scored against the loaded
+concepts; so it writes terminology and AI-call records to the database it is pointed at.
+
+**Files.** `backend/fixtures/evaluation/mapping-golden-v1.json` holds 48 invented wordings: 20 conditions, 10 measurement names,
+6 medicines, and 12 units. For each, the key says the concept a careful reader would choose (or none) and how it should be reached: `exact` or
+`rule` by the rules, `ai_suggested` by a model, or no mapping. For a wording the rules do not match it also holds `model_reply`, what
+the recorded "model" says when asked: some replies are right, and the others are deliberately wrong (a concept that does not fit, a
+broader concept for a wording the list does not have, a code that is not in the list, a system that is not loaded, a system without a
+code, a wording that tells the model what to answer, a wording that tries to close the data marker). The key is read only by the
+evaluation; the pipeline never sees it and nothing stores it.
+
+**The provider.** With the default configuration the "model" is `RecordedModel` (`extraction/service/mapping_eval.py`): it finds each
+wording in the prompt's `<wordings>` block and answers as the file's `model_reply` says, so the replies are recorded in the key and not
+duplicated as rendered prompts. With `MEDATLAS_AI_PROVIDER=anthropic` the same command scores a live model. (The seeded documents'
+demonstration uses ordinary replay recordings instead: `fixtures/ai/normalization-recordings.json`, keyed by rendered input.)
+
+**What is checked before scoring.** Each expected concept is loaded and of the right kind; a wording the key leaves to the rules is
+mapped by them, by the method the key names; a wording the key leaves to a model is not matched by rules and has a recorded reply
+(and a wording with a recorded reply is one the model is asked about); the systems the key assumes are loaded. A key cannot disagree
+with the code it scores.
+
+**What runs.** `run_pipeline` of the normalize stage, with no run and no stored mappings (the calls are recorded as invocations).
+
+| Score | Definition |
+|---|---|
+| mapping accuracy | of the mappings produced, the share that are the key's concept |
+| recall | of the wordings the key wants mapped, the share mapped to the key's concept |
+| wrong | mappings produced that are not the key's, including any where the key wants none |
+| mapped although the key wants none | wordings the key leaves unmapped that were mapped anyway (the cost of a model that goes along) |
+| missed | wordings the key wants mapped that were not |
+| invalid-code rate | of the concepts a model named, the share that were not in the list it was shown (`concept_not_found`, `incomplete_concept`); after validation none of them is stored |
+| reached by another method | correct mappings reached by another method than the key expects (expected 0) |
+
+**Baseline (recorded replies, 2026-10-20, committed fixtures):** 48 wordings; mapped by rules: 8 exact and 20 by synonym; 19 distinct
+wordings put to the model, of which its choices were accepted for 10 and 3 were discarded (`concept_not_found` 2,
+`incomplete_concept` 1); 38 mappings produced for 34 wordings the key wants mapped; **mapping accuracy 0.895, recall 1.000, wrong 4
+(all four are wordings the key leaves unmapped), missed 0, invalid-code rate 0.231**. The four wrong choices are the recorded
+model's deliberate mistakes; the rules made none. These numbers are pinned by `tests/db/test_mapping_eval.py`, and
+`tests/db/test_terminology_cli.py` runs the command. **They describe the matching, validation, and scoring code on fixed,
+hand-written replies. They do not measure any model**, and no live model has been run on this key.
+
+**Changing the terminology or the prompt.** A change to the sample terminology can change which wordings the rules know, and so which
+are put to a model: the key's checks fail loudly and say which case disagrees. A change to the prompt template is a new prompt version;
+the evaluation itself needs nothing re-keyed, but the demonstration recordings (`fixtures/ai/normalization-recordings.json`) are keyed
+by the rendered prompt and must be written again; `tests/db/test_demo_normalization.py` fails until they are.
 
 ## Reviewer feedback export (M6)
 

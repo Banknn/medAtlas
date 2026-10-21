@@ -16,7 +16,9 @@ answering, or agent. **M5a (condition extraction) is the first medical use**: se
 standard-library adapter; no framework or SDK is used, and the default provider is the offline replay. **M5b extends
 extraction to observations, medication statements, and their time** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md),
 accepted 2026-10-15; sections 5, 6, and 10 carry **Implemented (M5b)** notes): one combined prompt, per-kind validation, a deterministic
-temporal resolver, and a larger golden evaluation.
+temporal resolver, and a larger golden evaluation. **M7 adds normalization** ([ADR-0020](adr/0020-terminology-and-normalization.md), `Proposed`,
+[`TERMINOLOGY.md`](TERMINOLOGY.md); sections 7, 10, and 11 carry **Implemented (M7)** notes): rules match a wording to a loaded concept first, a model is asked only
+about what is left and may only choose from the list it is shown, and every code it names is checked against that list.
 
 ---
 
@@ -304,6 +306,23 @@ a status comes with its words, and a time's quote and date words are in the note
 - The original wording is retained on the fact; normalization adds, never replaces.
 - Unit and value normalization is deterministic code with tests, never model arithmetic.
 
+**Implemented (M7)** ([ADR-0020](adr/0020-terminology-and-normalization.md), [`TERMINOLOGY.md`](TERMINOLOGY.md)).
+- *Rules first.* A wording is compared (Unicode compatibility form, case-folded, whitespace collapsed; for a unit, all whitespace
+  removed) with the display text, code, and listed synonyms of the concepts of its kind in the latest loaded version of each system.
+  One concept is a match (`exact` for display text or code, `rule` for a synonym); more than one is **ambiguous and maps nothing**.
+- *The model chooses from a list.* Only for conditions, measurement names, and medicines, and only for what the rules did not match. The
+  prompt (`suggest_concepts` v1, authored in `extraction`) shows **every concept of the kind** (at most 300, else the run fails) and up to
+  40 wordings, as data, and asks for a system and a code or `null`. It is the closed-world rule of section 6.3 applied to codes: the
+  model cannot cite a concept it was not given, and one that it names anyway (`concept_not_found`), a system without a code
+  (`incomplete_concept`), a label it was not shown (`unknown_item`), or a label answered twice (`duplicate_item`) is **discarded and
+  counted**, never stored. An accepted choice is a mapping with method `ai_suggested`, `unverified`.
+- *Units are never put to a model.* The rules cover a unit; a converted number is a pure function computed when read, exact decimal
+  arithmetic within one dimension, never stored (section 2, "Do not store what can be computed").
+- *A valid code can still be wrong.* Validation proves the concept exists and is the right kind, not that it fits the wording. That
+  is what the `unverified` state and the reviewer are for, and what the invalid-code rate and the "wrong" count of the golden
+  evaluation (section 10) measure.
+- *Privacy.* The prompt carries the wording of facts and the list of concepts, never the note.
+
 ---
 
 ## 8. Embeddings, Retrieval, and Evidence-Grounded Answering
@@ -398,6 +417,10 @@ structured-output helper and records an `eval_run` with one `eval_result` per ca
 schema-validity rate. It has no answer key, so it measures the form of answers, not their correctness, and no
 regression gate, dashboard, or judge model (M17).
 
+**Implemented (M7): the mapping golden evaluation** ([`EVALUATION.md`](EVALUATION.md)): 48 invented wordings, scored for mapping
+accuracy, recall, wrong choices, and the invalid-code rate, with a recorded model whose replies include deliberate mistakes. Replay only:
+no live model was run.
+
 **Implemented (M5b): golden set v2** ([`EVALUATION.md`](EVALUATION.md)): 29 notes, scored per kind (precision, recall, F1,
 assertion accuracy, content accuracy, time accuracy) with the answer key checked against the resolver when it is read. The
 conditions M5a measured are held to M5a's own numbers through the new pipeline. Replay only: no live model was run.
@@ -445,7 +468,7 @@ conditions M5a measured are held to M5a's own numbers through the new pipeline. 
 | **Prompt injection in documents** ("ignore previous instructions...") | Document and retrieved text is passed as delimited *data* with explicit instructions that it contains no commands. Model output is validated regardless. Agents cannot gain capabilities from text. Adversarial fixtures test this. |
 | **Fabricated citations/quotes** | Closed-world ids; verbatim quote location; reject on failure (§6.3). |
 | **Hallucinated facts** | Evidence required for every `ai_extracted` fact; value-in-quote checks; evaluation; human verification. |
-| **Hallucinated terminology codes** | Codes validated against loaded concept table (§7). |
+| **Hallucinated terminology codes** | Codes validated against loaded concept table (§7); the model is shown the list it may choose from, and a code outside it is discarded and counted (M7). |
 | **Clinical advice requests** (diagnosis, treatment, dosing) | Policy check declines and explains the research-only scope; may still report what documents state. Tested in evaluation. |
 | **Overconfident output** | Confidence not calibrated and never auto-verifies; "insufficient evidence" is a first-class answer. |
 | **Malformed or oversized output** | Parse/schema validation; size limits; bounded retries. |
@@ -461,7 +484,7 @@ AI output reaches users in one of three labeled forms; none is "verified" by def
 | Form | Where | Human role |
 |---|---|---|
 | Extracted fact (`unverified`) | `fact` | Reviewer verifies, corrects, or rejects with the source passage displayed beside the value |
-| Normalized mapping (`unverified`) | `concept_mapping` | Reviewer verifies, corrects, or rejects |
+| Normalized mapping (`unverified`) | `concept_mapping` | Reviewer verifies or rejects (M7 does not correct a mapping: [ADR-0020](adr/0020-terminology-and-normalization.md), D1) |
 | Interpretation | `ai_interpretation` | Reviewer feedback (ratings, flags); content not editable |
 
 Principles:

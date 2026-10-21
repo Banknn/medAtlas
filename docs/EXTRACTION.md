@@ -1,5 +1,7 @@
 # Fact extraction (M5a, M5b)
 
+Matching the words of these facts to standard concepts is a separate stage, `normalize` (M7): see [`TERMINOLOGY.md`](TERMINOLOGY.md).
+
 How MedAtlas turns a parsed document into **unverified, AI-extracted facts** (conditions, observations, and medication
 statements), and what it does and does not promise about them. Decisions: [ADR-0013](adr/0013-processing-runs-and-the-worker.md)
 (amendment, accepted 2026-10-14), [ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md),

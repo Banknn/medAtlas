@@ -30,6 +30,7 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0017](0017-temporal-context-document-date-and-new-fact-types.md) | Temporal context, the document date, and the observation and medication statement fact types | Accepted (2026-10-15; written as Proposed 2026-10-14); amendment of 2026-10-16 (M6: corrected times deferred again, a condition's JSON stays as accepted) written Proposed, Accepted (2026-10-20) |
 | [0018](0018-human-verification-decisions-and-corrections.md) | Human verification: decisions, corrections as revisions, and what "verified" means | Accepted (2026-10-20; written as Proposed 2026-10-16; D1 to D6 resolved by the owner on 2026-10-20; D1 brought into the code the same day) |
 | [0019](0019-browser-end-to-end-tests.md) | Browser end-to-end tests | **Proposed** (written 2026-10-16; deferred by the owner on 2026-10-20: not accepted, not rejected, installs nothing, not a requirement for M6) |
+| [0020](0020-terminology-and-normalization.md) | Terminology and normalization: coding systems, mappings, and a stage that matches by rule before it asks a model | **Proposed** (written 2026-10-20 in M7; **not accepted**. The owner chose the terminology content that day and answered the five open decisions D1 to D5 on 2026-10-21 (D5 conditionally; the UCUM licence interpretation is still unresolved); the answers are recorded in the ADR, which still awaits acceptance) |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -88,9 +89,21 @@ reopened before it is corrected). **ADR-0018 and the ADR-0017 amendment are Acce
 (the first build carried `decision_number` on every fact response); it was brought into line the same day, in a separate step: the
 member is now on the review item only, the contract was regenerated, and `make check` passed. A decision record keeps its own number.
 The owner also **deferred ADR-0019**. The statuses have no `Deferred`, so it stays `Proposed` (not accepted, not rejected), installs
-nothing, and is not a requirement for M6. ADR-0019 is the only ADR that is `Proposed`.
+nothing, and is not a requirement for M6. ADR-0019 was the only ADR that was `Proposed` at the close of M6.
 
 The documents outside this directory that cite these ADRs (the roadmap, the M6 report, DATA-MODEL, ARCHITECTURE, AI-ARCHITECTURE,
 EXTRACTION, EVALUATION) were written while the ADRs were `Proposed` and were brought up to these statuses on 2026-10-20. Their
 dated history (the roadmap's 2026-10-16 change-log rows, the M6 report's account of that day) was kept as written, with dated notes
 where a statement changed.
+
+M7 wrote ADR-0020 as `Proposed` on 2026-10-20 (the terminology to load, the schema of coding systems and mappings, how a wording is matched,
+the part a model may take and the checks on it, units, how a mapping is reviewed, and what asking again means). The roadmap says the
+selection and licensing of the terminology subset is decided by ADR; the owner answered that one question before the work began
+(a local sample of invented, plainly labelled codes, plus a UCUM subset of units; no licensed vocabulary in the repository), and the rest is
+a design for the owner to accept. It listed five open decisions (D1 a mapping is not corrected; D2 a corrected fact is not remapped until
+its version is normalized again; D3 a model is never asked about a unit; D4 a converted number is computed on reading and the table's
+size; D5 the UCUM licence). **On 2026-10-21 the owner answered all five**: D1 to D4 are to stay as built (D1 with its limitation, that a
+rejected mapping blocks its wording at that revision, stated plainly; D2 with the revision shown and earlier revisions told apart; D4
+with source and target shown), and D5 is accepted **conditionally** (copyright notice and licence link added, version label corrected to
+2.2, provenance stated, the licence interpretation still unresolved, no public redistribution approved). **Those answers are recorded in
+the ADR; they are not an acceptance of it.** ADR-0019 and ADR-0020 are the two ADRs that are `Proposed`.

@@ -6,6 +6,7 @@ and nothing here may be replaced with real data (see `AGENTS.md`, "Synthetic dat
 
 | File | Purpose |
 |---|---|
+| `mapping-golden-v1.json` (M7) | 48 invented wordings of conditions, measurements, medicines, and units with a hand-authored answer key (the concept a careful reader would choose, or none, and how it should be reached), and for the wordings the rules do not match, the reply a recorded "model" gives, some deliberately wrong. The key is checked against the loaded terminology and the matching rules when it is evaluated, and is read by the evaluation and never by the pipeline |
 | `extraction-golden-v2.json` (M5b) | 29 invented notes with a hand-authored answer key: the conditions, observations, and medication statements a careful reader would list, and the time of each observation and medication statement (checked against the deterministic resolver when the file is read). The fourteen notes of v1 are in it unchanged, annotating conditions only. The key is read by the evaluation and never by the pipeline |
 | `extraction-golden-v1.json` (M5a) | Fourteen invented notes with a hand-authored answer key (the conditions only). Kept unchanged as the M5a baseline: the M5b tests hold the conditions the new pipeline finds in these notes to M5a's own numbers |
 | `toy-structured-output.json` | Eight invented pantry notes (no medical content) for checking that structured output is requested, validated, retried, and recorded |
