@@ -259,6 +259,93 @@
         "title": "CheckResponse",
         "type": "object"
       },
+      "ConceptEntryResponse": {
+        "properties": {
+          "concept": {
+            "$ref": "#/components/schemas/ConceptResponse"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concept",
+          "synonyms"
+        ],
+        "title": "ConceptEntryResponse",
+        "type": "object"
+      },
+      "ConceptPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptEntryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "ConceptPageResponse",
+        "type": "object"
+      },
+      "ConceptResponse": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "display": {
+            "title": "Display",
+            "type": "string"
+          },
+          "domain": {
+            "enum": [
+              "condition",
+              "observation",
+              "substance",
+              "unit"
+            ],
+            "title": "Domain",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SystemRefResponse"
+          }
+        },
+        "required": [
+          "id",
+          "system",
+          "code",
+          "display",
+          "domain"
+        ],
+        "title": "ConceptResponse",
+        "type": "object"
+      },
       "ConditionFactResponse": {
         "description": "A condition. Its shape is exactly what it was before observations existed.",
         "properties": {
@@ -1203,6 +1290,496 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "MappingDecisionRequest": {
+        "additionalProperties": false,
+        "description": "A reviewer's decision about one mapping.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "verify",
+              "reject",
+              "reopen"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "expected_decision_number": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number of the latest decision the reviewer has seen for this mapping (the review item's `decision_number`), or null if it has none. A different number means someone decided meanwhile and the request is refused; the same request sent again after it succeeded is answered with the decision it made.",
+            "title": "Expected Decision Number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why. Required for a rejection. The reviewer's own words.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "MappingDecisionRequest",
+        "type": "object"
+      },
+      "MappingDecisionResponse": {
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "verify",
+              "reject",
+              "reopen"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "decision_number": {
+            "title": "Decision Number",
+            "type": "integer"
+          },
+          "from_state": {
+            "enum": [
+              "unverified",
+              "verified",
+              "rejected"
+            ],
+            "title": "From State",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mapping_id": {
+            "format": "uuid",
+            "title": "Mapping Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reviewer_id": {
+            "format": "uuid",
+            "title": "Reviewer Id",
+            "type": "string"
+          },
+          "reviewer_label": {
+            "title": "Reviewer Label",
+            "type": "string"
+          },
+          "to_state": {
+            "enum": [
+              "unverified",
+              "verified",
+              "rejected"
+            ],
+            "title": "To State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mapping_id",
+          "decision_number",
+          "decision",
+          "from_state",
+          "to_state",
+          "reviewer_id",
+          "reviewer_label",
+          "reason",
+          "decided_at"
+        ],
+        "title": "MappingDecisionResponse",
+        "type": "object"
+      },
+      "MappingDecisionResultResponse": {
+        "description": "The decision recorded and the mapping as it is now.",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/MappingDecisionResponse"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/MappingResponse"
+          }
+        },
+        "required": [
+          "decision",
+          "mapping"
+        ],
+        "title": "MappingDecisionResultResponse",
+        "type": "object"
+      },
+      "MappingHistoryResponse": {
+        "description": "Every decision about a mapping, oldest first.",
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/MappingDecisionResponse"
+            },
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "MappingHistoryResponse",
+        "type": "object"
+      },
+      "MappingPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MappingResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "MappingPageResponse",
+        "type": "object"
+      },
+      "MappingResponse": {
+        "description": "A fact's wording beside the concept it was matched to. Not a fact, and not a diagnosis.",
+        "properties": {
+          "concept": {
+            "$ref": "#/components/schemas/ConceptResponse"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_revision_number": {
+            "description": "The fact's newest revision. When it is higher than `revision_number`, this mapping was made for earlier words of the fact: it is kept, labelled, and not remade.",
+            "title": "Current Revision Number",
+            "type": "integer"
+          },
+          "fact_id": {
+            "format": "uuid",
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "fact_type": {
+            "enum": [
+              "condition",
+              "observation",
+              "medication_statement"
+            ],
+            "title": "Fact Type",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "condition_text",
+              "observation_name",
+              "observation_unit",
+              "medication_substance"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "exact",
+              "rule",
+              "ai_suggested"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NormalizedQuantityResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          },
+          "run": {
+            "$ref": "#/components/schemas/MappingRunResponse"
+          },
+          "source_text": {
+            "description": "The fact's own wording of that revision, exactly as stored. It is never replaced.",
+            "title": "Source Text",
+            "type": "string"
+          },
+          "verification_state": {
+            "enum": [
+              "unverified",
+              "verified",
+              "rejected"
+            ],
+            "title": "Verification State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fact_id",
+          "fact_type",
+          "revision_number",
+          "field",
+          "source_text",
+          "concept",
+          "method",
+          "verification_state",
+          "created_at",
+          "run",
+          "quantity",
+          "current_revision_number"
+        ],
+        "title": "MappingResponse",
+        "type": "object"
+      },
+      "MappingReviewDetailResponse": {
+        "description": "One mapping with the fact it is about; the quoted words are in `fact.evidence`.",
+        "properties": {
+          "decision_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number of the latest decision made about this mapping, or null if nobody has decided it. Send it back as `expected_decision_number` when deciding.",
+            "title": "Decision Number"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ReviewDocumentResponse"
+          },
+          "fact": {
+            "discriminator": {
+              "mapping": {
+                "condition": "#/components/schemas/ConditionFactResponse",
+                "medication_statement": "#/components/schemas/MedicationStatementFactResponse",
+                "observation": "#/components/schemas/ObservationFactResponse"
+              },
+              "propertyName": "fact_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConditionFactResponse"
+              },
+              {
+                "$ref": "#/components/schemas/ObservationFactResponse"
+              },
+              {
+                "$ref": "#/components/schemas/MedicationStatementFactResponse"
+              }
+            ],
+            "title": "Fact"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/MappingResponse"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewPromptResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mapping",
+          "decision_number",
+          "document",
+          "prompt",
+          "fact"
+        ],
+        "title": "MappingReviewDetailResponse",
+        "type": "object"
+      },
+      "MappingReviewItemResponse": {
+        "description": "A mapping in the review list, with the document its fact is from.\n\nThe number of the mapping's latest decision is carried here and nowhere on a mapping, as for\na fact (ADR-0018, D1). `prompt` is set only for a mapping a model suggested: the name and\nversion of the prompt its run gave the model, never its text.",
+        "properties": {
+          "decision_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number of the latest decision made about this mapping, or null if nobody has decided it. Send it back as `expected_decision_number` when deciding.",
+            "title": "Decision Number"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ReviewDocumentResponse"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/MappingResponse"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewPromptResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mapping",
+          "decision_number",
+          "document",
+          "prompt"
+        ],
+        "title": "MappingReviewItemResponse",
+        "type": "object"
+      },
+      "MappingReviewPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MappingReviewItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "MappingReviewPageResponse",
+        "type": "object"
+      },
+      "MappingRunResponse": {
+        "properties": {
+          "component_name": {
+            "title": "Component Name",
+            "type": "string"
+          },
+          "component_version": {
+            "title": "Component Version",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "component_name",
+          "component_version",
+          "provider",
+          "model",
+          "finished_at"
+        ],
+        "title": "MappingRunResponse",
+        "type": "object"
+      },
       "MedicationRevisionContent": {
         "additionalProperties": false,
         "description": "A medication statement as the document makes it; a status comes with its words.",
@@ -1513,6 +2090,37 @@
           "temporal"
         ],
         "title": "MedicationStatementFactResponse",
+        "type": "object"
+      },
+      "NormalizedQuantityResponse": {
+        "description": "A stated number in the canonical unit of its dimension: computed on reading, never stored.\n\nIt exists only for a unit mapping whose unit has a conversion in the documented table, and it\nis exactly as reliable as that mapping (an unverified mapping gives an unverified conversion).\nA mapping a reviewer rejected has none. `source_value` and `source_unit` are what `value` and\n`unit` were computed from: the stated number and the code of the unit it was mapped to.",
+        "properties": {
+          "source_unit": {
+            "description": "The code of the unit concept the stated unit was mapped to (UCUM).",
+            "title": "Source Unit",
+            "type": "string"
+          },
+          "source_value": {
+            "description": "The number the document states, as a plain decimal.",
+            "title": "Source Value",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "source_value",
+          "source_unit"
+        ],
+        "title": "NormalizedQuantityResponse",
         "type": "object"
       },
       "ObservationFactResponse": {
@@ -2055,7 +2663,8 @@
           "stage": {
             "enum": [
               "parse",
-              "extract"
+              "extract",
+              "normalize"
             ],
             "title": "Stage",
             "type": "string"
@@ -2530,6 +3139,38 @@
         "title": "SubjectResponse",
         "type": "object"
       },
+      "SystemRefResponse": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "local_sample",
+              "external_subset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "version",
+          "name",
+          "kind"
+        ],
+        "title": "SystemRefResponse",
+        "type": "object"
+      },
       "TemporalDateResponse": {
         "description": "A clinical date with its precision: `{\"value\": \"2024-03\", \"precision\": \"month\"}`.",
         "properties": {
@@ -2662,6 +3303,76 @@
           "resolver_version"
         ],
         "title": "TemporalResponse",
+        "type": "object"
+      },
+      "TerminologySystemListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TerminologySystemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TerminologySystemListResponse",
+        "type": "object"
+      },
+      "TerminologySystemResponse": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "concept_count": {
+            "title": "Concept Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "local_sample",
+              "external_subset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "license_note": {
+            "title": "License Note",
+            "type": "string"
+          },
+          "loaded_at": {
+            "format": "date-time",
+            "title": "Loaded At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "version",
+          "name",
+          "kind",
+          "license_note",
+          "loaded_at",
+          "concept_count"
+        ],
+        "title": "TerminologySystemResponse",
         "type": "object"
       }
     }
@@ -3548,6 +4259,204 @@
         ]
       }
     },
+    "/api/v1/documents/{document_id}/versions/{version_id}/mappings": {
+      "get": {
+        "description": "For each wording of a fact that was matched to a concept: the fact's own wording, exactly as stored, the concept, how it was matched (`exact`, `rule`, or `ai_suggested`), and whether a person has verified or rejected the mapping. A mapping adds a meaning beside a fact's words and never replaces them. Mappings a reviewer rejected, and mappings of rejected facts, are left out unless `include_rejected` is true. A unit mapping may carry `quantity`: the stated number in the canonical unit, computed on reading and never stored. The wordings are document content.",
+        "operationId": "listDocumentVersionMappings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Also list rejected mappings and those of rejected facts",
+            "in": "query",
+            "name": "include_rejected",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also list rejected mappings and those of rejected facts",
+              "title": "Include Rejected",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "The mappings of a version's facts, in the order the facts were extracted",
+        "tags": [
+          "terminology"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/versions/{version_id}/normalize": {
+      "post": {
+        "description": "Queues a normalization of the version's facts and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). Each wording that a loaded concept matches exactly, or through a synonym the terminology file lists, is mapped without a model. A wording that matches nothing is put to a model, which may only choose from the concepts it is shown; a code it makes up is discarded and counted. Every mapping starts unverified and adds a meaning beside the fact's own words, never replacing them. A wording that already has a mapping is left alone. If the same normalization (same provider and model) is already queued, running, or done, that run is returned instead: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if no terminology is loaded (`terminology_not_loaded`), the document has no subject (`subject_required`), or the version has no facts (`facts_required`).",
+        "operationId": "startDocumentVersionNormalization",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRunResponse"
+                }
+              }
+            },
+            "description": "Already normalized"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Match the wordings of a version's facts to standard concepts (in the background)",
+        "tags": [
+          "extraction"
+        ]
+      }
+    },
     "/api/v1/documents/{document_id}/versions/{version_id}/parse": {
       "post": {
         "description": "Queues a parse and returns the run with 202; the worker does the parsing, so poll the run (`getProcessingRun`). If this version is already queued, running, or parsed with the current parser, that run is returned instead and nothing is queued: with 202 while it is unfinished and 200 once it has succeeded. A newer parser version queues a new run and keeps the segments of the earlier one.",
@@ -3941,6 +4850,64 @@
         ]
       }
     },
+    "/api/v1/facts/{fact_id}/mappings": {
+      "get": {
+        "description": "A mapping belongs to the revision of the fact whose wording it was made for. A fact corrected after it was normalized keeps the mappings of its earlier revisions; `revision_number` and `source_text` say which words each is about.",
+        "operationId": "listFactMappings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MappingResponse"
+                  },
+                  "title": "Response Listfactmappings",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every mapping of one fact, of every revision, latest revision first",
+        "tags": [
+          "terminology"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -3969,6 +4936,143 @@
         "summary": "Report whether the service can serve requests",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/mappings/{mapping_id}/decisions": {
+      "post": {
+        "description": "Records one human decision about a mapping and returns it with the mapping as it now is. Only an unverified mapping can be verified or rejected; only a decided one can be reopened. A rejection needs a `reason`. A mapping is not corrected: if the concept is wrong, reject it. Send the review item's `decision_number` as `expected_decision_number`: if someone decided meanwhile the request is refused with 409 `decision_conflict`, and the same request sent again after it succeeded is answered with 200 and the decision it made, not applied twice. Verified means a reviewer confirmed that the concept fits the fact's wording in the document; it never means the statement is true.",
+        "operationId": "decideMapping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mapping Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingDecisionResultResponse"
+                }
+              }
+            },
+            "description": "The same decision, made earlier"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingDecisionResultResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Verify, reject, or reopen a mapping",
+        "tags": [
+          "verification"
+        ]
+      }
+    },
+    "/api/v1/mappings/{mapping_id}/history": {
+      "get": {
+        "operationId": "getMappingHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mapping Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingHistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every decision about a mapping, oldest first",
+        "tags": [
+          "verification"
         ]
       }
     },
@@ -4003,7 +5107,8 @@
                 {
                   "enum": [
                     "parse",
-                    "extract"
+                    "extract",
+                    "normalize"
                   ],
                   "type": "string"
                 },
@@ -4281,6 +5386,163 @@
         ]
       }
     },
+    "/api/v1/review/mappings": {
+      "get": {
+        "description": "Each item is a mapping with the document its fact is from. In the queue (`unverified`), what a model suggested comes first, then what a listed synonym matched, then what matched a concept's own display text; each group in the order the mappings were made. The method is shown with each item, so the order can always be explained. Other states are listed in the order the mappings were made, so a reviewer can find one to reopen. Rejected mappings appear here, not in the default mapping lists.",
+        "operationId": "listMappingsForReview",
+        "parameters": [
+          {
+            "description": "The state to list",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "unverified",
+              "description": "The state to list",
+              "enum": [
+                "unverified",
+                "verified",
+                "rejected"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only mappings of this wording",
+            "in": "query",
+            "name": "field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "condition_text",
+                    "observation_name",
+                    "observation_unit",
+                    "medication_substance"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only mappings of this wording",
+              "title": "Field"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingReviewPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Mappings in one verification state, the unverified ones being the review queue",
+        "tags": [
+          "verification"
+        ]
+      }
+    },
+    "/api/v1/review/mappings/{mapping_id}": {
+      "get": {
+        "description": "The item the review list returns, for one mapping, plus the fact it is about with its evidence: the quoted words in the document that a reviewer compares the concept with.",
+        "operationId": "getMappingForReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mapping Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingReviewDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "One mapping in any state, with the fact and the words it came from",
+        "tags": [
+          "verification"
+        ]
+      }
+    },
     "/api/v1/subjects": {
       "get": {
         "operationId": "listSubjects",
@@ -4431,6 +5693,162 @@
         "summary": "Get one subject",
         "tags": [
           "subjects"
+        ]
+      }
+    },
+    "/api/v1/terminology/concepts": {
+      "get": {
+        "description": "Concepts whose code, display text, or any listed synonym contains `q` (case and spacing aside), by display text. Without `q`, every concept. This only lists what is loaded: it chooses nothing and maps nothing.",
+        "operationId": "searchConcepts",
+        "parameters": [
+          {
+            "description": "Text to look for",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text to look for",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Only concepts of this domain",
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "condition",
+                    "observation",
+                    "substance",
+                    "unit"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only concepts of this domain",
+              "title": "Domain"
+            }
+          },
+          {
+            "description": "Only concepts of the system with this code",
+            "in": "query",
+            "name": "system",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only concepts of the system with this code",
+              "title": "System"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Look concepts up by code or wording",
+        "tags": [
+          "terminology"
+        ]
+      }
+    },
+    "/api/v1/terminology/systems": {
+      "get": {
+        "description": "Every loaded version of every coding system, with its kind (`local_sample`: codes invented for MedAtlas, standing for no standard; `external_subset`: some of the codes of a standard someone else maintains), its licence note, and how many concepts it holds. Reference data: nothing a model said is in it.",
+        "operationId": "listTerminologySystems",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminologySystemListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "The coding systems that are loaded",
+        "tags": [
+          "terminology"
         ]
       }
     }

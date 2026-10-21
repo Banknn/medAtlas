@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from medatlas import __version__
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.controller import document_controller
-from medatlas.extraction.controller import extraction_controller
+from medatlas.extraction.controller import extraction_controller, normalization_controller
 from medatlas.fact.controller import fact_controller
 from medatlas.health.controller import health_controller
 from medatlas.platform.config import Settings
@@ -18,7 +18,8 @@ from medatlas.platform.logging import configure_logging
 from medatlas.platform.request_context import RequestContextMiddleware
 from medatlas.processing.controller import processing_controller
 from medatlas.subject.controller import subject_controller
-from medatlas.verification.controller import verification_controller
+from medatlas.terminology.controller import terminology_controller
+from medatlas.verification.controller import mapping_controller, verification_controller
 
 API_PREFIX = "/api/v1"
 
@@ -58,7 +59,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(subject_controller.router, prefix=API_PREFIX)
     app.include_router(document_controller.router, prefix=API_PREFIX)
     app.include_router(extraction_controller.router, prefix=API_PREFIX)
+    app.include_router(normalization_controller.router, prefix=API_PREFIX)
     app.include_router(fact_controller.router, prefix=API_PREFIX)
     app.include_router(verification_controller.router, prefix=API_PREFIX)
+    app.include_router(terminology_controller.router, prefix=API_PREFIX)
+    app.include_router(mapping_controller.router, prefix=API_PREFIX)
     app.include_router(processing_controller.router, prefix=API_PREFIX)
     return app

@@ -79,7 +79,9 @@ def test_migrating_a_database_with_m5b_facts_changes_none_of_them(
         before = _snapshot(conn)
     assert [len(before[t]) for t in ("fact", "fact_temporal")] == [3, 2]
 
-    assert migrations.apply_pending(empty_database_url) == ["0015_verification"]
+    applied = migrations.apply_pending(empty_database_url)
+    assert applied == [m for m in migrations.available_ids() if m > LAST_M5B_MIGRATION]
+    assert applied[0] == "0015_verification"
 
     with psycopg.connect(empty_database_url, autocommit=True, row_factory=dict_row) as conn:
         assert _snapshot(conn) == before  # not one row of the old tables changed

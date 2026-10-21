@@ -304,6 +304,71 @@ def list_for_version(
     )
 
 
+def version_has_facts(conn: Connection, version_id: UUID) -> bool:
+    """Does the version have a fact that is not rejected (one a normalization could work on)?"""
+    row = conn.execute(
+        """
+        SELECT 1 AS found FROM fact AS f
+        JOIN processing_run AS run ON run.id = f.processing_run_id
+        WHERE run.document_version_id = %s AND f.verification_state <> 'rejected'
+        LIMIT 1
+        """,
+        (version_id,),
+    ).fetchone()
+    return row is not None
+
+
+def list_mappable_texts(conn: Connection, version_id: UUID) -> list[dict[str, Any]]:
+    """The wordings of the current revision of each fact of a version that is not rejected.
+
+    A fact belongs to the version its producing run read (ADR-0015: one mention in one version).
+    A condition has one wording, an observation its name and, if it states one, its unit, and a
+    medication statement its substance. Read-only; the order is the order the facts were extracted.
+    """
+    return list(
+        conn.execute(
+            """
+            WITH latest AS (
+                SELECT fr.fact_id, max(fr.revision_number) AS revision_number
+                FROM fact_revision AS fr
+                JOIN fact AS f ON f.id = fr.fact_id
+                JOIN processing_run AS run ON run.id = f.processing_run_id
+                WHERE run.document_version_id = %s AND f.verification_state <> 'rejected'
+                GROUP BY fr.fact_id
+            ),
+            wordings AS (
+                SELECT l.fact_id, l.revision_number, 'condition_text' AS field,
+                       c.condition_text AS text
+                FROM latest AS l
+                JOIN fact_condition AS c
+                  ON c.fact_id = l.fact_id AND c.revision_number = l.revision_number
+                UNION ALL
+                SELECT l.fact_id, l.revision_number, 'observation_name', o.name
+                FROM latest AS l
+                JOIN fact_observation AS o
+                  ON o.fact_id = l.fact_id AND o.revision_number = l.revision_number
+                UNION ALL
+                SELECT l.fact_id, l.revision_number, 'observation_unit', o.unit
+                FROM latest AS l
+                JOIN fact_observation AS o
+                  ON o.fact_id = l.fact_id AND o.revision_number = l.revision_number
+                WHERE o.unit IS NOT NULL
+                UNION ALL
+                SELECT l.fact_id, l.revision_number, 'medication_substance', m.substance
+                FROM latest AS l
+                JOIN fact_medication_statement AS m
+                  ON m.fact_id = l.fact_id AND m.revision_number = l.revision_number
+            )
+            SELECT w.fact_id, w.revision_number, w.field, w.text
+            FROM wordings AS w
+            JOIN fact AS f ON f.id = w.fact_id
+            ORDER BY f.created_at, f.id, w.field
+            """,
+            (version_id,),
+        ).fetchall()
+    )
+
+
 def get_row(conn: Connection, fact_id: UUID) -> dict[str, Any] | None:
     return conn.execute(
         f"SELECT {_FACT_COLUMNS} {_FACT_JOINS} WHERE f.id = %s",

@@ -13,6 +13,7 @@ immutable, and a time's evidence belongs to the run that created the revision).
 
 import base64
 import binascii
+import hashlib
 import json
 import re
 from collections import defaultdict
@@ -33,6 +34,7 @@ from medatlas.fact.type.fact import (
     FactPage,
     FactToRecord,
     FactType,
+    MappableText,
     MedicationRevisionContent,
     MedicationToRecord,
     ObservationRevisionContent,
@@ -240,6 +242,43 @@ def list_facts_for_version(
             evidence_by_fact[evidence["fact_id"]].append(fact_repo.to_evidence(evidence))
     next_cursor = str(offset + limit) if len(rows) > limit else None
     return FactPage(items=_assemble(page_rows, evidence_by_fact), next_cursor=next_cursor)
+
+
+def version_has_facts(conn: Connection, version_id: UUID) -> bool:
+    """Whether a version has a fact that is not rejected (inside a transaction already open)."""
+    return fact_repo.version_has_facts(conn, version_id)
+
+
+def list_mappable_texts(db: Database, version_id: UUID) -> list[MappableText]:
+    """The wordings of a version's facts a normalization may match to concepts.
+
+    Each is the wording of the fact's current (latest) revision, so a corrected fact offers the
+    reviewer's words, not the model's. Rejected facts offer nothing. Nothing here is a fact's
+    meaning: it is the text exactly as stored.
+    """
+    with db.transaction() as conn:
+        rows = fact_repo.list_mappable_texts(conn, version_id)
+    return [
+        MappableText(
+            fact_id=row["fact_id"],
+            revision_number=row["revision_number"],
+            field=row["field"],
+            text=row["text"],
+        )
+        for row in rows
+    ]
+
+
+def mappable_fingerprint(db: Database, version_id: UUID) -> str:
+    """A digest of exactly which wordings a normalization of this version would read now.
+
+    It is built from which facts (not rejected) are at which revision, not from their words, and it
+    changes when a fact is corrected, rejected, or reopened, and not otherwise. A normalization
+    queued for one set of wordings is therefore not mistaken for one of another.
+    """
+    wordings = list_mappable_texts(db, version_id)
+    keys = sorted(f"{w.fact_id}\t{w.revision_number}\t{w.field}" for w in wordings)
+    return hashlib.sha256("\n".join(keys).encode("utf-8")).hexdigest()
 
 
 def get_fact(db: Database, fact_id: UUID) -> Fact:

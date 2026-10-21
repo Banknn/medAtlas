@@ -1,0 +1,412 @@
+{
+  "system": {
+    "code": "ucum",
+    "version": "2.2-s1",
+    "name": "Unified Code for Units of Measure (UCUM), a subset of common units",
+    "kind": "external_subset",
+    "license_note": "The Unified Code for Units of Measure (UCUM) is copyright © 1999-2024 Regenstrief Institute, Inc. All rights reserved. Its unit codes (case-sensitive form) are covered by the UCUM Copyright Notice and License, version 1.1 of June 2024: https://ucum.org/license . This file lists 52 of them with display names and spellings written for MedAtlas and copies no text of the specification. The codes were written for this project, then compared one by one with the list in the official ucum-essence.xml, version 2.2 of 2024-06-17; that is a comparison of codes, not a check of the full UCUM grammar. Whether this use and any sharing of the file is permitted is not settled and has no legal review: keep it inside the project."
+  },
+  "concepts": [
+    {
+      "code": "g/L",
+      "display": "gram per litre",
+      "domain": "unit",
+      "synonyms": [
+        "g per L"
+      ]
+    },
+    {
+      "code": "mg/L",
+      "display": "milligram per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "ug/L",
+      "display": "microgram per litre",
+      "domain": "unit",
+      "synonyms": [
+        "µg/L",
+        "mcg/L"
+      ]
+    },
+    {
+      "code": "g/dL",
+      "display": "gram per decilitre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mg/dL",
+      "display": "milligram per decilitre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "ug/dL",
+      "display": "microgram per decilitre",
+      "domain": "unit",
+      "synonyms": [
+        "µg/dL",
+        "mcg/dL"
+      ]
+    },
+    {
+      "code": "ng/dL",
+      "display": "nanogram per decilitre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mg/mL",
+      "display": "milligram per millilitre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "ug/mL",
+      "display": "microgram per millilitre",
+      "domain": "unit",
+      "synonyms": [
+        "µg/mL",
+        "mcg/mL"
+      ]
+    },
+    {
+      "code": "ng/mL",
+      "display": "nanogram per millilitre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "pg/mL",
+      "display": "picogram per millilitre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mol/L",
+      "display": "mole per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mmol/L",
+      "display": "millimole per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "umol/L",
+      "display": "micromole per litre",
+      "domain": "unit",
+      "synonyms": [
+        "µmol/L"
+      ]
+    },
+    {
+      "code": "nmol/L",
+      "display": "nanomole per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "pmol/L",
+      "display": "picomole per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mmol/mol",
+      "display": "millimole per mole",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mm[Hg]",
+      "display": "millimetre of mercury",
+      "domain": "unit",
+      "synonyms": [
+        "mmHg"
+      ]
+    },
+    {
+      "code": "kPa",
+      "display": "kilopascal",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "%",
+      "display": "percent",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "Cel",
+      "display": "degree Celsius",
+      "domain": "unit",
+      "synonyms": [
+        "C",
+        "°C",
+        "deg C",
+        "degrees C",
+        "celsius"
+      ]
+    },
+    {
+      "code": "[degF]",
+      "display": "degree Fahrenheit",
+      "domain": "unit",
+      "synonyms": [
+        "F",
+        "°F",
+        "deg F",
+        "degrees F",
+        "fahrenheit"
+      ]
+    },
+    {
+      "code": "/min",
+      "display": "per minute",
+      "domain": "unit",
+      "synonyms": [
+        "beats per minute",
+        "beats/min",
+        "bpm",
+        "per min"
+      ]
+    },
+    {
+      "code": "kg",
+      "display": "kilogram",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "g",
+      "display": "gram",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mg",
+      "display": "milligram",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "ug",
+      "display": "microgram",
+      "domain": "unit",
+      "synonyms": [
+        "µg",
+        "mcg"
+      ]
+    },
+    {
+      "code": "[lb_av]",
+      "display": "pound (avoirdupois)",
+      "domain": "unit",
+      "synonyms": [
+        "lb",
+        "lbs",
+        "pound",
+        "pounds"
+      ]
+    },
+    {
+      "code": "m",
+      "display": "metre",
+      "domain": "unit",
+      "synonyms": [
+        "meter"
+      ]
+    },
+    {
+      "code": "cm",
+      "display": "centimetre",
+      "domain": "unit",
+      "synonyms": [
+        "centimeter"
+      ]
+    },
+    {
+      "code": "mm",
+      "display": "millimetre",
+      "domain": "unit",
+      "synonyms": [
+        "millimeter"
+      ]
+    },
+    {
+      "code": "[in_i]",
+      "display": "inch (international)",
+      "domain": "unit",
+      "synonyms": [
+        "in",
+        "inch",
+        "inches"
+      ]
+    },
+    {
+      "code": "[ft_i]",
+      "display": "foot (international)",
+      "domain": "unit",
+      "synonyms": [
+        "ft",
+        "foot",
+        "feet"
+      ]
+    },
+    {
+      "code": "L",
+      "display": "litre",
+      "domain": "unit",
+      "synonyms": [
+        "liter"
+      ]
+    },
+    {
+      "code": "dL",
+      "display": "decilitre",
+      "domain": "unit",
+      "synonyms": [
+        "deciliter"
+      ]
+    },
+    {
+      "code": "mL",
+      "display": "millilitre",
+      "domain": "unit",
+      "synonyms": [
+        "milliliter"
+      ]
+    },
+    {
+      "code": "uL",
+      "display": "microlitre",
+      "domain": "unit",
+      "synonyms": [
+        "µL"
+      ]
+    },
+    {
+      "code": "10*9/L",
+      "display": "billion per litre",
+      "domain": "unit",
+      "synonyms": [
+        "x10^9/L",
+        "10^9/L",
+        "x10*9/L",
+        "10e9/L"
+      ]
+    },
+    {
+      "code": "10*3/uL",
+      "display": "thousand per microlitre",
+      "domain": "unit",
+      "synonyms": [
+        "x10^3/uL",
+        "10^3/uL",
+        "x10^3/µL",
+        "K/uL"
+      ]
+    },
+    {
+      "code": "10*6/uL",
+      "display": "million per microlitre",
+      "domain": "unit",
+      "synonyms": [
+        "x10^6/uL",
+        "10^6/uL"
+      ]
+    },
+    {
+      "code": "10*12/L",
+      "display": "trillion per litre",
+      "domain": "unit",
+      "synonyms": [
+        "x10^12/L",
+        "10^12/L"
+      ]
+    },
+    {
+      "code": "/uL",
+      "display": "per microlitre",
+      "domain": "unit",
+      "synonyms": [
+        "/µL",
+        "per uL"
+      ]
+    },
+    {
+      "code": "/mm3",
+      "display": "per cubic millimetre",
+      "domain": "unit",
+      "synonyms": [
+        "/mm^3",
+        "per mm3"
+      ]
+    },
+    {
+      "code": "U/L",
+      "display": "unit per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "[IU]/L",
+      "display": "international unit per litre",
+      "domain": "unit",
+      "synonyms": [
+        "IU/L"
+      ]
+    },
+    {
+      "code": "meq/L",
+      "display": "milliequivalent per litre",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mosm/kg",
+      "display": "milliosmole per kilogram",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "mL/min/{1.73_m2}",
+      "display": "millilitre per minute per 1.73 square metres",
+      "domain": "unit",
+      "synonyms": [
+        "mL/min/1.73m2",
+        "mL/min/1.73 m^2"
+      ]
+    },
+    {
+      "code": "s",
+      "display": "second",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "min",
+      "display": "minute",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "h",
+      "display": "hour",
+      "domain": "unit",
+      "synonyms": []
+    },
+    {
+      "code": "d",
+      "display": "day",
+      "domain": "unit",
+      "synonyms": []
+    }
+  ]
+}

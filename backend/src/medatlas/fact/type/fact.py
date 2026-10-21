@@ -35,6 +35,11 @@ Experiencer = Literal["subject", "family_member", "other"]
 Modality = Literal["actual", "planned", "hypothetical", "historical"]
 EvidenceRole = Literal["supports", "context"]
 MedicationStatus = Literal["taking", "stopped", "planned"]
+# The wordings of a fact's content that can be matched to a standard concept (ADR-0020): a
+# condition's text, an observation's name and its unit, and a medication statement's substance.
+MappableField = Literal[
+    "condition_text", "observation_name", "observation_unit", "medication_substance"
+]
 # How a time was obtained (ADR-0017). `not_stated`: the document gives none. `unresolved`: it states
 # one that code cannot place. A fact never assessed for time (every condition) has no temporal row.
 TemporalBasis = Literal["stated_date", "relative_to_document_date", "unresolved", "not_stated"]
@@ -238,6 +243,20 @@ class Fact:
 class FactPage:
     items: list[Fact]
     next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class MappableText:
+    """One wording of a fact's current revision that a normalization may match to a concept.
+
+    `text` is the fact's own wording, exactly as stored (an observation with no unit has no unit
+    wording to map). Nothing about it is changed by being matched.
+    """
+
+    fact_id: UUID
+    revision_number: int
+    field: MappableField
+    text: str
 
 
 # --- the API's shapes ---------------------------------------------------------------------------

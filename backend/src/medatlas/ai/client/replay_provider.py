@@ -98,12 +98,20 @@ class ReplayProvider:
 
     @classmethod
     def from_file(cls, path: Path) -> "ReplayProvider":
-        try:
-            parsed = RecordingFile.model_validate_json(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, ValidationError) as error:
-            # The message is deliberately dropped: it could quote the file.
-            raise RecordingFileError(f"cannot read recordings file {path.name}") from error
-        return cls(parsed.interactions)
+        return cls.from_files([path])
+
+    @classmethod
+    def from_files(cls, paths: Sequence[Path]) -> "ReplayProvider":
+        """The recordings of several files, as one. An input recorded twice is refused."""
+        interactions: list[Recording] = []
+        for path in paths:
+            try:
+                parsed = RecordingFile.model_validate_json(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, ValidationError) as error:
+                # The message is deliberately dropped: it could quote the file.
+                raise RecordingFileError(f"cannot read recordings file {path.name}") from error
+            interactions.extend(parsed.interactions)
+        return cls(interactions)
 
     def generate_structured(self, request: GenerationRequest) -> ProviderResult:
         key = request.input_hash

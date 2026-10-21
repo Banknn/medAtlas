@@ -7,6 +7,8 @@ without a test failing.
 """
 
 from medatlas.fact.type.fact import VerificationState
+from medatlas.terminology.type.terminology import MappingState
+from medatlas.verification.type.mapping_decision import MappingDecisionKind
 from medatlas.verification.type.verification import DecisionKind
 
 TRANSITIONS: dict[tuple[DecisionKind, VerificationState], VerificationState] = {
@@ -22,3 +24,21 @@ TRANSITIONS: dict[tuple[DecisionKind, VerificationState], VerificationState] = {
 def next_state(decision: DecisionKind, state: VerificationState) -> VerificationState | None:
     """The state a decision leads to from `state`, or None if it is not allowed there."""
     return TRANSITIONS.get((decision, state))
+
+
+# --- mappings (ADR-0020) ------------------------------------------------------------------------
+# The same moves without `correct`: choosing another concept is not built, so a mapping that is
+# wrong is rejected. The database holds the same table (`verification_decision_transition` and
+# `verification_decision_mapping_not_corrected`).
+
+MAPPING_TRANSITIONS: dict[tuple[MappingDecisionKind, MappingState], MappingState] = {
+    ("verify", "unverified"): "verified",
+    ("reject", "unverified"): "rejected",
+    ("reopen", "verified"): "unverified",
+    ("reopen", "rejected"): "unverified",
+}
+
+
+def next_mapping_state(decision: MappingDecisionKind, state: MappingState) -> MappingState | None:
+    """The state a decision about a mapping leads to from `state`, or None if it is not allowed."""
+    return MAPPING_TRANSITIONS.get((decision, state))

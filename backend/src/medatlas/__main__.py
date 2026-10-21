@@ -1,4 +1,4 @@
-"""Command line entry point: ``python -m medatlas {migrate|serve|worker|seed|ai|eval}``."""
+"""Command line entry point: ``python -m medatlas COMMAND`` (``--help`` lists the commands)."""
 
 import argparse
 import signal
@@ -21,11 +21,17 @@ from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import parse_service
 from medatlas.evaluation.service import dataset_service, eval_service, smoke_task
 from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
-from medatlas.extraction.service import extract_stage, golden_eval
+from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
 from medatlas.extraction.type.golden import GoldenFileError
+from medatlas.extraction.type.mapping_golden import MappingGoldenError
 from medatlas.platform import migrations
 from medatlas.platform.actor import get_actor
-from medatlas.platform.config import ConfigError, Settings
+from medatlas.platform.config import (
+    DEFAULT_NORMALIZATION_RECORDINGS_FILE,
+    DEFAULT_RECORDINGS_FILE,
+    ConfigError,
+    Settings,
+)
 from medatlas.platform.db import Database
 from medatlas.platform.errors import AppError
 from medatlas.platform.logging import configure_logging
@@ -33,6 +39,8 @@ from medatlas.platform.terminal import escape_for_terminal
 from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
 from medatlas.synthetic.service import fixture_service
+from medatlas.terminology.service import loader as terminology_loader
+from medatlas.terminology.type.terminology import TerminologyChangedError, TerminologyFileError
 from medatlas.verification.service import feedback_service
 
 
@@ -42,6 +50,21 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("migrate", help="apply pending database migrations")
     commands.add_parser("seed", help="load the hand-authored synthetic fixtures (development)")
     commands.add_parser("worker", help="run the worker that executes queued processing runs")
+    terminology = commands.add_parser(
+        "terminology", help="load coding systems and their concepts (development)"
+    )
+    terminology_commands = terminology.add_subparsers(dest="subcommand", required=True)
+    terminology_load = terminology_commands.add_parser(
+        "load",
+        help="load terminology files (default: the sample concepts and the unit subset)",
+    )
+    terminology_load.add_argument(
+        "--file",
+        dest="files",
+        type=Path,
+        action="append",
+        help="a terminology file to load (repeat for several); see docs/TERMINOLOGY.md",
+    )
     ai = commands.add_parser("ai", help="inspect and purge records of AI calls (development)")
     ai_commands = ai.add_subparsers(dest="subcommand", required=True)
     show = ai_commands.add_parser("show", help="print one AI call record and its outcome")
@@ -80,6 +103,11 @@ def main(argv: list[str] | None = None) -> int:
         default=golden_eval.RECORDINGS_FILE,
         help="answers for the replay provider (ignored when MEDATLAS_AI_PROVIDER=anthropic)",
     )
+    eval_mapping = eval_commands.add_parser(
+        "mapping",
+        help="score normalization on the golden wordings (recorded replies, or a provider)",
+    )
+    eval_mapping.add_argument("--golden-file", type=Path, default=mapping_eval.GOLDEN_FILE)
     review = commands.add_parser(
         "review", help="reviewer decisions as evaluation data (development)"
     )
@@ -113,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "worker":
         return _worker(settings)
 
+    if args.command == "terminology":
+        return _terminology_load(settings, args)
+
     if args.command in {"ai", "eval", "review"}:
         # The same safe JSON logging as the worker: identifiers and codes, never exception messages.
         configure_logging(settings.log_level)
@@ -124,11 +155,11 @@ def main(argv: list[str] | None = None) -> int:
         return _review_export(settings, args)
 
     if args.command == "eval":
-        return (
-            _eval_extraction(settings, args)
-            if args.subcommand == "extraction"
-            else _eval_run(settings, args)
-        )
+        if args.subcommand == "extraction":
+            return _eval_extraction(settings, args)
+        if args.subcommand == "mapping":
+            return _eval_mapping(settings, args)
+        return _eval_run(settings, args)
 
     uvicorn.run(
         "medatlas.app:create_app",
@@ -250,6 +281,29 @@ def _review_export(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _terminology_load(settings: Settings, args: argparse.Namespace) -> int:
+    """Load coding systems from files. A system version that is already loaded is left alone."""
+    files = args.files or list(terminology_loader.DEFAULT_FILES)
+    db = _open_database(settings)
+    try:
+        for path in files:
+            try:
+                definition = terminology_loader.read_terminology_file(path)
+                result = terminology_loader.load_system(db, definition)
+            except (TerminologyFileError, TerminologyChangedError) as error:
+                print(f"error: {error}", file=sys.stderr)
+                return 1
+            system = result.system
+            state = "loaded" if result.created else "already loaded"
+            print(
+                f"{state}: {system.code} {system.version} ({system.kind}), "
+                f"{system.concept_count} concept(s)"
+            )
+    finally:
+        db.close()
+    return 0
+
+
 def _eval_run(settings: Settings, args: argparse.Namespace) -> int:
     """Load the dataset, replay recorded answers through the smoke task, and print the scores."""
     try:
@@ -314,6 +368,44 @@ def _eval_extraction(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_mapping(settings: Settings, args: argparse.Namespace) -> int:
+    """Score normalization on the golden wordings and print the report (counts, never wordings).
+
+    The terminology the key assumes is loaded first (a system version already loaded is left
+    alone), because the key is scored against the loaded concepts.
+    """
+    try:
+        golden = mapping_eval.read_golden_file(args.golden_file)
+        provider: Provider
+        if settings.ai_provider == "replay":
+            provider = mapping_eval.RecordedModel(golden)
+        else:
+            provider, _ = _build_provider(settings)
+    except (MappingGoldenError, RecordingFileError, AnthropicConfigError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    db = _open_database(settings)
+    try:
+        for path in terminology_loader.DEFAULT_FILES:
+            terminology_loader.load_system(db, terminology_loader.read_terminology_file(path))
+        report = mapping_eval.evaluate(db, provider, golden)
+    except (MappingGoldenError, TerminologyFileError, TerminologyChangedError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except PromptChangedError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+    print("\n".join(mapping_eval.format_report(report)))
+    if isinstance(provider, mapping_eval.RecordedModel):
+        print(
+            "note: these scores describe the pipeline on hand-authored replies, "
+            "not the quality of any model"
+        )
+    return 0
+
+
 def _format_rate(rate: float | None) -> str:
     return "n/a" if rate is None else f"{rate:.3f}"
 
@@ -327,7 +419,11 @@ def _build_provider(settings: Settings) -> tuple[Provider, str]:
     model = settings.ai_run_model
     if settings.ai_provider == "replay":
         assert model is not None  # noqa: S101  (replay always has a default model name)
-        return ReplayProvider.from_file(settings.ai_recordings_file), model
+        files = [settings.ai_recordings_file]
+        if settings.ai_recordings_file == DEFAULT_RECORDINGS_FILE:
+            # The default is the demonstration: it also matches the seeded documents' wordings.
+            files.append(DEFAULT_NORMALIZATION_RECORDINGS_FILE)
+        return ReplayProvider.from_files(files), model
     if model is None or settings.anthropic_api_key is None:
         raise AnthropicConfigError(
             "the anthropic provider needs MEDATLAS_AI_MODEL and MEDATLAS_ANTHROPIC_API_KEY"
@@ -361,6 +457,7 @@ def _worker(settings: Settings) -> int:
     handlers: dict[str, Stage[Any] | StageHandler] = {
         "parse": parse_service.stage_handler(BlobStore(settings.storage_dir)),
         "extract": extract_stage.make_stage(provider, model=model),
+        "normalize": normalize_stage.make_stage(provider, model=model),
     }
     stop = threading.Event()
 

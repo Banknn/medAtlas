@@ -1,0 +1,362 @@
+{
+  "system": {
+    "code": "medatlas-sample",
+    "version": "1",
+    "name": "MedAtlas sample concepts (local, not a standard)",
+    "kind": "local_sample",
+    "license_note": "Invented for MedAtlas demonstration and tests. These codes stand for no standard coding system and match no real vocabulary; they are free to use, change, and copy. A mapping to one of them says only that a wording means what this sample file says, never that any standard code applies."
+  },
+  "concepts": [
+    {
+      "code": "COND-HYPERTENSION",
+      "display": "Hypertension",
+      "domain": "condition",
+      "synonyms": [
+        "high blood pressure",
+        "HTN"
+      ]
+    },
+    {
+      "code": "COND-T2DM",
+      "display": "Type 2 diabetes mellitus",
+      "domain": "condition",
+      "synonyms": [
+        "T2DM",
+        "type 2 diabetes",
+        "diabetes mellitus type 2"
+      ]
+    },
+    {
+      "code": "COND-ASTHMA",
+      "display": "Asthma",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-CKD-3",
+      "display": "Chronic kidney disease stage 3",
+      "domain": "condition",
+      "synonyms": [
+        "CKD stage 3",
+        "CKD 3"
+      ]
+    },
+    {
+      "code": "COND-CHEST-PAIN",
+      "display": "Chest pain",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-DYSPNOEA",
+      "display": "Shortness of breath",
+      "domain": "condition",
+      "synonyms": [
+        "dyspnoea",
+        "dyspnea",
+        "breathlessness"
+      ]
+    },
+    {
+      "code": "COND-COUGH",
+      "display": "Cough",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-FEVER",
+      "display": "Fever",
+      "domain": "condition",
+      "synonyms": [
+        "pyrexia"
+      ]
+    },
+    {
+      "code": "COND-MIGRAINE",
+      "display": "Migraine",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-PNEUMONIA",
+      "display": "Pneumonia",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-APPENDICITIS",
+      "display": "Appendicitis",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-PULMONARY-EMBOLISM",
+      "display": "Pulmonary embolism",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-UTI",
+      "display": "Urinary tract infection",
+      "domain": "condition",
+      "synonyms": [
+        "UTI"
+      ]
+    },
+    {
+      "code": "COND-BREAST-CANCER",
+      "display": "Breast cancer",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-OBESITY",
+      "display": "Obesity",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-KNEE-OA",
+      "display": "Knee osteoarthritis",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-DIABETIC-RETINOPATHY",
+      "display": "Diabetic retinopathy",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-PERIPHERAL-OEDEMA",
+      "display": "Peripheral oedema",
+      "domain": "condition",
+      "synonyms": [
+        "peripheral edema"
+      ]
+    },
+    {
+      "code": "COND-ANAEMIA",
+      "display": "Anaemia",
+      "domain": "condition",
+      "synonyms": [
+        "anemia"
+      ]
+    },
+    {
+      "code": "COND-VIRAL-PHARYNGITIS",
+      "display": "Viral pharyngitis",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "COND-BACK-PAIN",
+      "display": "Back pain",
+      "domain": "condition",
+      "synonyms": []
+    },
+    {
+      "code": "OBS-BLOOD-PRESSURE",
+      "display": "Blood pressure",
+      "domain": "observation",
+      "synonyms": [
+        "BP"
+      ]
+    },
+    {
+      "code": "OBS-HEART-RATE",
+      "display": "Heart rate",
+      "domain": "observation",
+      "synonyms": [
+        "pulse",
+        "pulse rate"
+      ]
+    },
+    {
+      "code": "OBS-TEMPERATURE",
+      "display": "Body temperature",
+      "domain": "observation",
+      "synonyms": [
+        "temperature",
+        "temp"
+      ]
+    },
+    {
+      "code": "OBS-WEIGHT",
+      "display": "Body weight",
+      "domain": "observation",
+      "synonyms": [
+        "weight"
+      ]
+    },
+    {
+      "code": "OBS-HAEMOGLOBIN",
+      "display": "Haemoglobin",
+      "domain": "observation",
+      "synonyms": [
+        "hemoglobin",
+        "Hb",
+        "Hgb"
+      ]
+    },
+    {
+      "code": "OBS-HBA1C",
+      "display": "Haemoglobin A1c",
+      "domain": "observation",
+      "synonyms": [
+        "HbA1c",
+        "hemoglobin A1c",
+        "glycated haemoglobin",
+        "A1c"
+      ]
+    },
+    {
+      "code": "OBS-GLUCOSE",
+      "display": "Glucose",
+      "domain": "observation",
+      "synonyms": [
+        "blood glucose"
+      ]
+    },
+    {
+      "code": "OBS-GLUCOSE-RANDOM",
+      "display": "Glucose, random",
+      "domain": "observation",
+      "synonyms": [
+        "glucose (random)",
+        "random glucose"
+      ]
+    },
+    {
+      "code": "OBS-CREATININE",
+      "display": "Creatinine",
+      "domain": "observation",
+      "synonyms": [
+        "serum creatinine"
+      ]
+    },
+    {
+      "code": "OBS-EGFR",
+      "display": "Estimated glomerular filtration rate",
+      "domain": "observation",
+      "synonyms": [
+        "eGFR"
+      ]
+    },
+    {
+      "code": "OBS-SODIUM",
+      "display": "Sodium",
+      "domain": "observation",
+      "synonyms": [
+        "serum sodium"
+      ]
+    },
+    {
+      "code": "OBS-POTASSIUM",
+      "display": "Potassium",
+      "domain": "observation",
+      "synonyms": [
+        "serum potassium"
+      ]
+    },
+    {
+      "code": "OBS-UREA",
+      "display": "Urea",
+      "domain": "observation",
+      "synonyms": []
+    },
+    {
+      "code": "OBS-CRP",
+      "display": "C-reactive protein",
+      "domain": "observation",
+      "synonyms": [
+        "CRP"
+      ]
+    },
+    {
+      "code": "OBS-FERRITIN",
+      "display": "Ferritin",
+      "domain": "observation",
+      "synonyms": []
+    },
+    {
+      "code": "OBS-WBC",
+      "display": "White cell count",
+      "domain": "observation",
+      "synonyms": [
+        "white blood cell count",
+        "WBC",
+        "leukocyte count"
+      ]
+    },
+    {
+      "code": "OBS-BLOOD-CULTURES",
+      "display": "Blood cultures",
+      "domain": "observation",
+      "synonyms": [
+        "blood culture"
+      ]
+    },
+    {
+      "code": "SUBST-METFORMIN",
+      "display": "Metformin",
+      "domain": "substance",
+      "synonyms": []
+    },
+    {
+      "code": "SUBST-ASPIRIN",
+      "display": "Aspirin",
+      "domain": "substance",
+      "synonyms": [
+        "acetylsalicylic acid"
+      ]
+    },
+    {
+      "code": "SUBST-ATORVASTATIN",
+      "display": "Atorvastatin",
+      "domain": "substance",
+      "synonyms": []
+    },
+    {
+      "code": "SUBST-RAMIPRIL",
+      "display": "Ramipril",
+      "domain": "substance",
+      "synonyms": []
+    },
+    {
+      "code": "SUBST-WARFARIN",
+      "display": "Warfarin",
+      "domain": "substance",
+      "synonyms": []
+    },
+    {
+      "code": "SUBST-PARACETAMOL",
+      "display": "Paracetamol",
+      "domain": "substance",
+      "synonyms": [
+        "acetaminophen"
+      ]
+    },
+    {
+      "code": "SUBST-INSULIN",
+      "display": "Insulin",
+      "domain": "substance",
+      "synonyms": []
+    },
+    {
+      "code": "SUBST-INSULIN-GLARGINE",
+      "display": "Insulin glargine",
+      "domain": "substance",
+      "synonyms": []
+    },
+    {
+      "code": "SUBST-AMOXICILLIN-CLAVULANATE",
+      "display": "Amoxicillin-clavulanate",
+      "domain": "substance",
+      "synonyms": [
+        "co-amoxiclav",
+        "amoxicillin/clavulanic acid"
+      ]
+    }
+  ]
+}

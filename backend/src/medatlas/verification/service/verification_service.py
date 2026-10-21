@@ -33,7 +33,7 @@ from medatlas.verification.type.verification import (
 _BAD_REASON_CHARACTER = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
-def _clean_reason(reason: str | None) -> str | None:
+def clean_reason(reason: str | None) -> str | None:
     """The reason trimmed, or None if it says nothing."""
     if reason is None:
         return None
@@ -89,7 +89,7 @@ def _is_repeat(
 
 def decide(db: Database, actor: Actor, fact_id: UUID, request: DecisionRequest) -> DecisionOutcome:
     """Record one decision about a fact, or answer a repeat of one already made."""
-    reason = _clean_reason(request.reason)
+    reason = clean_reason(request.reason)
     _check_request(request, reason)
     with db.transaction() as conn:
         context = fact_service.lock_for_decision(conn, fact_id)

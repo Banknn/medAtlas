@@ -25,6 +25,11 @@ DEFAULT_STORAGE_DIR = Path(__file__).resolve().parents[4] / ".local" / "storage"
 DEFAULT_RECORDINGS_FILE = (
     Path(__file__).resolve().parents[3] / "fixtures" / "ai" / "extraction-recordings.json"
 )
+# The replies that let the default (replay) provider also match the seeded documents' wordings to
+# concepts. They are served with the default file above, and a configured file replaces both.
+DEFAULT_NORMALIZATION_RECORDINGS_FILE = (
+    Path(__file__).resolve().parents[3] / "fixtures" / "ai" / "normalization-recordings.json"
+)
 
 
 # A model identifier as providers report them (the same shape the database accepts for a model).

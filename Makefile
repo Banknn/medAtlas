@@ -26,7 +26,7 @@ setup: ## Install backend and web dependencies
 	cd web && pnpm install --frozen-lockfile
 
 # --- Database ------------------------------------------------------------------------------------
-.PHONY: db-start db-stop db-status db-reset db-psql migrate seed
+.PHONY: db-start db-stop db-status db-reset db-psql migrate seed terminology
 db-start: ## Start the project-local PostgreSQL (creates it on first use)
 	scripts/db.sh start
 db-stop: ## Stop the project-local PostgreSQL
@@ -41,6 +41,8 @@ migrate: ## Apply pending database migrations
 	cd backend && uv run python -m medatlas migrate
 seed: ## Load the hand-authored synthetic fixtures (safe to repeat; needs migrate)
 	cd backend && uv run python -m medatlas seed
+terminology: ## Load the sample concepts and the unit subset (safe to repeat; needs migrate)
+	cd backend && uv run python -m medatlas terminology load
 
 # --- Run -----------------------------------------------------------------------------------------
 .PHONY: api web worker
@@ -58,6 +60,10 @@ eval: ## Run the smoke evaluation over recorded answers and print its scores (ne
 .PHONY: eval-extraction
 eval-extraction: ## Score condition extraction on the golden notes over recorded answers (needs migrate)
 	cd backend && uv run python -m medatlas eval extraction
+
+.PHONY: eval-mapping
+eval-mapping: ## Score term matching on the golden wordings over recorded replies (needs migrate)
+	cd backend && uv run python -m medatlas eval mapping
 
 # --- API contract --------------------------------------------------------------------------------
 .PHONY: api-spec

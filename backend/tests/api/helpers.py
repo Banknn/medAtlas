@@ -76,11 +76,13 @@ def history(client: TestClient, document_id: str) -> list[dict[str, Any]]:
     return items
 
 
-def run_worker(client: TestClient, extract: Stage[Any] | None = None) -> int:
+def run_worker(
+    client: TestClient, extract: Stage[Any] | None = None, normalize: Stage[Any] | None = None
+) -> int:
     """Run the worker over the app's own database until nothing is queued. Returns runs executed.
 
-    The worker does `parse` runs; give it an `extract` stage (built with a scripted model) to make
-    it do extractions too.
+    The worker does `parse` runs; give it an `extract` or a `normalize` stage (built with a
+    scripted model) to make it do extractions or normalizations too.
     """
     app: FastAPI = client.app  # type: ignore[assignment]
     handlers: dict[str, Stage[Any] | StageHandler] = {
@@ -88,6 +90,8 @@ def run_worker(client: TestClient, extract: Stage[Any] | None = None) -> int:
     }
     if extract is not None:
         handlers["extract"] = extract
+    if normalize is not None:
+        handlers["normalize"] = normalize
     executed = 0
     while worker_service.run_next(app.state.db, handlers):
         executed += 1
@@ -115,4 +119,16 @@ def facts(client: TestClient, document: dict[str, Any], **params: Any) -> httpx2
     version_id = document["latest_version"]["id"]
     return client.get(
         f"{API}/documents/{document['id']}/versions/{version_id}/facts", params=params
+    )
+
+
+def start_normalize(client: TestClient, document: dict[str, Any]) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.post(f"{API}/documents/{document['id']}/versions/{version_id}/normalize")
+
+
+def mappings(client: TestClient, document: dict[str, Any], **params: Any) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.get(
+        f"{API}/documents/{document['id']}/versions/{version_id}/mappings", params=params
     )

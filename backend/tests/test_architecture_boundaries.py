@@ -160,10 +160,11 @@ def test_fact_depends_only_on_platform() -> None:
 
 
 def test_extraction_depends_only_on_the_modules_it_coordinates() -> None:
-    """Extraction reads a parse (document), asks a model (ai), stores facts (fact), and runs as a
-    stage (processing). It does not reach into subjects, evaluation, or synthetic data.
+    """Extraction reads a parse (document), asks a model (ai), stores facts (fact), maps their
+    wording to concepts (terminology), and runs as stages (processing). It does not reach into
+    subjects, evaluation, or synthetic data.
     """
-    allowed = {"ai", "document", "fact", "processing", "platform"}
+    allowed = {"ai", "document", "fact", "processing", "terminology", "platform"}
     assert set(_modules_imported_by("extraction")) <= allowed
 
 
@@ -180,12 +181,13 @@ def test_document_does_not_depend_on_extraction() -> None:
     assert "extraction" not in _modules_imported_by("document")
 
 
-def test_verification_depends_only_on_fact_and_platform_and_names_a_document_type() -> None:
-    """A reviewer's decision asks the `fact` service to move the fact (ADR-0018). It reads no
-    document code: the one import is the name of a document type in a response, a type.
+def test_verification_depends_only_on_what_it_decides_and_names_a_document_type() -> None:
+    """A reviewer's decision asks the `fact` service to move a fact (ADR-0018) or the `terminology`
+    service to move a mapping (ADR-0020). It reads no document code: the one import is the name of
+    a document type in a response, a type.
     """
     imported = _modules_imported_by("verification")
-    assert set(imported) <= {"fact", "platform", "document"}
+    assert set(imported) <= {"fact", "terminology", "platform", "document"}
     assert imported.get("document", set()) <= {"verification/type/verification.py"}
 
 
@@ -198,3 +200,25 @@ def test_no_module_depends_on_verification() -> None:
         if "verification" in _modules_imported_by(module_dir.name):
             violations.append(module_dir.name)
     assert not violations, violations
+
+
+def test_terminology_depends_only_on_platform_and_the_fact_types() -> None:
+    """Coding systems and mappings are stored and read by `terminology` alone. It takes the names
+    of a fact's mappable fields from the `fact` types and nothing else from any module, so
+    `extraction` and `verification` can call it without a cycle (ADR-0020).
+    """
+    imported = _modules_imported_by("terminology")
+    assert set(imported) <= {"fact", "platform"}
+    assert all(path.startswith("terminology/type/") for path in imported.get("fact", set()))
+
+
+def test_no_module_but_extraction_and_verification_depends_on_terminology() -> None:
+    """Normalizing is a stage of `extraction`; deciding a mapping is `verification`'s."""
+    importers = {
+        module_dir.name
+        for module_dir in PACKAGE.iterdir()
+        if module_dir.is_dir()
+        and module_dir.name != "terminology"
+        and "terminology" in _modules_imported_by(module_dir.name)
+    }
+    assert importers <= {"extraction", "verification"}
