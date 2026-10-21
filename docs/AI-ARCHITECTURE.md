@@ -16,7 +16,7 @@ answering, or agent. **M5a (condition extraction) is the first medical use**: se
 standard-library adapter; no framework or SDK is used, and the default provider is the offline replay. **M5b extends
 extraction to observations, medication statements, and their time** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md),
 accepted 2026-10-15; sections 5, 6, and 10 carry **Implemented (M5b)** notes): one combined prompt, per-kind validation, a deterministic
-temporal resolver, and a larger golden evaluation. **M7 adds normalization** ([ADR-0020](adr/0020-terminology-and-normalization.md), `Proposed`,
+temporal resolver, and a larger golden evaluation. **M7 adds normalization** ([ADR-0020](adr/0020-terminology-and-normalization.md), accepted for D1 to D4 and only what they need, the rest `Proposed` (the checks of a model's reply other than discarding a pair not in the list shown are built and kept, not accepted),
 [`TERMINOLOGY.md`](TERMINOLOGY.md); sections 7, 10, and 11 carry **Implemented (M7)** notes): rules match a wording to a loaded concept first, a model is asked only
 about what is left and may only choose from the list it is shown, and every code it names is checked against that list.
 

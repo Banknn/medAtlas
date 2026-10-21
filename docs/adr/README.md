@@ -30,7 +30,7 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0017](0017-temporal-context-document-date-and-new-fact-types.md) | Temporal context, the document date, and the observation and medication statement fact types | Accepted (2026-10-15; written as Proposed 2026-10-14); amendment of 2026-10-16 (M6: corrected times deferred again, a condition's JSON stays as accepted) written Proposed, Accepted (2026-10-20) |
 | [0018](0018-human-verification-decisions-and-corrections.md) | Human verification: decisions, corrections as revisions, and what "verified" means | Accepted (2026-10-20; written as Proposed 2026-10-16; D1 to D6 resolved by the owner on 2026-10-20; D1 brought into the code the same day) |
 | [0019](0019-browser-end-to-end-tests.md) | Browser end-to-end tests | **Proposed** (written 2026-10-16; deferred by the owner on 2026-10-20: not accepted, not rejected, installs nothing, not a requirement for M6) |
-| [0020](0020-terminology-and-normalization.md) | Terminology and normalization: coding systems, mappings, and a stage that matches by rule before it asks a model | **Proposed** (written 2026-10-20 in M7; **not accepted**. The owner chose the terminology content that day and answered the five open decisions D1 to D5 on 2026-10-21 (D5 conditionally; the UCUM licence interpretation is still unresolved); the answers are recorded in the ADR, which still awaits acceptance) |
+| [0020](0020-terminology-and-normalization.md) | Terminology and normalization: coding systems, mappings, and a stage that matches by rule before it asks a model | **Accepted for D1 to D4, with only the mechanisms and consequences they need (2026-10-21); D5 and the rest of the ADR not accepted, still Proposed** (written as Proposed 2026-10-20 in M7. The owner chose the terminology content that day, answered D1 to D5 on 2026-10-21 (D5 conditionally, not accepted), and decided to accept D1 to D4 only. Built and kept but not accepted: the privacy protections of the model call, the terminology digest and the refusal messages, and the reply checks beyond what D3 needs. Not accepted: D5, the UCUM licence and the 52 codes, which stay open: no legal review, no human review of the codes, no response from the Licensor, no public redistribution approved; and the choice of terminology content. The ADR's *Scope of the acceptance* lists what is pending) |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -104,6 +104,20 @@ a design for the owner to accept. It listed five open decisions (D1 a mapping is
 its version is normalized again; D3 a model is never asked about a unit; D4 a converted number is computed on reading and the table's
 size; D5 the UCUM licence). **On 2026-10-21 the owner answered all five**: D1 to D4 are to stay as built (D1 with its limitation, that a
 rejected mapping blocks its wording at that revision, stated plainly; D2 with the revision shown and earlier revisions told apart; D4
-with source and target shown), and D5 is accepted **conditionally** (copyright notice and licence link added, version label corrected to
-2.2, provenance stated, the licence interpretation still unresolved, no public redistribution approved). **Those answers are recorded in
-the ADR; they are not an acceptance of it.** ADR-0019 and ADR-0020 are the two ADRs that are `Proposed`.
+with source and target shown), and D5 was **answered conditionally, which is not an acceptance** (copyright notice and licence link added,
+version label corrected to 2.2, provenance stated, the licence interpretation still unresolved, no public redistribution approved). **Those
+answers are recorded in the ADR.** **Later the same day the owner decided to accept D1 to D4 only** and to keep D5 and its unresolved UCUM
+questions separate, so ADR-0020 is **Accepted for D1 to D4, with only the mechanisms and consequences they need (2026-10-21)**. The criterion
+is that a mechanism is accepted only if, without it, D1 to D4 would not work or would not be true as written. By it, what is accepted is: for
+D1 and D2, the second target of `verification_decision`, the constraints that make a mapping unique per `(fact, revision, field)`, bound to its
+revision, changed only in its state and only by a recorded decision, and a run identity that carries the wordings digest, so that asking again
+after a fact changes is new work; for D3, that a unit is matched by rules and never reaches a model, with the one check of a reply that
+discards a pair not in the list shown; for D4, the read-time conversion. **Built and kept, but not accepted:** the privacy protections of the
+model call (still required by ADR-0016, the security baseline, and AGENTS.md), the terminology digest and the refusal messages (a run whose identity no longer holds is refused by ADR-0013's rule, not this ADR's), the other checks of a reply, and the other schema constraints. **Not accepted, and `Proposed`:** D5 (what decides whether the UCUM file
+may be kept, shown, or shared), the choice of terminology content and the loader, the order of the review queue, and the golden evaluation. The
+status line names both parts, and the ADR's *Scope of the acceptance* lists what is covered, what is built and kept, and what is pending. **This
+is the first ADR accepted in part**: ADR-0014 was accepted whole, on the condition that it record a conflict with ADR-0013, and the amendments of
+ADR-0013, ADR-0015, and ADR-0017 were accepted separately from their ADRs, but none of them left part of the same text `Proposed`. The statuses
+above (`Proposed`, `Accepted`, `Superseded`) have no value for it; the status line says it in words, and the owner may want a rule for such a
+case. Resolving D5, or accepting a part that is not accepted, will be a dated amendment or an ADR of its own. ADR-0019 is the only ADR that is
+wholly `Proposed`.

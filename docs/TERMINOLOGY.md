@@ -3,7 +3,10 @@
 How the words a fact uses are matched to standard concepts without replacing them: what is loaded and how, how a wording is
 matched, where a model takes part and what stops it from inventing a code, how units are normalized, how a person reviews a mapping,
 and what is not built. The design and the owner's answers to its five open decisions (2026-10-21) are in
-[ADR-0020](adr/0020-terminology-and-normalization.md), which is still `Proposed` (not accepted);
+[ADR-0020](adr/0020-terminology-and-normalization.md), which the owner accepted for D1 to D4 on 2026-10-21, with only the mechanisms and consequences they need (D5, the UCUM licence, and the rest of
+the ADR are not accepted and stay `Proposed`; several mechanisms described below, among them the privacy protections, the
+terminology digest, the refusal messages, and most checks of a model's reply, are built and kept but are not part of the acceptance; the ADR's *Scope of the
+acceptance* lists all of this);
 the tables are in [`DATA-MODEL.md`](DATA-MODEL.md) 3.12, 3.13 and 3.14. Everything here is synthetic; none of it is clinical, and no
 match is advice.
 
@@ -46,9 +49,15 @@ reproduced or distributed in its entirety. It does not say whether a data file t
 within the grant. **That is not settled, and no legal review has taken place.** So the repository is treated as an internal project's:
 **nothing here approves sharing it, or the UCUM file, beyond the project**, and the file's `license_note` (shown on the Terminology
 page) carries the notice and the link. The 52 codes were **written by an AI agent from general knowledge, not copied from the
-distribution**; they were then compared, as strings, with the list in the official `ucum-essence.xml` (version 2.2, revision date
-2024-06-17) and all were found. That is a comparison of codes with a list, **not** a check against UCUM's grammar and not a person's
-review. A page about a review of the licence could not be read, so it is not known whether the terms will change.
+distribution**; they were then checked against the official `ucum-essence.xml` (version 2.2, revision date 2024-06-17): 13 are entries of
+its table and 39 are built from its entries (with a prefix or a quotient; one also has a braced annotation). That is a check that the
+parts exist, **not** a check against UCUM's full grammar, and **no person has reviewed the 52 codes or their names**. Thirteen concepts
+also have a display name or spelling that equals a plain unit name in the table. The file has no definitions or descriptions, and the
+names were compared only with the table's names and properties, **not** with the text of the specification. The licence notice and the
+specification page state the copyright differently (1999-2024 Regenstrief Institute, Inc., and 1998-2024 with the UCUM Organization). The page
+about a review of the licence could not be read (the official repository's README announces such a review; its outcome is not known), so it
+is not known whether the terms will change. Evidence and the questions to put to a licensing adviser:
+[`reviews/M7-ucum-licence.md`](reviews/M7-ucum-licence.md).
 
 ### 2.1 The file format
 
@@ -151,9 +160,14 @@ those, and `proposals_rejected` the model's matches that were discarded.
 **What asking again means.** A run is identified by stage, version, component, provider, and model, and its component version carries
 a digest of the terminology in use **and of the wordings it would read** (which facts, not rejected, at which revision). So the same
 request with the same code, model, terminology, and facts returns the run that exists, and a request after a system was loaded, or
-after a fact was corrected or a rejected one reopened, queues a new run that maps what is still unmapped. A run queued before either
-changed and executed after fails `component_unavailable` and is asked for again. A fact corrected after it was normalized is
-normalized again the same way: its new wording gets a new mapping and the old one stays, labelled with its revision.
+after a fact was corrected, rejected, or reopened, queues a new run that maps what is still unmapped. The worker runs a request only if the
+identity it was queued under still holds: the code version, the provider and model, the terminology digest, the wordings digest, and the
+stored prompt. If any one differs when the run is executed (another model or an edited prompt, an update, terminology loaded, or a fact
+corrected, rejected, reopened, or added after the request), the run fails `component_unavailable` before any model call, stores nothing,
+and is not retried by itself; the screen says "The model, prompt, terminology, or facts have changed since this run was queued, so nothing
+was matched." and **Try matching again** is a new request under what exists then, which can still fail for another reason. A fact
+corrected after it was normalized is normalized again the same way: its new wording gets a new mapping and the old one stays, labelled
+with its revision.
 
 ## 4. Units
 
