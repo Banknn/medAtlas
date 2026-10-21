@@ -390,4 +390,21 @@ describe("MappingReview: in Thai", () => {
     expect(within(article).getByText("แนวคิดที่จับคู่", { selector: "h3" })).toBeInTheDocument();
     expect(within(article).getAllByText("เสนอโดย AI").length).toBeGreaterThan(0);
   });
+
+  it("does not promise another concept later, and says a reject can only be reopened, not redone", async () => {
+    // ADR-0020 D1: choosing another concept is not built and not planned, and a rejected mapping is
+    // not matched again for its revision. The Thai must say neither "not yet" nor "open a new mapping".
+    serveMappingReview(ALL);
+    await setLanguage("th");
+    renderReview();
+    const user = userEvent.setup();
+    const article = await screen.findByRole("article");
+    const hint = within(article).getByText(/เลือกแนวคิดอื่นแทนไม่ได้/);
+    expect(hint.textContent).not.toContain("ยังเลือก");
+    await user.click(within(article).getByRole("button", { name: "ปฏิเสธ…" }));
+    const note = within(article).getByText(/จะไม่ถูกจับคู่อีกสำหรับฉบับแก้ไขนี้/);
+    expect(note.textContent).toContain("ต้องแก้ไขข้อเท็จจริงจึงจะได้การจับคู่ใหม่");
+    expect(note.textContent?.trim().endsWith("เปิดการจับคู่นี้ใหม่ได้")).toBe(true);
+    expect(note.textContent).not.toContain("เปิดการจับคู่ใหม่ได้");
+  });
 });

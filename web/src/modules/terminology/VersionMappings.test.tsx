@@ -222,6 +222,33 @@ describe("VersionMappings: asking for a matching", () => {
     expect(screen.getByRole("button", { name: "Try matching again" })).toBeEnabled();
   });
 
+  it("says a run that was overtaken by a change named everything that can change, not only the model", async () => {
+    // The worker refuses to run under a label that is no longer true: another model or prompt, more
+    // terminology loaded, or a fact corrected, rejected, or reopened after the request (ADR-0020).
+    serve({ runs: [failedRun({ stage: "normalize", error_code: "component_unavailable" })] });
+    renderMappings();
+    expect(await screen.findByText("Matching failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The model, prompt, terminology, or facts have changed since this run was queued, so nothing was matched.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not the one the worker has now/)).not.toBeInTheDocument();
+    expect(screen.queryByText("component_unavailable")).not.toBeInTheDocument(); // the code is never shown
+    expect(screen.getByRole("button", { name: "Try matching again" })).toBeEnabled();
+  });
+
+  it("says the same in Thai, naming the four things that can change", async () => {
+    serve({ runs: [failedRun({ stage: "normalize", error_code: "component_unavailable" })] });
+    await setLanguage("th");
+    renderMappings();
+    const message = await screen.findByText(/เปลี่ยนไปในระหว่างที่งานนี้รออยู่/);
+    for (const named of ["โมเดล", "พรอมต์", "คลังศัพท์", "ข้อเท็จจริง"]) {
+      expect(message.textContent).toContain(named);
+    }
+    expect(message.textContent).toContain("จึงไม่ได้จับคู่");
+  });
+
   it("reports what the finished run did as counts, and says what a discarded suggestion is", async () => {
     serve({
       runs: [

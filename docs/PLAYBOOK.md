@@ -718,7 +718,7 @@ Why matching can fail, and what the page says:
 |---|---|
 | **The document could not be read, or it no longer has a subject, so nothing was matched.** | The stored text could not be read, or the document's subject changed while it ran |
 | **There are too many concepts to show a model at once, so nothing was matched.** | More than 300 concepts of one kind are loaded. Not retried |
-| **The model or prompt this run was queued for is not the one the worker has now.** | MedAtlas was reconfigured, or more terminology was loaded, after the request. Press **Try matching again** |
+| **The model, prompt, terminology, or facts have changed since this run was queued, so nothing was matched.** | Something the run depended on changed after the request: MedAtlas was reconfigured or updated (another model, prompt, or version), more terminology was loaded, or a fact of this version was corrected, rejected, reopened, or added. Nothing was stored. **Try matching again** queues a new run with what exists now; it can still fail for another reason |
 | **The worker stopped before it finished.** | Make sure the worker is running, then press **Try matching again** |
 | **Something went wrong while matching.** | An unexpected problem on every attempt. Try again later, or ask whoever runs MedAtlas |
 | **The model service could not be used, so nothing was matched.** | The service was unavailable or refused the request |
@@ -842,8 +842,9 @@ is not a standard.** Two links above the page, **Concepts** and **Mapping review
 
 **Loaded systems** lists each system by name, with its code and version, whether it is a **Local sample, not a standard** or a **Subset of
 an external standard**, how many concepts it holds (**47 concepts**), and its **Licence**. For the units (UCUM) the licence line carries the
-copyright notice and the link to the UCUM licence, says the codes were compared with the official list but not reviewed by a person, and
-says that whether the file may be shared is not settled. With nothing loaded you see **No terminology is
+copyright notice and the link to the UCUM licence, says an AI agent wrote the codes and names, that the codes were checked against the parts
+of the official table (not against UCUM's full grammar) and that no person has reviewed them, and says that whether the file may be shared
+is not settled. With nothing loaded you see **No terminology is
 loaded** and how to load it.
 
 Under **Look up a concept** type in **Search by name, synonym, or code**; narrow it with **Kind** (**Condition**, **Measurement**, **Medicine**,
@@ -1016,8 +1017,8 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
   next time you press **Match again**.
 - *The UCUM unit codes are licensed by someone else:* the units MedAtlas loads are a subset of UCUM, which is © Regenstrief Institute, Inc.
   and has its own licence. The **Licence** line on the **Terminology** page carries the notice and the link. Whether the subset may be
-  shared beyond this project has not been settled, so treat this copy of MedAtlas as an internal project's. The codes were written for
-  this project and compared with the official list; they have had no review by a person.
+  shared beyond this project has not been settled, so treat this copy of MedAtlas as an internal project's. The codes were written by an
+  AI agent and checked against the parts of the official table (not against UCUM's full grammar); they have had no review by a person.
 - *No accounts:* there is no sign-in. MedAtlas runs on one computer for one person.
 - *Local storage:* uploaded files are kept on the computer that runs MedAtlas, with the database.
 - *Languages:* the interface is available in Thai and English. Documents are never translated. The file

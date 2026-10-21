@@ -728,7 +728,7 @@
     "error": {
       "source_unavailable": "The document could not be read, or it no longer has a subject, so nothing was matched.",
       "limit_exceeded": "There are too many concepts to show a model at once, so nothing was matched.",
-      "component_unavailable": "The model or prompt this run was queued for is not the one the worker has now.",
+      "component_unavailable": "The model, prompt, terminology, or facts have changed since this run was queued, so nothing was matched.",
       "worker_lost": "The worker stopped before it finished.",
       "internal_error": "Something went wrong while matching.",
       "provider_unavailable": "The model service could not be used, so nothing was matched.",
