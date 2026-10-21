@@ -4,7 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 to M6 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1 to M7 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -415,6 +415,12 @@ change it, they win.*
 
 ### M7: Terminology & Normalization
 
+*Status: complete (2026-10-21). See [`milestones/M7.md`](milestones/M7.md). The project owner chose the terminology to
+load on 2026-10-20 (a local sample of invented, plainly labelled codes plus a UCUM subset of units; no licensed vocabulary) and answered
+the five open decisions on 2026-10-21 (D1 to D4 kept as built, D5 accepted conditionally); the design is written down in
+[ADR-0020](adr/0020-terminology-and-normalization.md), which is **Proposed**, not accepted, and the UCUM licence interpretation is
+unresolved. The text of this entry is the original; where the refinements in section 6 change it, they win.*
+
 - **Objective.** Map extracted wording to standard concepts without replacing the original.
 - **Value.** *User:* normalized terms and units, reviewable. *Developer:* a validated reference-data
   layer that blocks hallucinated codes.
@@ -812,6 +818,9 @@ change it, they win.*
 | 2026-10-20 | **Owner decisions at M6 closure; no scope change.** The M6 extras stay (`include_rejected`, the relabelled time wording, the shared fact display in `components/fact/`, the rewritten extraction-panel sentence). Further review of the Thai strings is not a condition for closing M6. Browser automation (ADR-0019) stays deferred. The development database is **not** migrated by the closure: `make migrate` remains the owner's step. Commits, the push, and the CI result are recorded in a later entry. |
 | 2026-10-20 | **M6 committed in three commits, on top of `7577e15`; not yet pushed when this row was written.** `5dec012` (ADR-0018 and the ADR-0017 amendment accepted, ADR-0019 deferred, the ADR index), `5a32642` (implementation, tests, and generated contracts: migration 0015, the `verification` module, the review workspace, the `components/fact/` move; 110 paths, eight of them recorded by Git as renames), and the documentation commit that contains this row (the M6 report, the roadmap, README, ARCHITECTURE, DATA-MODEL, AI-ARCHITECTURE, EXTRACTION, EVALUATION, PLAYBOOK). `make check` was not repeated at closure: no implementation file changed after its last passing run (backend 1,769 passed with 2 live-provider tests deselected, web 419 passed, build and drift checks passed); the CI workflow runs the same checks on the pushed commits. |
 | 2026-10-20 | **M6 pushed, remote CI passed; M6 closed; no scope change.** `git fetch` showed `origin/main` at `6288c8c` with no commits of its own, so `git push origin main` (no force) fast-forwarded it to `84a6b19`, carrying `7577e15` (the M5b record that was waiting locally), `5dec012`, `5a32642`, and `84a6b19`. GitHub Actions run 39424819111 on `84a6b19` passed (completed 2026-10-20 12:50 UTC): backend job 13 of 13 steps, with ruff, format check, mypy, and pytest 1,769 passed with 2 deselected; web job 14 of 14 steps, with biome, tsc, vitest 419 passed in 31 files, build, and the OpenAPI drift check (the CI log's own numbers). This supersedes "not yet pushed" in the entry above. What M6 leaves: migration 0015 is **not applied to the development database** (`0014`; `make migrate` is the owner's step, after a fresh backup if that database has changed since the 2026-10-20 backup); ADR-0019 (browser tests) is deferred and `Proposed`; the Thai strings added in M5b and M6 are unreviewed (an open follow-up, not a blocker); the rehearsal script is outside the repository. M7 has not been started. |
+| 2026-10-20 | **M7 started; the owner chose the terminology to load; no scope change.** The M7 entry says the terminology subset is selected, and its licence settled, by ADR, and no decision was recorded. The owner was asked and chose **a local sample plus UCUM units** over a real public subset in the repository or owner-supplied files outside it: the repository ships a loader, a local system of codes invented for MedAtlas (plainly labelled "not a standard"), and a subset of UCUM unit codes with our own display names; **no licensed vocabulary (SNOMED CT, LOINC, RxNorm, ICD) is in the repository, and none may be added from memory.** The rest of the design was written as ADR-0020 (Proposed). The UCUM licence could not be checked when this was written and is an open decision for the owner (ADR-0020, D5). |
+| 2026-10-21 | **M7 implemented (not committed); refinements recorded here, two smaller than the roadmap's ceiling and four beyond its text.** (1) **A mapping is not corrected** (smaller): a reviewer verifies, rejects, or reopens it; a wrong concept is rejected and the wording stays unmapped (D1). (2) **A model is asked only about conditions, measurement names, and medicines; a unit is matched by rules only** (smaller, D3). (3) **`concept_term`** is a fourth table (the roadmap lists three): a concept's display text, code, and synonyms with the form each is compared by, so the database can keep "a term names one concept per system and kind". (4) **Unit conversion is computed on reading** from a fixed, exact table of 36 UCUM units, within one dimension, and never stored (DATA-MODEL 3.6 rule 6); mass is never converted to amount concentration. (5) **The `normalize` run's component version carries a digest of the terminology in use**, so asking again after a system is loaded is a new run that maps what is still unmapped, rather than returning the old one. (6) **The default replay provider serves two recordings files** (`ReplayProvider.from_files`), so the six seeded documents' wordings can be matched in the demonstration; a configured file replaces both. Also built: `make terminology`, `make eval-mapping` (48 invented wordings; pipeline numbers on recorded replies, not a model). `verification_decision` gained its second target (migration 0016; fact decisions unchanged, a populated 0015 database upgrades without changing a row); no fact response or schema changed. **Migrations 0015 and 0016 are not applied to the development database** (the owner's step). ADR-0020 is **Proposed** with open decisions D1 to D5. `make check` passed on the final code (backend 2,054 passed and 2 deselected; web 466 passed in 34 files); the report is `milestones/M7.md`. |
+| 2026-10-21 | **M7: the owner's answers to D1 to D5 applied; no scope change; ADR-0020 stays Proposed.** The owner kept D1 (a mapping is not corrected; the limitation that a rejected mapping blocks its wording at that revision, with a new fact revision as the only way to a new mapping, is to be stated plainly), D2 (a mapping stays with its revision; the screens must tell an earlier revision from the current), D3 (no model touches a unit), and D4 (conversion at read time, source and target shown, never stored), and accepted D5 **conditionally** (copyright notice and licence link; version label corrected to the table read, UCUM 2.2; provenance stated; the licence interpretation unresolved; no public redistribution approved; no legal approval claimed). Changes beyond documentation: `ucum-2.1-s1.json` became `ucum-2.2-s1.json` (version `2.2-s1`) with a `license_note` carrying the notice; a mapping carries `current_revision_number` and the screens mark an **earlier revision**; a conversion carries `source_value` and `source_unit` and is **absent for a rejected unit mapping** (a defect: a rejected unit still produced a number); every unit factor is checked by a second derivation from SI prefixes; the dead `unit` entry in the model prompt's table was removed and the model's scope pinned by tests; the reject form states the limitation. **A defect in the first pass's design was found by running the app:** the component version of a `normalize` run carried the terminology digest only, so "Match again" after a fact was corrected returned the old run and the new words were never mapped; it now also carries a digest of the wordings it would read (an amendment of ADR-0020 *What asking again means*, no schema change). Migration 0016 was not edited. The screens were walked in a real browser (Chromium via Playwright, against the running API, worker, and web server, on a scratch database that was dropped after its identity was checked). `make check` passed (backend 2,103 passed and 2 deselected; web 469 passed in 34 files). The development database was not migrated. Open for the owner: accepting ADR-0020, the UCUM licence question, a person's review of the 52 codes, Thai review, and `make migrate` after a fresh backup. |
 
 ---
 
@@ -839,40 +848,40 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 ## 8. Next Milestone to Implement
 
-**M7: Terminology & Normalization.** Not started. Its depends-on, M6, is complete (see [`milestones/M6.md`](milestones/M6.md)).
+**M8: Medical Timeline.** Not started. Its depends-on, M6, is complete (see [`milestones/M6.md`](milestones/M6.md)); M7, which it
+recommends, is complete too (see [`milestones/M7.md`](milestones/M7.md)).
 
-M1 to M6 are complete. M7's entry (section 5) is the baseline; the roadmap says its selection and licensing of a terminology
-subset is decided by ADR, which must be written as `Proposed` first. What a plan for it should pick up from M6 (information; the
-binding statements are in the entries and section 6):
+M1 to M7 are complete. M8's entry (section 5) is the baseline. What a plan for it should pick up (information; the binding statements
+are in the entries and section 6):
 
-- **State left by M6:** closed 2026-10-20 (committed as `5dec012`, `5a32642`, `84a6b19`, pushed, remote CI passed; section 6).
-  Migration 0015 was **rehearsed on a restored copy of the development database on 2026-10-20 and passed**, but it is
-  **not applied to the development database** (still at `0014`; `make migrate` is the owner's step). **ADR-0018 and the ADR-0017 amendment are `Accepted` (2026-10-20)**, with the owner's answers D1 = C, D2 = A, D3 = (iii),
-  D4 = A, D5 = C, D6 = A, and the code matches them (D1 was brought into the code the same day; section 6). What the owner has not
-  yet decided, and M7 should not assume: the `include_rejected` addition, the relabelled time wording, the shared fact display
-  moved to `components/fact/`, and the rewritten extraction-panel sentence (the M6 report, *Decisions that awaited the project
-  owner*, items 4 to 8). The System status page reports the schema as out of date until `make migrate` is run on the development
-  database.
-- **Verification is the machinery M7 reuses.** `verification_decision` targets a fact only, by a plain foreign key; M7's mapping
-  review extends the target by migration (the model that `DATA-MODEL` 6 describes: separate nullable foreign keys with a check). A
-  decision is numbered per fact, a state is tied to its latest decision by a composite foreign key, and the `fact` guard trigger
-  lets only `verification_state` and `last_decision_number` change; a mapping that wants the same rule will need its own.
-- **A corrected fact has a corrected content and the model's original time.** A normalised value built from a fact's content
-  should use the latest revision, keep the original wording (revision 1 and the evidence quote), and not assume a time was ever
-  corrected. **Unit normalisation is still M7** and nothing converts values or units.
+- **State left by M7:** complete 2026-10-21 (the report, `milestones/M7.md`, says what was and was not run, and the change log
+  below the commits). **ADR-0020 is `Proposed`** (the owner chose the terminology to load and answered D1 to D5, with D5 conditional and
+  the UCUM licence interpretation unresolved; the ADR itself is not accepted), and so is ADR-0019. Migrations **0015 and 0016 are not applied to the development database** (still at `0014`; `make migrate` is the owner's
+  step, then `make terminology` to load the sample concepts and units). The System status page reports the schema as out of date
+  until then.
+- **Mappings are read beside facts, never in them.** A mapping is `(fact, revision, field)` to a concept, with its own endpoints, and
+  no fact response carries one (ADR-0017 and ADR-0018 D1 stand). If the timeline wants a concept on an event or an observation, it
+  reads `GET .../mappings`; it must not widen the fact types for it. The comparison rules, the 300-concept limit on what a model is
+  shown, and the fact that **units are never put to a model** are in `docs/TERMINOLOGY.md`.
+- **Verification now has two targets.** `verification_decision` is about a fact or a mapping (exactly one, by nullable foreign keys
+  and a check); M14's relations will add theirs the same way. A mapping is never corrected (ADR-0020, D1).
+- **A converted number is computed on reading, never stored**, within one dimension (36 units, exact), and never from mass to amount
+  concentration. A timeline that wants a common unit for a lab series can use `quantity` from the mapping (it carries the stated number and
+  unit it came from, and is absent for a unit mapping a reviewer rejected); a unit with no table entry stays as stated. A mapping says which
+  revision of its fact it was made for and which is the newest, so a timeline must not treat an earlier-revision mapping as the fact's own.
 - **Correcting a time is not built, and no design for it is chosen or promised.** The owner confirmed the deferral on 2026-10-20
   (ADR-0018, *Relationship with ADR-0017: correcting a time*, D3 = iii). M8's timeline is the likely milestone to need it: it must
   decide a storage design in its own ADR or amendment, and a new forward migration would remove `fact_temporal_revision_one` and
   revisit the five M5b constraints listed in ADR-0017. Condition onset is still deferred for the same reason.
 - **Single local reviewer.** There is no sign-in, role, or second-reviewer rule (M19), so a person can verify their own
   correction. The rule that a `human_entered` fact is verified by someone else (DATA-MODEL 3.6) has nothing to apply to yet.
-- **Follow-ups that do not block M7:** the 19 px sideways overflow of the upload form's file input at 375 px (M2); the Thai strings
+- **Follow-ups that do not block M8:** the 19 px sideways overflow of the upload form's file input at 375 px (M2); the Thai strings
   added in M5b and M6 are unreviewed (the changed and new ones from the remediation are tabulated in the M6 report); on a phone the
   review page shows the whole queue above the open fact (a long scroll), which a later pass could reorder; five older web tests still
   leave a request in flight (the M5b closure note); the browser evidence for M6 is not reproducible from the repository
   (ADR-0019 is deferred by the owner and still `Proposed`; Playwright is not adopted); and the live evaluation and the live check of the Anthropic adapter have never been run (M5b D3, still
   replay-only).
-- **Settled by the owner (2026-10-20), so M7 builds on them:** ADR-0018's D1 to D6 (a fact's JSON carries no decision number,
+- **Settled by the owner (2026-10-20), so M8 builds on them:** ADR-0018's D1 to D6 (a fact's JSON carries no decision number,
   which is on the review item; the prompt is on the review item only; no time is corrected; a person may verify their own
   correction; reviewer feedback stays a file; a verified fact is reopened before it is corrected). **Not to pre-empt:** ADR-0019
   (browser tests), which the owner deferred.

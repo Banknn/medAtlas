@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M6
+Last updated for milestone: M7
 
 <!--
 Maintainer notes (not shown to readers):
@@ -20,8 +20,9 @@ MedAtlas is a research platform for working with medical documents. In its curre
 documents, keeps every version exactly as uploaded, organises them by synthetic subject, can split a
 version into sections and paragraphs so you can read it in the app, can ask a model to list the
 conditions, measurements, and medication statements a version mentions, with the time each measurement and
-medication statement is said to apply, and lets a person review what the model found: verify it, correct it,
-reject it, or reopen an earlier decision.
+medication statement is said to apply, lets a person review what the model found: verify it, correct it,
+reject it, or reopen an earlier decision, and can match the words of those facts to concepts of a coding system, which
+a person then verifies or rejects.
 
 - The only medical information it extracts is a list of facts a model says a document mentions: conditions,
   observations (a measurement or finding with a value, such as a laboratory result), and medication
@@ -33,11 +34,16 @@ reject it, or reopen an earlier decision.
   recommend, or check any medicine or dose. MedAtlas does not otherwise analyse, interpret, or summarise your
   documents. Splitting a document into sections and paragraphs only
   follows the structure the file itself has: its blank lines and, for Markdown, its headings.
+- Matching the words of a fact to a concept (**Match terms**) adds a meaning beside the fact's own words and never
+  replaces them. A match is a suggestion, labelled with how it was found, until a person verifies or rejects it on the
+  **Mapping review** page. The sample codes are invented for MedAtlas and stand for no standard: a match to them says
+  what the sample file says, not that any standard code applies.
 - It is not a clinical tool. It does not diagnose, recommend treatment, prescribe medication, or support any
   clinical decision, and nothing it shows may be used for those purposes.
 - Everything it shows is an original document you uploaded (its text, when you read it, is exactly what
   the file says), a list of facts a model proposed from it (always labelled as such, even after a person has
-  verified or corrected one), or something a person typed in: a label, a recorded sex, a birth date, a document
+  verified or corrected one), the concepts loaded from a terminology file and the matches of facts to them (a
+  model may have suggested a match, and it says so), or something a person typed in: a label, a recorded sex, a birth date, a document
   type, a description, a document date, a subject assignment, or a reviewer's decision, reason, and correction.
   MedAtlas does not verify any of it except by a reviewer's decision, and a reviewer's decision is a person's
   judgment, not a check by MedAtlas.
@@ -56,6 +62,8 @@ What you can do today:
 - Ask for the facts a parsed version mentions ([Extract facts](#extract-facts)) and read them with the words
   they came from and the time they are said to apply ([Read the facts found](#read-the-facts-found)).
 - Review them beside the document: verify, correct, reject, or reopen ([Review facts](#review-facts)).
+- Match the words of the facts to concepts ([Match terms to concepts](#match-terms-to-concepts)), check each match against the
+  document ([Review mappings](#review-mappings)), and look the concepts up ([Look up a concept](#look-up-a-concept)).
 
 ## Synthetic data only
 
@@ -75,7 +83,7 @@ document is deliberately left **Unassigned**. Loading the set again changes noth
 
 ## Getting around
 
-- *Navigation.* The menu has **Documents**, **Review**, **Subjects**, and **System status**. On a wide screen it is on the
+- *Navigation.* The menu has **Documents**, **Review**, **Terminology**, **Subjects**, and **System status**. On a wide screen it is on the
   left. On a phone, press **Menu**; the Escape key closes it. The app opens on **System status**. A **Skip to
   main content** link is available to keyboard users.
 - *Language.* Press **TH** or **EN** in the header (inside **Menu** on a phone). The interface is in Thai
@@ -672,6 +680,177 @@ What review is not:
 *Done when:* the fact shows the label you chose (**Verified**, **Corrected**, or **Rejected**), or is back under **To review**
 after a reopening, and **History** lists your decision.
 
+### Match terms to concepts
+
+*Start from:* **Read** on a version, in the **Matching terms to concepts** panel, below **Facts found**.
+
+The panel says: **For each wording in this version’s facts, MedAtlas first looks for a concept with the same words, or a synonym the
+loaded terminology lists. Only the wordings left over are put to a model, which may choose only from the concepts it is shown; anything
+it names that is not in that list is discarded. Every match starts as an unverified suggestion, and the fact’s own words are never
+changed. Nothing here is advice.** Like parsing and extraction, it runs in the background in the worker, so the worker must be running.
+
+Before you can start, the version must have facts and the terminology must be loaded (whoever runs MedAtlas loads it with `make
+terminology`; see the [README](../README.md#first-run)). If it is not loaded the page says **No terminology is loaded yet, so there is
+nothing to match to. Load it first (see the README).**, and a version with no facts says **This version has no facts to match yet. Extract
+it first.** A document with no subject says **Assign this document to a subject first. Every fact belongs to a subject.**
+
+1. Press **Match terms**.
+2. The status changes to **Waiting for the worker**, then **Matching…**, then **Matched**. The page checks by itself every two seconds.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| **Not matched yet** | Nobody has asked for this version's terms to be matched | Press **Match terms** |
+| **Waiting for the worker** | The request is queued | Wait; if it never changes, ask whoever runs MedAtlas to start the worker |
+| **Matching…** | The worker is working on it | Wait |
+| **Matched** | The matches are listed under **Terms matched to concepts** | Read them. **Match again** is offered |
+| **Matching failed** | It did not work, and the page says why | Read the reason, then press **Try matching again** |
+
+After a run you see the **Model** (for example `replay · recorded-model-1`), when it was **Finished**, and three counts: **Wordings
+matched**, **Already mapped** (matches that already existed when the run finished, so nothing new was added), and **Discarded**
+(suggestions the model made that were not in the list it was shown; the page says **Discarded suggestions named a concept that is not in
+the list the model was shown. They were not saved.**). If the model's provider is `replay`, the page adds **This run used recorded sample
+answers, not a live model.** The recorded answers exist for the sample documents only; for any other document, wordings the rules do not
+match are put to the recorded answers, find none, and the run fails (below).
+
+Why matching can fail, and what the page says:
+
+| What the page says | What it means |
+|---|---|
+| **The document could not be read, or it no longer has a subject, so nothing was matched.** | The stored text could not be read, or the document's subject changed while it ran |
+| **There are too many concepts to show a model at once, so nothing was matched.** | More than 300 concepts of one kind are loaded. Not retried |
+| **The model or prompt this run was queued for is not the one the worker has now.** | MedAtlas was reconfigured, or more terminology was loaded, after the request. Press **Try matching again** |
+| **The worker stopped before it finished.** | Make sure the worker is running, then press **Try matching again** |
+| **Something went wrong while matching.** | An unexpected problem on every attempt. Try again later, or ask whoever runs MedAtlas |
+| **The model service could not be used, so nothing was matched.** | The service was unavailable or refused the request |
+| **The recorded sample answers have none for this request, so nothing was matched.** | See above. Not retried |
+| **The model declined to answer, so nothing was matched.** | Not retried |
+| **The model’s answer could not be used, so nothing was matched.** | The answer was not in the required form on every attempt |
+
+A failed run stores no matches at all, not even the ones the rules could make. **Match again** with the same model changes nothing when
+nothing has changed: **This version has already been matched with this model. Nothing changed.** If more terminology has been loaded since,
+or a fact was corrected (or a rejected fact reopened), pressing it does new work: it matches only the wordings that have no match yet,
+and the corrected fact's new words are among them. A decision is never changed by matching again, and a wording whose match you rejected is
+not matched again (see [Review mappings](#review-mappings)). The recorded sample answers are keyed to the exact request, so after a
+correction the run can fail with **The recorded sample answers have none for this request, so nothing was matched.** when other wordings
+are still unmatched; a live model has no such limit.
+
+*Terms matched to concepts.* Under the panel, the list **Terms matched to concepts** shows each match: the kind of wording (**Condition**,
+**Measurement**, **Unit**, or **Medicine**), the fact's own words in quotes, the **Matched concept** with its name, its code, and its coding
+system and version, and whether that system is a **Local sample, not a standard** or a **Subset of an external standard**. Beside them are
+how it was found (**Same words as the concept**, **Listed synonym**, or **Suggested by AI**) and the verification label (**Unverified**,
+**Verified**, or **Rejected**).
+
+*Converted numbers.* A match to a unit the table knows may add a line such as **Computed: 90 mg/dL = 0.9 g/L. The stated number converted to
+the standard unit of its kind. The stated number and unit stay as written; this is not stored and is only as reliable as the unit match.**
+It shows the number and the unit it was computed from, then the result; the fact's own number and unit are not changed, and nothing is
+saved. It never converts between kinds (it will not turn mg/dL into mmol/L). There is no such line when the unit is already the standard
+one (g/L), when the table does not know the unit (for example mmol/mol, or a percentage), when the number is not a plain number (such as
+a range), or when you rejected the match of that unit. A line that is there is only as reliable as the match beside it: while the
+label says **Unverified**, it rests on a suggestion.
+
+*Revisions.* A match belongs to the revision of the fact it was made for. If the fact was corrected after the match was made, the match is
+kept as it was and is marked: **Earlier revision**, then **Made for revision 1 of the fact. The fact has since been corrected (now revision
+2), so these words may differ from the fact as it stands. This mapping is kept as it was; it is not moved to the new words.** The match
+made for the corrected fact says **For revision 2 of the fact, as a reviewer corrected it.** Both are listed, each against its own words.
+
+Matches a reviewer rejected, and those of rejected facts, are left out unless you tick **Include rejected mappings**.
+**Review this mapping** opens it on the Mapping review page. **Load more** shows further matches.
+
+When there is nothing: **Nothing matched yet** (nothing has been asked for), **No wording was matched** (a run finished and no wording matched
+a concept, or the model chose none; the facts are unchanged), or, while the worker is busy, **Matching is in progress. Results appear
+here when it finishes.**
+
+What matching is not:
+
+- It is not a diagnosis and not a claim that anything is true. A concept is a code with a name; a match says the words and the concept
+  seem to mean the same thing.
+- It does not use the standard codes of any real vocabulary: the sample codes are invented for MedAtlas.
+- A wording that is more general or more specific than every loaded concept stays unmatched, unless a model chooses one; and a model's
+  choice is only a suggestion. A wording two concepts claim equally is left unmatched, never guessed.
+- A unit is never put to a model; only the same spelling or a listed spelling matches.
+
+*Done when:* the status says **Matched** and the matches appear under **Terms matched to concepts**.
+
+### Review mappings
+
+*Start from:* **Terminology** in the menu, then **Mapping review**, or **Review this mapping** on a match.
+
+The **Mapping review** page says: **Check each match of a wording to a concept against the words in the document. Verify only what the
+document supports; reject a match that does not fit. Nothing is verified for you.** Nothing is decided by opening a match or moving between
+them: a decision is made only when you press a button and, for a rejection, give a reason.
+
+You will see:
+
+- **Show**: **To review**, **Verified**, and **Rejected**, and **Wording**: **All**, **Condition**, **Measurement**, **Unit**, and
+  **Medicine**. The one chosen is marked as pressed, and is kept in the page's address.
+- A list of **Mappings**, under **What a model suggested comes first, then what a listed synonym matched, then what matched the concept’s own
+  words.** Each entry shows the kind, the fact's words, **Matched to Hypertension** (for example), how it was found, and **From
+  note.txt · SYN-0001**.
+- The first match opens beside the list (below it on a phone), with **Previous mapping** and **Next mapping**, and the title the fact's
+  words. Under it: **The fact** (the fact as it was found, with its labels), **Matched concept** (the concept, its code and system, and
+  one sentence on how it was found: no model took part, or **Nothing matched by rule, so a model chose this concept from the list it was
+  shown. It is a suggestion: check it against the document.**), and **In the document**, the paragraph the fact points to with the cited
+  words marked. **How it was found** opens the **Method**, the **Model**, and, for a model's suggestion, the **Prompt** (its name and
+  version; its words are not shown). If the fact was corrected after the match was made, the page marks it **Earlier revision** with the
+  sentence above, and the list shows the same mark beside the match, so a match of old words is not taken for a match of the fact as it
+  stands.
+- Then **Your decision** and **History**. Choosing a different match moves the keyboard focus to its title.
+
+**Verify.** Compare the concept with the words and press **Verify**. You see **Verified.** and the next match opens. **Undo** reopens the
+one you just decided.
+
+**Reject.** Press **Reject…**, say why under **Reason**, and press **Reject mapping**. A reason is required: **Give a reason.** You see
+**Rejected. It is kept for the record.** A rejected match is kept, shown under **Rejected**, left out of the usual lists, and the wording
+stays unmatched. Escape or **Cancel** closes the form without saving.
+
+The form says so: **A rejected mapping is kept for the record and left out of the usual lists. The wording stays unmapped, and it is not matched again for this revision of the fact: only correcting the fact gives it a new match. You can reopen the mapping.**
+
+*Know this before you reject.* There is one match for each wording of each revision of a fact, and a rejected match still counts as
+that wording's match. So after you reject a match, that wording of that revision is not matched again: pressing **Match again**
+changes nothing for it, with the same model or another, and with more terminology loaded. There is no way to pick another concept for it
+(below). The one way to a new match is a new revision of the fact: correct the fact's own words in **Review**, then press **Match
+again** on the version. The new words get their own match, and the rejected one stays, marked **Earlier revision**. **Reopen** returns a
+rejected match to **Unverified** with the same concept; it never changes it.
+
+**Reopen.** A verified or rejected match offers only **Reopen**: **Reopened. It is unverified again.** The earlier decision stays in its
+history.
+
+A match cannot be corrected. Above the buttons the page says **Compare the concept with the words in the document. Verify only a concept that fits; if it does not, reject it. There is no way to pick another concept here.**
+
+**History.** Under **History** you see each decision (**Verified**, **Rejected**, or **Reopened**) with who made it (**Local user**), when,
+and the **Reason**. Nothing in it can be edited or deleted.
+
+If someone else decided the match after you opened it, your decision is not saved: **This mapping was decided somewhere else after you
+opened it. The latest version is shown.** Pressing the same button twice records the decision once.
+
+When there is nothing: **Nothing left to review** (**Every mapping found so far has been decided. New ones appear here after a version’s terms are
+matched.**), **No verified mappings**, **No rejected mappings**, or **None of this kind**. With none chosen: **Choose a mapping from the list to review it.**
+
+What review is not: it is not a check by MedAtlas. A reviewer who verifies a match says that, to their reading, the concept fits the words
+in the document. It does not say the statement is true, and it gives no advice. There are no roles and no second opinion, as for facts.
+Deciding a match never changes the fact it is about: the fact keeps its own state and still waits for its own review.
+
+*Done when:* the match shows the label you chose, or is back under **To review** after a reopening, and **History** lists your decision.
+
+### Look up a concept
+
+*Start from:* **Terminology** in the menu.
+
+The page **Terminology** says what is loaded and lets you look a concept up: **The coding systems loaded for matching, and a way to look up
+their concepts. A concept is a code with a name. Matching a wording to one is a suggestion until a person verifies it, and a local sample
+is not a standard.** Two links above the page, **Concepts** and **Mapping review**, move between its two pages.
+
+**Loaded systems** lists each system by name, with its code and version, whether it is a **Local sample, not a standard** or a **Subset of
+an external standard**, how many concepts it holds (**47 concepts**), and its **Licence**. For the units (UCUM) the licence line carries the
+copyright notice and the link to the UCUM licence, says the codes were compared with the official list but not reviewed by a person, and
+says that whether the file may be shared is not settled. With nothing loaded you see **No terminology is
+loaded** and how to load it.
+
+Under **Look up a concept** type in **Search by name, synonym, or code**; narrow it with **Kind** (**Condition**, **Measurement**, **Medicine**,
+or **Unit**) and **System**. Each result shows the concept's name, code, system, kind, and **Also written:** its listed synonyms. The
+count is shown (**3 shown**), with **Load more** for further results. With nothing found you see **No concept matches** (**Try other
+words, or remove a filter.**). This only lists what is loaded: it chooses nothing and matches nothing.
+
 ### Assign a document to a subject
 
 *Start from:* an open **Unassigned** document, in the **Subject assignment** panel.
@@ -767,14 +946,20 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **A correction needs its content.** / **Only a correction carries content.** / **The correction is for another kind of fact.** | A request the page does not make; shown if the server refuses one | Reload the page and try again |
 | **The reason cannot be saved. Shorten it or remove unusual characters.** | A reason over 1000 characters or with a control character | Shorten it |
 | **That fact no longer exists.** | The fact in the address does not exist | Go back to **Review** |
+| **No terminology is loaded yet, so there is nothing to match to. Load it first (see the README).** | **Match terms** with no terminology loaded | Ask whoever runs MedAtlas to load it (`make terminology`) |
+| **This version has no facts to match yet. Extract it first.** | **Match terms** on a version with no facts | Extract the version first |
+| **This mapping was decided somewhere else after you opened it. The latest version is shown.** | Someone decided the match after you opened it | Read the match as it is now and decide again if you still want to |
+| **That decision is not possible for the mapping as it is now.** | A decision the match's state does not allow | Read the match as it is now; a decided match must be reopened first |
+| **That mapping no longer exists.** | The match in the address does not exist | Go back to **Mapping review** |
 | **Some of the information is not valid. Check the fields and try again.** | The server rejected the request for another reason | Check the fields |
 | **The server could not be reached. Check that the backend is running, then try again.** | Your browser got no response at all, for example because the connection dropped | Check your connection and that MedAtlas is running, then try again |
 | **The request could not be completed. Try again.** | Any other failure, including a save attempted while the web app is running but its backend is stopped | Try again; if it keeps happening, check that the backend is running |
 | **Subjects could not be loaded**, **Documents could not be loaded**, **The document could not be loaded**, **The version could not be loaded** | A list or page failed to load | Press **Try again** |
 | **Something went wrong** with a line such as **The versions could not be loaded. Try again.**, **The history could not be loaded. Try again.**, or **The subjects could not be loaded. Try again.** | Part of a page (the versions, the history, or the subject list in an assignment form) failed to load | Press **Try again** |
 
-Messages about parsing are explained in [Parse a version](#parse-a-version), and messages about extraction in
-[Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found).
+Messages about parsing are explained in [Parse a version](#parse-a-version), messages about extraction in
+[Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found), and messages about matching terms in
+[Match terms to concepts](#match-terms-to-concepts).
 
 Nothing you enter is lost when an upload or save fails; correct the problem and press the button again.
 
@@ -783,8 +968,9 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
 - *File types:* only UTF-8 text and Markdown. No PDFs, images, scans, or Word files.
 - *Three kinds of fact:* MedAtlas lists the conditions, measurements (observations), and medication statements a
   model says a document mentions, with the time of each measurement and medication statement. It does not extract
-  procedures or events, does not name standard codes, does not convert units or calculate doses, and does not search,
-  summarise, or interpret documents. Everything it lists starts unverified, and only a person can change that on the
+  procedures or events, does not calculate doses, and does not search, summarise, or interpret documents. It can match
+  their words to concepts (see below), but only the sample codes and units that are loaded, and it never changes the
+  fact's own words. Everything it lists starts unverified, and only a person can change that on the
   **Review** page. A condition has no time.
 - *Times:* MedAtlas works out only the English date forms it lists above, and a relative time only from a document date
   recorded at upload. Everything else (an ambiguous numeric date, a season, a month with no year, another event, a Thai
@@ -814,7 +1000,24 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
 - *Review cannot correct a time or the quoted words:* a correction changes the wording and what the document says about a fact,
   not the time or the words it points to. A fact with a wrong time can only be rejected. A decision cannot be deleted; reopen
   the fact and decide again, and the history keeps both. There is no review of document types, subject assignments, or
-  anything but facts.
+  anything but facts and the matches of their words to concepts.
+- *Matching terms needs the worker, facts, a subject, and loaded terminology:* it runs only when you ask. The terminology is
+  loaded by whoever runs MedAtlas (`make terminology`); until then nothing can be matched. What is loaded is a local sample whose
+  codes are invented (not a standard) and a subset of common units: no SNOMED CT, LOINC, RxNorm, or ICD codes, and no hierarchies or
+  links between concepts. By default the model is the recorded sample answers, which exist for the sample documents only.
+- *Matches are exact, or by a listed synonym, or a model's suggestion:* a more specific or more general wording stays unmatched, a
+  wording two concepts claim equally is left unmatched, and a suggestion can be a valid concept that is still the wrong one, which is
+  why a person checks it. A unit is never put to a model.
+- *Converted numbers* are shown only for the units in a fixed table, within one kind (never mg/dL to mmol/L), are not saved, are not
+  shown for a unit match you rejected, and are only as reliable as the unit match. The stated number and unit are always kept as written.
+- *A match cannot be corrected:* you can verify, reject, or reopen it, but not choose another concept. A rejected match blocks its
+  wording for that revision of the fact for good; only a correction of the fact (a new revision) lets its new words be matched. A fact
+  corrected after it was matched keeps the old match against its old words, marked **Earlier revision**, and its new words are matched the
+  next time you press **Match again**.
+- *The UCUM unit codes are licensed by someone else:* the units MedAtlas loads are a subset of UCUM, which is © Regenstrief Institute, Inc.
+  and has its own licence. The **Licence** line on the **Terminology** page carries the notice and the link. Whether the subset may be
+  shared beyond this project has not been settled, so treat this copy of MedAtlas as an internal project's. The codes were written for
+  this project and compared with the official list; they have had no review by a person.
 - *No accounts:* there is no sign-in. MedAtlas runs on one computer for one person.
 - *Local storage:* uploaded files are kept on the computer that runs MedAtlas, with the database.
 - *Languages:* the interface is available in Thai and English. Documents are never translated. The file
@@ -872,6 +1075,18 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Corrected | แก้ไขแล้ว |
 | Rejected | ปฏิเสธแล้ว |
 | Review | ตรวจทาน |
+| Terminology | ศัพท์และรหัส |
+| Concepts | แนวคิด |
+| Mapping review | ตรวจทานการจับคู่ |
+| Match terms | จับคู่ศัพท์ |
+| Matched concept | แนวคิดที่จับคู่ |
+| Measurement; Unit; Medicine | ผลการวัด; หน่วย; ยา |
+| Local sample, not a standard | ชุดตัวอย่างในเครื่อง ไม่ใช่มาตรฐาน |
+| Earlier revision | ฉบับแก้ไขก่อนหน้า |
+| Computed: … | คำนวณได้: … |
+| Same words as the concept | ใช้ถ้อยคำเดียวกับแนวคิด |
+| Listed synonym | คำพ้องที่ระบุไว้ |
+| Suggested by AI | เสนอโดย AI |
 | To review | รอตรวจ |
 | Verify | ยืนยัน |
 | Correct… | แก้ไข… |
