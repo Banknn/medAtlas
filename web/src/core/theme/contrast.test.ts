@@ -149,6 +149,14 @@ describe.each(THEMES)("text colours in the %s theme", (_name, tokens) => {
     ["--color-positive", "--color-surface"],
     ["--color-critical", "--color-surface"],
     ["--color-info", "--color-surface"],
+    // The data-health summary sets its words on the tint of its state (M9), in the page's own ink and
+    // in the muted ink of the line beneath its title.
+    ["--color-text", "--color-positive-bg"],
+    ["--color-text", "--color-critical-bg"],
+    ["--color-text", "--color-info-bg"],
+    ["--color-text-muted", "--color-positive-bg"],
+    ["--color-text-muted", "--color-critical-bg"],
+    ["--color-text-muted", "--color-info-bg"],
   ])("%s on %s is at least 4.5:1", (text, background) => {
     expect(ratio(tokens[text] as string, tokens[background] as string)).toBeGreaterThanOrEqual(4.5);
   });

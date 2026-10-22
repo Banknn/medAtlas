@@ -17,6 +17,7 @@ from medatlas.platform.errors import install_error_handlers
 from medatlas.platform.logging import configure_logging
 from medatlas.platform.request_context import RequestContextMiddleware
 from medatlas.processing.controller import processing_controller
+from medatlas.provenance.controller import integrity_controller, provenance_controller
 from medatlas.subject.controller import subject_controller
 from medatlas.terminology.controller import terminology_controller
 from medatlas.timeline.controller import timeline_controller
@@ -63,6 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(normalization_controller.router, prefix=API_PREFIX)
     app.include_router(fact_controller.router, prefix=API_PREFIX)
     app.include_router(timeline_controller.router, prefix=API_PREFIX)
+    app.include_router(provenance_controller.router, prefix=API_PREFIX)
+    app.include_router(integrity_controller.router, prefix=API_PREFIX)
     app.include_router(verification_controller.router, prefix=API_PREFIX)
     app.include_router(terminology_controller.router, prefix=API_PREFIX)
     app.include_router(mapping_controller.router, prefix=API_PREFIX)

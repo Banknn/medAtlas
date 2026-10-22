@@ -10,7 +10,9 @@ from types import FrameType
 from typing import Any
 from uuid import UUID
 
+import psycopg
 import uvicorn
+from psycopg_pool import PoolTimeout
 
 from medatlas.ai.client.anthropic_provider import AnthropicConfigError, AnthropicProvider
 from medatlas.ai.client.replay_provider import RecordingFileError, ReplayProvider
@@ -38,6 +40,8 @@ from medatlas.platform.logging import configure_logging
 from medatlas.platform.terminal import escape_for_terminal
 from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
+from medatlas.provenance.service import integrity_service
+from medatlas.provenance.type.integrity import DEFAULT_LIMIT, IntegrityReport
 from medatlas.synthetic.service import fixture_service
 from medatlas.terminology.service import loader as terminology_loader
 from medatlas.terminology.type.terminology import TerminologyChangedError, TerminologyFileError
@@ -116,6 +120,23 @@ def main(argv: list[str] | None = None) -> int:
         "export", help="write the facts a reviewer settled as labelled cases to a new JSON file"
     )
     review_export.add_argument("--output", type=Path, required=True)
+    integrity = commands.add_parser(
+        "integrity", help="check that the evidence and provenance records are intact (development)"
+    )
+    integrity_commands = integrity.add_subparsers(dest="subcommand", required=True)
+    integrity_check = integrity_commands.add_parser(
+        "check",
+        help=(
+            "run every integrity check and print the report; exit 0 when every check ran and found "
+            "nothing, 1 when a check found a violation, 2 when something could not be checked"
+        ),
+    )
+    integrity_check.add_argument(
+        "--limit",
+        type=_non_negative_int,
+        default=DEFAULT_LIMIT,
+        help="violations to list per check (the counts are always complete); default: 20",
+    )
     serve = commands.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -144,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "terminology":
         return _terminology_load(settings, args)
 
-    if args.command in {"ai", "eval", "review"}:
+    if args.command in {"ai", "eval", "review", "integrity"}:
         # The same safe JSON logging as the worker: identifiers and codes, never exception messages.
         configure_logging(settings.log_level)
 
@@ -153,6 +174,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "review":
         return _review_export(settings, args)
+
+    if args.command == "integrity":
+        return _integrity_check(settings, args)
 
     if args.command == "eval":
         if args.subcommand == "extraction":
@@ -192,6 +216,53 @@ def _open_database(settings: Settings) -> Database:
 
 def _dash(value: object) -> object:
     return "-" if value is None else value
+
+
+def _integrity_lines(report: IntegrityReport) -> list[str]:
+    """The report as text: codes, counts, and ids only, never a quote or a wording."""
+    ran = [check for check in report.checks if check.status != "not_run"]
+    failed = [check for check in report.checks if check.status == "failed"]
+    not_run = [check for check in report.checks if check.status == "not_run"]
+    lines = [
+        f"integrity check: {report.status.replace('_', ' ').upper()}",
+        f"  {len(report.checks)} checks: {len(ran) - len(failed)} passed, {len(failed)} failed, "
+        f"{len(not_run)} not run; {sum(check.violations for check in report.checks)} violations",
+    ]
+    for check in report.checks:
+        if check.status == "not_run":
+            outcome = f"NOT RUN ({check.not_run_reason})"
+            counts = ""
+        else:
+            outcome = "FAILED" if check.status == "failed" else "passed"
+            counts = f"examined {check.examined} {check.unit}, violations {check.violations}"
+        lines.append(f"  {check.code:<32} {outcome:<8} {counts}".rstrip())
+        for violation in check.listed:
+            fact = f" (fact {violation.fact_id})" if violation.fact_id else ""
+            lines.append(f"      {violation.record_kind} {violation.record_id}{fact}")
+        if check.violations > len(check.listed) and check.listed:
+            lines.append(f"      ... and {check.violations - len(check.listed)} more")
+    lines.append(f"not covered by these checks: {', '.join(report.not_covered)}")
+    return lines
+
+
+def _integrity_check(settings: Settings, args: argparse.Namespace) -> int:
+    """Run the integrity checks. Exit 0: all ran and found nothing; 1: a violation; 2: not run."""
+    db = _open_database(settings)
+    try:
+        try:
+            report = integrity_service.run_checks(db, limit=args.limit)
+        except AppError as error:
+            print(f"integrity check not run: {error.code}: {error.title}", file=sys.stderr)
+            return 2
+        except (psycopg.Error, PoolTimeout):
+            # The class is enough: a driver's message can quote values, and this can be pasted.
+            print("integrity check not run: the database could not be reached", file=sys.stderr)
+            return 2
+    finally:
+        db.close()
+    for line in _integrity_lines(report):
+        print(line)
+    return report.exit_code
 
 
 def _ai_show(settings: Settings, args: argparse.Namespace) -> int:

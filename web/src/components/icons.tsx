@@ -160,3 +160,10 @@ export const BookIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M4.5 15.75a1.5 1.5 0 0 1 1.5-1.5h8.5M7.5 7.25h4.5M7.5 10h3" />
   </Icon>
 );
+
+export const ShieldIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 2.75 15.5 4.5v4.75c0 3.4-2.2 6.2-5.5 8-3.3-1.8-5.5-4.6-5.5-8V4.5L10 2.75Z" />
+    <path d="m7.5 9.75 1.75 1.75 3.25-3.5" />
+  </Icon>
+);

@@ -1,6 +1,7 @@
 """SQL for the prompt_version table. Persistence only."""
 
 from typing import Any
+from uuid import UUID
 
 from medatlas.ai.type.prompt import PromptVersion
 from medatlas.platform.db import Connection
@@ -24,6 +25,14 @@ def get(conn: Connection, name: str, version: int) -> PromptVersion | None:
     row = conn.execute(
         f"SELECT {_COLUMNS} FROM prompt_version WHERE name = %s AND version = %s",  # noqa: S608  (constant column list, no user input)
         (name, version),
+    ).fetchone()
+    return _to_prompt_version(row) if row else None
+
+
+def get_by_id(conn: Connection, prompt_version_id: UUID) -> PromptVersion | None:
+    row = conn.execute(
+        f"SELECT {_COLUMNS} FROM prompt_version WHERE id = %s",  # noqa: S608  (constant column list, no user input)
+        (prompt_version_id,),
     ).fetchone()
     return _to_prompt_version(row) if row else None
 

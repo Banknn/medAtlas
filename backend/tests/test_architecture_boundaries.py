@@ -10,6 +10,7 @@ Rules enforced:
 """
 
 import ast
+import re
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "medatlas"
@@ -191,15 +192,24 @@ def test_verification_depends_only_on_what_it_decides_and_names_a_document_type(
     assert imported.get("document", set()) <= {"verification/type/verification.py"}
 
 
-def test_no_module_depends_on_verification() -> None:
-    """Facts do not know who decides them (ARCHITECTURE section 3.3: `verification` -> `fact`)."""
+def test_no_module_but_provenance_depends_on_verification() -> None:
+    """Facts do not know who decides them (ARCHITECTURE section 3.3: `verification` -> `fact`).
+
+    The one reader is `provenance`, which asks for a fact's decisions and revisions to show its
+    history (ADR-0022, D1). It only reads, and only in the three files that assemble the view.
+    """
     violations = []
     for module_dir in sorted(
-        p for p in PACKAGE.iterdir() if p.is_dir() and p.name != "verification"
+        p for p in PACKAGE.iterdir() if p.is_dir() and p.name not in {"verification", "provenance"}
     ):
         if "verification" in _modules_imported_by(module_dir.name):
             violations.append(module_dir.name)
     assert not violations, violations
+    assert _modules_imported_by("provenance").get("verification", set()) <= {
+        "provenance/service/provenance_service.py",
+        "provenance/controller/provenance_controller.py",
+        "provenance/type/provenance.py",
+    }
 
 
 def test_terminology_depends_only_on_platform_and_the_fact_types() -> None:
@@ -240,3 +250,45 @@ def test_no_module_depends_on_timeline() -> None:
         if "timeline" in _modules_imported_by(module_dir.name):
             violations.append(module_dir.name)
     assert not violations, violations
+
+
+def test_provenance_reads_through_five_modules_and_depends_on_no_other() -> None:
+    """The chain of a fact crosses `fact`, `document`, `processing`, `ai`, and `verification`, and
+    `provenance` assembles it through their services (ADR-0022, D1). It owns no table, so it
+    imports no other domain module: not `extraction`, `timeline`, `terminology`, or `subject`.
+    """
+    assert set(_modules_imported_by("provenance")) <= {
+        "fact",
+        "document",
+        "processing",
+        "ai",
+        "verification",
+        "platform",
+    }
+
+
+def test_no_module_depends_on_provenance() -> None:
+    """A fact does not know who reads its history (ARCHITECTURE section 3.3)."""
+    violations = []
+    for module_dir in sorted(
+        p for p in PACKAGE.iterdir() if p.is_dir() and p.name not in {"provenance", "__pycache__"}
+    ):
+        if "provenance" in _modules_imported_by(module_dir.name):
+            violations.append(module_dir.name)
+    assert not violations, violations
+
+
+def test_provenance_writes_nothing() -> None:
+    """The module is a read: no statement in it changes a row, and no migration is its own."""
+    writes = re.compile(
+        r"\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|ALTER\s+TABLE)\b",
+        re.IGNORECASE,
+    )
+    violations = [
+        str(path.relative_to(PACKAGE))
+        for path in sorted((PACKAGE / "provenance").rglob("*.py"))
+        if writes.search(path.read_text())
+    ]
+    assert not violations, violations
+    migrations = PACKAGE.parents[1] / "migrations"
+    assert not [p.name for p in migrations.glob("*.sql") if "provenance" in p.name.lower()]

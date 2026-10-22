@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import type { Revision } from "./api";
 import styles from "./RevisionSummary.module.css";
+import type { Revision } from "./types";
 
 /**
  * What one revision of a fact says, field by field, in the stated words. Used in the history to put
- * the model's original beside a reviewer's correction. Nothing is converted or completed.
+ * the model's original beside a reviewer's correction. Nothing is converted or completed. Shared by the
+ * review workspace and the provenance view, which both show a fact's history.
  */
 export function RevisionSummary({ content }: { content: Revision["content"] }) {
   const { t } = useTranslation();

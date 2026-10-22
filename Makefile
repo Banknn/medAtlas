@@ -65,6 +65,10 @@ eval-extraction: ## Score condition extraction on the golden notes over recorded
 eval-mapping: ## Score term matching on the golden wordings over recorded replies (needs migrate)
 	cd backend && uv run python -m medatlas eval mapping
 
+.PHONY: integrity
+integrity: ## Check the evidence and provenance records (needs migrate; exit 0 clean, 1 violations, 2 not run)
+	cd backend && uv run python -m medatlas integrity check
+
 # --- API contract --------------------------------------------------------------------------------
 .PHONY: api-spec
 api-spec: ## Regenerate openapi/openapi.json and the web API types after changing the API

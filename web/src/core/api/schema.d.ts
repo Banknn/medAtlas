@@ -315,6 +315,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facts/{fact_id}/provenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A fact's whole history: its document, its decisions, and how it was found
+         * @description The fact as the fact endpoints return it (its evidence carries the quotes, sections, and offsets, and the run that found each), the document version it was found in with its content hash, every decision and revision in order, and every extraction run that found evidence for it, the run that created it first. Each run lists its prompt (name and version only), its model, the parse it read, and the recorded model calls that were given a segment the fact cites: that says which calls could have produced the fact, not which one did. A call is a record (outcome, reason codes, tokens, latency, and whether its payload is kept, purged, or was never kept); no model input or output is ever returned. A fact in any state can be read, a rejected one included.
+         */
+        get: operations["getFactProvenance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -324,6 +344,26 @@ export interface paths {
         };
         /** Report whether the service can serve requests */
         get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check that the evidence and provenance records are intact
+         * @description Runs every integrity check over the whole database, reading one snapshot, and reports for each how many rows it examined and how many broke it. `limit` caps how many violations of each check are listed, never how many are counted. A check that could not run says `not_run` and why; it is never reported as passed, and the report is `passed` only when every check ran and none found a violation. The report holds codes, counts, and record ids: no document text and no model content. `not_covered` names what these checks do not look at. Nothing is repaired. Refused with 503 `schema_out_of_date` when a migration is not applied.
+         */
+        get: operations["getIntegrityReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1173,6 +1213,24 @@ export interface components {
              */
             run_id: string;
         };
+        /**
+         * FactProvenanceResponse
+         * @description A fact's whole history: the fact, its document, its decisions and revisions, and its runs.
+         *
+         *     The fact is exactly what the fact endpoints return (its evidence carries the quotes, the
+         *     sections, and the offsets, and the run that found each). `runs` lists every extraction run
+         *     that found evidence for it, the one that created it first. Each run lists the recorded calls
+         *     that were given a segment the fact cites: that says which calls could have produced the fact,
+         *     not which one did. Document content is in this response, so it is never cached.
+         */
+        FactProvenanceResponse: {
+            document: components["schemas"]["ProvenanceDocumentResponse"];
+            /** Fact */
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
+            history: components["schemas"]["FactHistoryResponse"];
+            /** Runs */
+            runs: components["schemas"]["ProvenanceRunResponse"][];
+        };
         /** FieldError */
         FieldError: {
             /** Code */
@@ -1199,6 +1257,81 @@ export interface components {
             status: "ok" | "unavailable";
             /** Version */
             version: string;
+        };
+        /**
+         * IntegrityCheckResponse
+         * @description One check: how many rows it examined, how many broke it, and some of them.
+         *
+         *     `violations` is the whole count. `listed` holds at most the requested limit of them, so
+         *     `violations > len(listed)` means the listing was cut. A check that did not run examined
+         *     nothing and says why in `not_run_reason`.
+         */
+        IntegrityCheckResponse: {
+            /** Code */
+            code: string;
+            /** Examined */
+            examined: number;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "quote" | "references" | "completeness" | "state";
+            /** Listed */
+            listed: components["schemas"]["IntegrityViolationResponse"][];
+            /** Not Run Reason */
+            not_run_reason: ("check_failed" | "timed_out") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "not_run";
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "spans" | "segments" | "links" | "runs" | "decisions" | "calls" | "facts" | "contents";
+            /** Violations */
+            violations: number;
+        };
+        /**
+         * IntegrityReportResponse
+         * @description The data-health report. Codes, counts, and ids only: no document text or model content.
+         *
+         *     `not_covered` names what these checks do not look at. A `passed` report means the rows
+         *     examined satisfy what each check asserts, and nothing more.
+         */
+        IntegrityReportResponse: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Checks */
+            checks: components["schemas"]["IntegrityCheckResponse"][];
+            /** Limit */
+            limit: number;
+            /** Not Covered */
+            not_covered: ("concept_mappings" | "stored_bytes" | "segment_text")[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "not_run";
+        };
+        /** IntegrityViolationResponse */
+        IntegrityViolationResponse: {
+            /** Fact Id */
+            fact_id: string | null;
+            /**
+             * Record Id
+             * Format: uuid
+             */
+            record_id: string;
+            /**
+             * Record Kind
+             * @enum {string}
+             */
+            record_kind: "source_span" | "segment" | "evidence_link" | "processing_run" | "verification_decision" | "ai_invocation" | "fact";
         };
         /**
          * MappingDecisionRequest
@@ -1838,6 +1971,155 @@ export interface components {
             queued_at: string;
             /** Retry Of Run Id */
             retry_of_run_id: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "parse" | "extract" | "normalize";
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
+        };
+        /**
+         * ProvenanceCallResponse
+         * @description A recorded model call: what happened, not what was said. No input, output, or hash.
+         */
+        ProvenanceCallResponse: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "unparseable" | "schema_invalid" | "domain_invalid" | "refused" | "output_too_large" | "provider_error";
+            /** Output Tokens */
+            output_tokens: number | null;
+            /**
+             * Payload State
+             * @enum {string}
+             */
+            payload_state: "retained" | "purged" | "none";
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Retry Of Invocation Id */
+            retry_of_invocation_id: string | null;
+        };
+        /** ProvenanceDocumentResponse */
+        ProvenanceDocumentResponse: {
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "discharge_summary" | "lab_report" | "note" | "letter" | "other";
+            /** File Name */
+            file_name: string;
+            /**
+             * Ingested At
+             * Format: date-time
+             */
+            ingested_at: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /** ProvenanceParseResponse */
+        ProvenanceParseResponse: {
+            /** Component Name */
+            component_name: string;
+            /** Component Version */
+            component_version: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
+        };
+        /**
+         * ProvenancePromptResponse
+         * @description The prompt a run gave the model: its name and version, never its text.
+         */
+        ProvenancePromptResponse: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
+        /** ProvenanceRunResponse */
+        ProvenanceRunResponse: {
+            /** Calls */
+            calls: components["schemas"]["ProvenanceCallResponse"][];
+            /** Calls Total */
+            calls_total: number;
+            /** Component Name */
+            component_name: string;
+            /** Component Version */
+            component_version: string;
+            /** Error Code */
+            error_code: ("source_unavailable" | "limit_exceeded" | "component_unavailable" | "worker_lost" | "internal_error" | "provider_unavailable" | "no_recorded_response" | "model_refused" | "model_output_invalid") | null;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Finished At */
+            finished_at: string | null;
+            /** Is Producer */
+            is_producer: boolean;
+            /** Model */
+            model: string | null;
+            parse: components["schemas"]["ProvenanceParseResponse"] | null;
+            prompt: components["schemas"]["ProvenancePromptResponse"] | null;
+            /** Proposals Accepted */
+            proposals_accepted: number | null;
+            /** Proposals Corroborated */
+            proposals_corroborated: number | null;
+            /** Proposals Rejected */
+            proposals_rejected: number | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
             /**
              * Stage
              * @enum {string}
@@ -3128,6 +3410,46 @@ export interface operations {
             };
         };
     };
+    getFactProvenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactProvenanceResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -3153,6 +3475,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    getIntegrityReport: {
+        parameters: {
+            query?: {
+                /** @description Violations to list per check */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrityReportResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -15,7 +15,8 @@
     "subjects": "Subjects",
     "documents": "Documents",
     "review": "Review",
-    "terminology": "Terminology"
+    "terminology": "Terminology",
+    "dataHealth": "Data health"
   },
   "common": {
     "loadMore": "Load more",
@@ -63,7 +64,8 @@
       "terminology_not_loaded": "No terminology is loaded yet, so there is nothing to match to. Load it first (see the README).",
       "facts_required": "This version has no facts to match yet. Extract it first.",
       "mapping_not_found": "That mapping no longer exists.",
-      "invalid_date_range": "The date range ends before it starts."
+      "invalid_date_range": "The date range ends before it starts.",
+      "schema_out_of_date": "The database schema is not up to date, so the checks were not run."
     }
   },
   "status": {
@@ -548,7 +550,8 @@
     "procedure": {
       "notAnOrder": "Not an order",
       "notAnOrderHint": "A statement the document makes about a procedure that is planned. MedAtlas does not order, schedule, or recommend any procedure."
-    }
+    },
+    "fullProvenance": "See its full provenance"
   },
   "notFound": {
     "title": "Page not found",
@@ -1018,5 +1021,283 @@
         "description": "Conditions are not read for a time yet, so they cannot be placed. The document may say when."
       }
     }
+  },
+  "explorer": {
+    "title": "Where this fact came from",
+    "intro": "The document it was found in, the words that support it, how it was found, and what people decided about it. This page shows the record and changes nothing.",
+    "backToDocument": "Back to {{name}}",
+    "backToDocuments": "Back to documents",
+    "loading": "Loading the record…",
+    "error": "The record could not be loaded. Try again.",
+    "notFound": {
+      "title": "This fact was not found",
+      "description": "The link may be wrong. Facts are never deleted, so a fact that existed can always be found."
+    },
+    "contents": "On this page",
+    "jump": {
+      "fact": "The fact",
+      "document": "Document",
+      "evidence": "Evidence",
+      "runs": "How it was found",
+      "history": "Review history"
+    },
+    "fact": {
+      "heading": "The fact",
+      "legendHeading": "What the labels mean"
+    },
+    "document": {
+      "heading": "Source document",
+      "file": "File",
+      "version": "Version",
+      "type": "Type",
+      "hash": "Content hash (SHA-256)",
+      "hashHint": "Identifies the exact bytes of this version. A version never changes.",
+      "added": "Added",
+      "open": "Open this version"
+    },
+    "evidence": {
+      "heading": "Evidence",
+      "intro": "The words in the document that this fact rests on. The application found each one in the document by searching; the model never gave a position.",
+      "role": {
+        "supports": "Supports the fact",
+        "context": "Where its time is stated"
+      },
+      "characters": "Characters {{from}} to {{to}} of that passage",
+      "foundBy": "Found by",
+      "run": "Extraction {{number}}"
+    },
+    "runs": {
+      "heading": "How it was found",
+      "intro": "Each extraction that found this fact. The first one created it; a later one found the same words again and added evidence.",
+      "created": "Extraction {{number}}: created this fact",
+      "again": "Extraction {{number}}: found it again",
+      "method": "Method",
+      "prompt": "Prompt",
+      "model": "Model",
+      "status": "Status",
+      "statusValue": {
+        "queued": "Waiting",
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "failed": "Failed"
+      },
+      "errorCode": "Error code",
+      "started": "Started",
+      "finished": "Finished",
+      "result": "Result",
+      "resultValue": "{{passed}} passed the checks ({{matched}} matched facts already stored), {{rejected}} rejected",
+      "document": "Document read",
+      "parse": "Parse {{name}} {{version}}, finished {{when}}",
+      "parseUnfinished": "Parse {{name}} {{version}}"
+    },
+    "calls": {
+      "heading": "Model calls given this passage",
+      "note": "These calls were given a paragraph this fact quotes. The record shows which calls saw the passage, not which one produced the fact.",
+      "count_one": "{{shown}} of {{count}} call in this extraction",
+      "count_other": "{{shown}} of {{count}} calls in this extraction",
+      "none": "No recorded call in this extraction was given this passage.",
+      "noneAtAll": "This extraction made no recorded calls.",
+      "attempt": "Attempt {{number}}",
+      "retry": "A retry of the call before it",
+      "outcome": {
+        "ok": "Answered",
+        "unparseable": "The reply could not be read",
+        "schema_invalid": "The reply did not fit the expected format",
+        "domain_invalid": "The reply was read; some proposals were rejected",
+        "refused": "The model declined",
+        "output_too_large": "The reply was too large to keep",
+        "provider_error": "The provider failed"
+      },
+      "codes": "Reason codes",
+      "tokens": "Tokens",
+      "tokensValue": "{{input}} in, {{output}} out",
+      "time": "Time taken",
+      "ms": "{{value}} ms",
+      "when": "Recorded",
+      "payload": "The model’s reply",
+      "payloadState": {
+        "retained": "Kept for developers; never shown here",
+        "purged": "Cleared",
+        "none": "None was kept"
+      }
+    },
+    "history": {
+      "heading": "Review history"
+    }
+  },
+  "health": {
+    "title": "Data health",
+    "intro": "Checks that the evidence and provenance records are intact: every quote is still the document’s own words, nothing points at something missing, every fact has its source and its extraction, and every state matches the decisions behind it. It reads the records and changes nothing.",
+    "loading": "Checking the records…",
+    "error": "The check could not be made. Try again.",
+    "outOfDate": {
+      "title": "The database schema is not up to date",
+      "description": "The checks read tables that may not exist yet, so none were run. Apply the pending migrations, then check again."
+    },
+    "runAgain": "Check again",
+    "running": "Checking…",
+    "checkedAt": "Checked {{when}}",
+    "summary": {
+      "passed": {
+        "title": "All checks passed",
+        "description": "Every check ran and found nothing wrong in the records it examined."
+      },
+      "failed": {
+        "title": "Problems found",
+        "description_one": "{{count}} record breaks a check. Something got past the database’s own rules. Nothing was changed.",
+        "description_other": "{{count}} records break the checks. Something got past the database’s own rules. Nothing was changed."
+      },
+      "not_run": {
+        "title": "Some checks could not run",
+        "description": "The checks that ran found nothing wrong, but a check that did not run is not a pass."
+      }
+    },
+    "nothingExamined": "There were no records to examine yet, so this says nothing about any extraction.",
+    "notCovered": {
+      "heading": "Not looked at by these checks",
+      "concept_mappings": "Concept mappings and the decisions about them",
+      "stored_bytes": "The stored bytes of each document against its content hash",
+      "segment_text": "The text of each section against a fresh parse of the document",
+      "correctness": "Whether an extraction is right: a quote can be in the document and a fact can still misread it"
+    },
+    "group": {
+      "quote": "Quotes",
+      "references": "Links",
+      "completeness": "Completeness",
+      "state": "States and decisions"
+    },
+    "check": {
+      "quote": {
+        "span_text": {
+          "title": "Every quote is the document’s own words",
+          "what": "The quote stored for each piece of evidence is exactly the text of the passage at its position."
+        }
+      },
+      "references": {
+        "evidence_targets": {
+          "title": "Evidence points at a fact, a span, and an extraction that exist",
+          "what": "Every evidence link names a fact, a span, and an extraction run that exist."
+        },
+        "span_segment": {
+          "title": "Every span lies in a passage",
+          "what": "Every span points at a passage of the document that exists."
+        },
+        "segment_source": {
+          "title": "Every passage has its document version and its parse",
+          "what": "Every passage points at a document version and at a parse of that same version."
+        },
+        "run_inputs": {
+          "title": "Every extraction names its parse and its prompt",
+          "what": "Every extraction run points at a parse of its own version and at a prompt version that exist."
+        },
+        "decision_targets": {
+          "title": "Every decision names a fact and a revision",
+          "what": "Every decision about a fact points at a fact and at a revision of it that exist."
+        },
+        "revision_content": {
+          "title": "Every revision has its content",
+          "what": "Every revision of a fact has the content of that fact’s kind."
+        },
+        "content_revision": {
+          "title": "Every content belongs to a revision",
+          "what": "Every stored content points at a revision of its kind."
+        },
+        "invocation_targets": {
+          "title": "Every model call names its prompt and its run",
+          "what": "Every recorded model call points at a prompt version, and at a run when it names one, that exist."
+        },
+        "unused_span": {
+          "title": "No span is left unused",
+          "what": "Every span is cited by at least one piece of evidence."
+        }
+      },
+      "completeness": {
+        "fact_producer": {
+          "title": "Every fact has a finished extraction",
+          "what": "Every fact was created by a succeeded extraction that names its method, prompt, and model."
+        },
+        "first_revision": {
+          "title": "Every fact has its original",
+          "what": "Every fact has a first revision, written by the extraction that created it and by no person."
+        },
+        "fact_support": {
+          "title": "Every fact has support from its own extraction",
+          "what": "Every AI-extracted fact has at least one piece of supporting evidence found by the extraction that created it."
+        },
+        "evidence_scope": {
+          "title": "Evidence comes from the parse that was read",
+          "what": "Every piece of evidence lies in the parse its extraction read, in a document of the same person as the fact."
+        },
+        "evidence_call": {
+          "title": "A recorded call saw every quote",
+          "what": "For every piece of evidence, the extraction that found it has a recorded, usable model call that was given the passage."
+        },
+        "time_context": {
+          "title": "Every time has its evidence",
+          "what": "Every fact that is read for a time has its time record, and the words of a time are evidence of the same fact found by the same extraction."
+        }
+      },
+      "state": {
+        "latest_decision": {
+          "title": "Every state matches the latest decision",
+          "what": "Every fact’s state and last decision number are those of its latest decision, or unverified when there is none."
+        },
+        "decision_chain": {
+          "title": "Decisions follow one another",
+          "what": "Decisions are numbered one after another and each starts from the state the previous one ended in; a correction is on a revision its reviewer wrote."
+        },
+        "revision_numbers": {
+          "title": "Revisions are numbered in order",
+          "what": "Revisions are numbered one after another from 1; the first is by an extraction and every later one by a person."
+        },
+        "correction_decision": {
+          "title": "Every correction has its decision",
+          "what": "Every revision after the first is the result of a correct decision by the same reviewer."
+        },
+        "payload": {
+          "title": "Model call records match what was kept",
+          "what": "Each call’s record of whether its reply is kept, cleared, or was never kept agrees with what is stored."
+        }
+      }
+    },
+    "examined": {
+      "spans_one": "{{count}} span examined",
+      "spans_other": "{{count}} spans examined",
+      "segments_one": "{{count}} passage examined",
+      "segments_other": "{{count}} passages examined",
+      "links_one": "{{count}} evidence link examined",
+      "links_other": "{{count}} evidence links examined",
+      "runs_one": "{{count}} extraction examined",
+      "runs_other": "{{count}} extractions examined",
+      "decisions_one": "{{count}} decision examined",
+      "decisions_other": "{{count}} decisions examined",
+      "calls_one": "{{count}} model call examined",
+      "calls_other": "{{count}} model calls examined",
+      "facts_one": "{{count}} fact examined",
+      "facts_other": "{{count}} facts examined",
+      "contents_one": "{{count}} content examined",
+      "contents_other": "{{count}} contents examined"
+    },
+    "result": {
+      "passed": "Passed",
+      "failed_one": "{{count}} found",
+      "failed_other": "{{count}} found",
+      "not_run": "Not run"
+    },
+    "notRun": {
+      "check_failed": "The check failed to run",
+      "timed_out": "The check took too long"
+    },
+    "record": {
+      "source_span": "Span",
+      "segment": "Passage",
+      "evidence_link": "Evidence link",
+      "processing_run": "Extraction",
+      "verification_decision": "Decision",
+      "ai_invocation": "Model call",
+      "fact": "Fact"
+    },
+    "listed": "Showing {{shown}} of {{total}}",
+    "openFact": "See where this fact came from"
   }
 }

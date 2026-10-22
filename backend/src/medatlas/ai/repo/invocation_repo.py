@@ -138,6 +138,16 @@ def get(conn: Connection, invocation_id: UUID) -> Invocation | None:
     return _to_invocation(row) if row else None
 
 
+def list_for_run(conn: Connection, run_id: UUID) -> list[Invocation]:
+    """Every call recorded for a run, in the order they were made (retries included)."""
+    rows = conn.execute(
+        f"SELECT {_COLUMNS} FROM ai_invocation WHERE processing_run_id = %s "  # noqa: S608  (constant column list, no user input)
+        "ORDER BY created_at, id",
+        (run_id,),
+    ).fetchall()
+    return [_to_invocation(row) for row in rows]
+
+
 def get_payload(conn: Connection, invocation_id: UUID) -> InvocationPayload | None:
     row = conn.execute(
         """

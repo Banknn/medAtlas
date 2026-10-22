@@ -64,6 +64,12 @@ def get_invocation(db: Database, invocation_id: UUID) -> Invocation:
     return invocation
 
 
+def list_for_run(db: Database, run_id: UUID) -> list[Invocation]:
+    """The calls recorded for a run, oldest first. Records only: no payload text is read."""
+    with db.transaction() as conn:
+        return invocation_repo.list_for_run(conn, run_id)
+
+
 def list_rejections(db: Database, invocation_id: UUID) -> list[ProposalRejection]:
     """The proposals of a `domain_invalid` call that were rejected, by position, with a code."""
     with db.transaction() as conn:

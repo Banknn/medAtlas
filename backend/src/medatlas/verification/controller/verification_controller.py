@@ -29,6 +29,7 @@ from medatlas.verification.type.verification import (
     DecisionRequest,
     DecisionResponse,
     DecisionResultResponse,
+    FactHistory,
     FactHistoryResponse,
     ReviewDocumentResponse,
     ReviewItemResponse,
@@ -66,6 +67,14 @@ def _revision_response(revision: RevisionView) -> RevisionResponse:
         run_id=revision.created_by_run_id,
         reviewer_id=revision.created_by_user_id,
         content=revision.content,
+    )
+
+
+def history_response(history: FactHistory) -> FactHistoryResponse:
+    """A fact's decisions and revisions as the API returns them (provenance reuses it)."""
+    return FactHistoryResponse(
+        decisions=[_decision_response(d) for d in history.decisions],
+        revisions=[_revision_response(r) for r in history.revisions],
     )
 
 
@@ -143,10 +152,7 @@ def get_fact_history(
 ) -> FactHistoryResponse:
     history = verification_service.history(db, fact_id)
     response.headers["Cache-Control"] = "private, no-store"
-    return FactHistoryResponse(
-        decisions=[_decision_response(d) for d in history.decisions],
-        revisions=[_revision_response(r) for r in history.revisions],
-    )
+    return history_response(history)
 
 
 @router.get(

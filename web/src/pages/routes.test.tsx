@@ -5,7 +5,15 @@ import { HttpResponse, http } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { setLanguage } from "@/core/i18n";
 import { createQueryClient } from "@/core/query/queryClient";
-import { apiPath, document, page, subject, version } from "@/core/test/fixtures";
+import {
+  apiPath,
+  document,
+  integrityReport,
+  page,
+  provenance,
+  subject,
+  version,
+} from "@/core/test/fixtures";
 import { API_ORIGIN, server } from "@/core/test/server";
 import { routes } from "./routes";
 
@@ -239,6 +247,24 @@ describe("routes", () => {
     expect(screen.getByRole("heading", { name: "อัปโหลดเอกสาร" })).toBeInTheDocument();
     expect(screen.getByLabelText("ประเภทเอกสาร")).toBeInTheDocument();
     expect(screen.queryByText("No documents yet")).not.toBeInTheDocument();
+  });
+
+  it("renders the data-health report at /data-health", async () => {
+    server.use(http.get(apiPath("/api/v1/integrity"), () => HttpResponse.json(integrityReport())));
+    renderAt("/data-health");
+    expect(screen.getByRole("heading", { level: 1, name: "Data health" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "All checks passed" })).toBeInTheDocument();
+  });
+
+  it("renders where a fact came from at /facts/:id/provenance", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/facts/f-1/provenance"), () => HttpResponse.json(provenance())),
+    );
+    renderAt("/facts/f-1/provenance");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Where this fact came from" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Source document" })).toBeInTheDocument();
   });
 
   it("renders a not-found page with a way back for unknown URLs", () => {

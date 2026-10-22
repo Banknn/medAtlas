@@ -1,0 +1,95 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+/* In-page links: a quiet row, so a reader can jump to the part they came for. */
+.contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  scroll-margin-block-start: var(--space-6);
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.section > * {
+  max-inline-size: 100%;
+}
+
+.section h2 {
+  margin: 0;
+}
+
+.intro {
+  max-inline-size: var(--reading-width);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.minor {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.rows dt {
+  min-inline-size: 10rem;
+  color: var(--color-text-muted);
+}
+
+.rows dd {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hash {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+.hint {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}

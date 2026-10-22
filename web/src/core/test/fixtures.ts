@@ -532,3 +532,175 @@ export function timelineResponse(
     ...overrides,
   } satisfies Schemas["TimelineResponse"];
 }
+
+// --- the provenance view and the data-health report (M9) ---------------------------------------
+
+/** A recorded model call as the provenance view shows it: a record, never a payload. */
+export function provenanceCall(overrides: Partial<Schemas["ProvenanceCallResponse"]> = {}) {
+  return {
+    id: "c-1",
+    attempt: 1,
+    retry_of_invocation_id: null,
+    outcome: "ok" as const,
+    reason_codes: [] as string[],
+    input_tokens: 412,
+    output_tokens: 96,
+    latency_ms: 1830,
+    payload_state: "retained" as const,
+    created_at: "2026-10-13T09:04:58Z",
+    ...overrides,
+  } satisfies Schemas["ProvenanceCallResponse"];
+}
+
+/** An extraction run that found a fact: the one that created it unless `is_producer` is false. */
+export function provenanceRun(overrides: Partial<Schemas["ProvenanceRunResponse"]> = {}) {
+  return {
+    run_id: "x-1",
+    stage: "extract" as const,
+    is_producer: true,
+    component_name: "extract_facts",
+    component_version: "2",
+    status: "succeeded" as const,
+    error_code: null,
+    queued_at: "2026-10-13T09:04:50Z",
+    started_at: "2026-10-13T09:04:55Z",
+    finished_at: "2026-10-13T09:05:00Z",
+    provider: "replay",
+    model: "recorded-model-1",
+    prompt: { name: "extract_facts", version: 2 },
+    proposals_accepted: 3,
+    proposals_corroborated: 0,
+    proposals_rejected: 1,
+    evidence_ids: ["e-1"],
+    parse: {
+      run_id: "r-1",
+      component_name: "plain_text",
+      component_version: "1",
+      status: "succeeded" as const,
+      finished_at: "2026-10-13T09:00:00Z",
+    },
+    calls_total: 2,
+    calls: [provenanceCall()],
+    ...overrides,
+  } satisfies Schemas["ProvenanceRunResponse"];
+}
+
+export function decisionRecord(overrides: Partial<Schemas["DecisionResponse"]> = {}) {
+  return {
+    id: "dec-1",
+    fact_id: "f-1",
+    decision_number: 1,
+    decision: "verify" as const,
+    from_state: "unverified" as const,
+    to_state: "verified" as const,
+    revision_number: 1,
+    reviewer_id: "u-1",
+    reviewer_label: "Local user",
+    reason: null,
+    decided_at: "2026-10-14T09:00:00Z",
+    ...overrides,
+  } satisfies Schemas["DecisionResponse"];
+}
+
+export function revisionRecord(overrides: Partial<Schemas["RevisionResponse"]> = {}) {
+  return {
+    revision_number: 1,
+    created_at: "2026-10-13T09:05:00Z",
+    written_by: "extraction" as const,
+    run_id: "x-1",
+    reviewer_id: null,
+    content: {
+      fact_type: "condition" as const,
+      condition_text: "type 2 diabetes mellitus",
+      polarity: "affirmed" as const,
+      experiencer: "subject" as const,
+      modality: "actual" as const,
+      certainty: "stated" as const,
+    },
+    ...overrides,
+  } satisfies Schemas["RevisionResponse"];
+}
+
+/** The provenance of a condition found by one run, with nothing decided yet. */
+export function provenance(overrides: Partial<Schemas["FactProvenanceResponse"]> = {}) {
+  return {
+    fact: fact({
+      producer: { ...fact().producer, component_name: "extract_facts", component_version: "2" },
+    }),
+    document: {
+      document_id: "d-1",
+      version_id: "v-1",
+      version_number: 1,
+      file_name: "discharge.txt",
+      document_type: "discharge_summary" as const,
+      content_hash: "a3f5c1d2e4b6a8c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4",
+      ingested_at: "2026-10-03T10:00:00Z",
+    },
+    history: { decisions: [] as Schemas["DecisionResponse"][], revisions: [revisionRecord()] },
+    runs: [provenanceRun()],
+    ...overrides,
+  } satisfies Schemas["FactProvenanceResponse"];
+}
+
+type CheckResult = Schemas["IntegrityCheckResponse"];
+
+/** One check of the report, passed unless told otherwise. */
+export function integrityCheck(code: string, overrides: Partial<CheckResult> = {}): CheckResult {
+  const group = code.split(".")[0] as CheckResult["group"];
+  return {
+    code,
+    group,
+    unit: "facts",
+    status: "passed",
+    not_run_reason: null,
+    examined: 5,
+    violations: 0,
+    listed: [],
+    ...overrides,
+  };
+}
+
+export const CHECK_CODES_FOR_TESTS = [
+  "quote.span_text",
+  "references.evidence_targets",
+  "references.span_segment",
+  "references.segment_source",
+  "references.run_inputs",
+  "references.decision_targets",
+  "references.revision_content",
+  "references.content_revision",
+  "references.invocation_targets",
+  "references.unused_span",
+  "completeness.fact_producer",
+  "completeness.first_revision",
+  "completeness.fact_support",
+  "completeness.evidence_scope",
+  "completeness.evidence_call",
+  "completeness.time_context",
+  "state.latest_decision",
+  "state.decision_chain",
+  "state.revision_numbers",
+  "state.correction_decision",
+  "state.payload",
+] as const;
+
+/** A report in which every check passed, unless some are replaced. */
+export function integrityReport(
+  replaced: Record<string, Partial<CheckResult>> = {},
+  overrides: Partial<Schemas["IntegrityReportResponse"]> = {},
+): Schemas["IntegrityReportResponse"] {
+  const checks = CHECK_CODES_FOR_TESTS.map((code) => integrityCheck(code, replaced[code]));
+  const status = checks.some((c) => c.status === "failed")
+    ? "failed"
+    : checks.some((c) => c.status === "not_run")
+      ? "not_run"
+      : "passed";
+  return {
+    status,
+    checked_at: "2026-10-22T09:00:00Z",
+    limit: 20,
+    checks,
+    not_covered: ["concept_mappings", "stored_bytes", "segment_text"],
+    ...overrides,
+  };
+}

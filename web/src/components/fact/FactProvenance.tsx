@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { formatDateTime } from "@/core/format";
 import { distinctPlaces, supportingEvidence } from "./evidence";
 import styles from "./FactProvenance.module.css";
@@ -79,6 +80,9 @@ export function FactProvenance({
         <li>{t(`provenance.legend.${fact.verification_state}`)}</li>
         <li>{t(`provenance.legend.${fact.certainty}`)}</li>
       </ul>
+      <p className={styles.full}>
+        <Link to={`/facts/${fact.id}/provenance`}>{t("facts.fullProvenance")}</Link>
+      </p>
     </>
   );
 }

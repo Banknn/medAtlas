@@ -39,6 +39,7 @@ const problemKeys = {
   terminology_not_loaded: "errors.problem.terminology_not_loaded",
   facts_required: "errors.problem.facts_required",
   mapping_not_found: "errors.problem.mapping_not_found",
+  schema_out_of_date: "errors.problem.schema_out_of_date",
 } as const;
 
 function isKnownCode(code: string): code is keyof typeof problemKeys {

@@ -1,9 +1,11 @@
 import type { RouteObject } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
+import { DataHealthPage } from "./DataHealthPage";
 import { DevStatesPage } from "./DevStatesPage";
 import { DocumentDetailPage } from "./DocumentDetailPage";
 import { DocumentsPage } from "./DocumentsPage";
 import { DocumentVersionPage } from "./DocumentVersionPage";
+import { FactProvenancePage } from "./FactProvenancePage";
 import { MappingReviewPage } from "./MappingReviewPage";
 import { NotFoundPage } from "./NotFoundPage";
 import { ReviewPage } from "./ReviewPage";
@@ -23,6 +25,8 @@ export const routes: RouteObject[] = [
       { path: "review", element: <ReviewPage /> },
       { path: "terminology", element: <TerminologyPage /> },
       { path: "terminology/review", element: <MappingReviewPage /> },
+      { path: "facts/:factId/provenance", element: <FactProvenancePage /> },
+      { path: "data-health", element: <DataHealthPage /> },
       { path: "subjects", element: <SubjectsPage /> },
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
       { path: "subjects/:subjectId/timeline", element: <SubjectTimelinePage /> },

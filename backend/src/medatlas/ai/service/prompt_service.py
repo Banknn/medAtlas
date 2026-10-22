@@ -10,6 +10,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from string import Template
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -82,3 +83,9 @@ def register_prompt(db: Database, definition: PromptDefinition[BaseModel]) -> Pr
     """`register` in a transaction of its own, for callers that are not already in one."""
     with db.transaction() as conn:
         return register(conn, definition)
+
+
+def get_version(db: Database, prompt_version_id: UUID) -> PromptVersion | None:
+    """A stored prompt version by id, or None. Callers show its name and version, not its text."""
+    with db.transaction() as conn:
+        return prompt_repo.get_by_id(conn, prompt_version_id)

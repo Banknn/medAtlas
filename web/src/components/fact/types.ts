@@ -13,6 +13,9 @@ export type Fact = ConditionFact | ObservationFact | MedicationFact | ProcedureF
 export type FactType = Fact["fact_type"];
 export type FactEvidence = components["schemas"]["FactEvidenceResponse"];
 export type Temporal = components["schemas"]["TemporalResponse"];
+/** One decision a person made about a fact, and one revision of its content (revision 1 is the original). */
+export type Decision = components["schemas"]["DecisionResponse"];
+export type Revision = components["schemas"]["RevisionResponse"];
 /** What a person has done with a fact. Only a decision moves it off `unverified`. */
 export type VerificationState = Fact["verification_state"];
 

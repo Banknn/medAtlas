@@ -53,6 +53,10 @@ describe("AppShell", () => {
       "href",
       "/terminology",
     );
+    expect(within(nav).getByRole("link", { name: "Data health" })).toHaveAttribute(
+      "href",
+      "/data-health",
+    );
     expect(within(nav).getByRole("link", { name: "System status" })).toHaveAttribute("href", "/");
   });
 
