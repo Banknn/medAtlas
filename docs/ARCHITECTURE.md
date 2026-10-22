@@ -117,6 +117,7 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 | `search` | Text chunks, keyword index, embeddings, retrieval | |
 | `research` | Grounded question answering, AI interpretations | Consumes `search`, `ai`, `fact`. |
 | `timeline` | Read-side assembly of facts over time | **Implemented in M8** ([ADR-0021](adr/0021-procedure-event-and-the-timeline.md), accepted 2026-10-22): `type/ service/ controller/`, no table and no repo. The service says where each fact sits (dated, or undated with one of three reasons) and applies the filters; the one ordering query is `fact_repo.list_chronologically`. It depends only on `fact` and `subject` (a test checks it) and no module depends on it. |
+| `provenance` | Read-side assembly of a fact's provenance, and the integrity checks | **Implemented in M9** ([ADR-0022](adr/0022-provenance-explorer-and-integrity-checks.md), **Proposed**): `type/ repo/ service/ controller/`, no table and no migration. The provenance service assembles the chain of a fact (document version, decisions, revisions, evidence, the extraction runs and the recorded model calls given the cited passage, and their prompt) through the services of `fact`, `document`, `processing`, `ai`, and `verification`; it says which calls were given a passage and never which produced the fact, and it returns no model input or output. The integrity checker is 21 read-only SQL checks in four families (quote, references, completeness, state), run in one `REPEATABLE READ` read-only snapshot with a statement timeout; the SQL is in `provenance/repo` as the clearly named read-only query ARCHITECTURE 3.3 allows over other modules' tables. A check that cannot run is `not_run`, never a pass, and a schema that is not fully migrated is refused (503 `schema_out_of_date`; CLI exit code 2). It depends on the five modules above and `platform`, and no module depends on it. |
 | `evaluation` | Datasets, cases, runs, metrics | Isolated from production fact tables. **Implemented in M4, minimally** ([`EVALUATION.md`](EVALUATION.md)): the toy dataset, the non-medical smoke task, the runner, and two form-validity scores, run by `make eval`. No answer key, API, or screen yet. |
 | `synthetic` | Synthetic subject/document generation | M2 adds only `synthetic_batch` and the loader for hand-authored fixtures (`make seed`); the generator arrives in M10. It calls the `subject` and `document` services like any other client. |
 | `interop` | Import/export mappings (e.g., FHIR) | |
@@ -131,10 +132,11 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
 - Types may be imported across modules. Types hold no I/O.
 - Expected direction (an arrow means "may call the service of"):
   - `extraction` → `ai`, `document`, `fact`, `terminology` (M7 built the last; a test checks the set)
-  - `verification` → `fact` and `terminology` (checked by a test, which also checks that no module imports `verification`)
+  - `verification` → `fact` and `terminology` (checked by a test, which also checks that no module imports `verification` but `provenance`, and only in the three files that assemble a fact's view)
   - `search` → `ai` (embeddings), `document`
   - `research` → `search`, `ai`, `fact`
   - `timeline` → `fact`, `subject` (M8; a test checks the set, and that no module imports `timeline`)
+  - `provenance` → `fact`, `document`, `processing`, `ai`, `verification` (M9; a test checks the set, and that no module imports `provenance`)
   - `evaluation` → `extraction`, `research`, `search` (runs them; never writes production fact views)
   - `fact`, `document`, `terminology`, `subject`, `user` depend only on `platform` (and on each other's
     types and ids; `terminology` takes the names of a fact's mappable fields from the `fact` types, and a test limits it to that). **One exception, added in M5a:** `document`'s assignment service asks `fact` whether any
@@ -195,6 +197,7 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   They are read-only (a fact is changed only by a decision, below), and answer `Cache-Control: private, no-store` because quotes are document content. **Since M6** the list leaves out rejected facts unless `include_rejected=true`, and a fact carries its `revision_number`. A fact does **not** carry the number of its latest decision: that is on the review item (below), so a condition's JSON is still what ADR-0017 accepted. `POST .../versions/{v}/extract` queues
   an extraction (`202`, or `200` for one already done) and is refused with `subject_required`, `parse_required`, or
   `provider_not_configured`.
+- **Provenance and data health (M9, ADR-0022):** `GET /facts/{id}/provenance` returns the fact (as the fact endpoints do), its document version with the hash of its bytes, its decisions and revisions, and every extraction run that found evidence for it with its prompt (name and version), its model, the parse it read, and the recorded calls that were given a passage the fact cites. `GET /integrity?limit=` runs every integrity check over the whole database in one read-only snapshot and returns, for each, the rows examined, the violations (the whole count, with at most `limit` listed as a kind of record and an id), and a status of `passed`, `failed`, or `not_run`; it holds no text, and is refused with `503 schema_out_of_date` when a migration is not applied. Both are read-only, synchronous, and `Cache-Control: private, no-store`. `python -m medatlas integrity check` (`make integrity`) prints the same report and exits 0, 1, or 2.
 - **Verification (M6, ADR-0018):** `POST /facts/{id}/decisions` records one human decision (`verify`, `correct`, `reject`, or
   `reopen`) and returns it with the fact as it now is (`201`). The body carries `expected_decision_number` (the review item's
   `decision_number` as the reviewer saw it): a fact decided since is refused with `409 decision_conflict`, a move the state does not
@@ -249,7 +252,10 @@ module is a package `backend/src/medatlas/<module>/` with the `type/ repo/ servi
   strings: formatting is the frontend's job (`web/core`).
 - **Internal-only data:** response types never expose storage paths or raw model input/output. No
   endpoint exposes raw model output before the access-control milestone; afterwards, only a dedicated,
-  role-protected, audited endpoint.
+  role-protected, audited endpoint. **One exception (M9, ADR-0022, approved by the project owner 2026-10-22):** the provenance of a fact
+  may show a *record* of a model call that was given a passage the fact quotes (its outcome, reason codes, token counts, latency, time, and whether its
+  payload is kept, cleared, or never kept), never a payload, an input, a hash, the ids the call was given, or a prompt's text. A contract test names the
+  only two field names that carry the words `payload` or `invocation` and the one schema they may appear in.
 - **Provenance in every response:** any representation of a fact includes origin, verification state,
   certainty, and links to evidence. The API cannot return a fact stripped of its state.
 - **Authentication/authorization:** deferred (single-organization, local first). The controller layer is
@@ -297,6 +303,7 @@ Rules:
   plain HTML and CSS positioned in pixels (so marks stay a readable size and it follows the window), is `aria-hidden`, and is **a pointer aid**; the
   list under it holds every fact in words and is the keyboard and screen-reader path, and the two light each other's entries. Its geometry (periods
   as whole days, the axis, ticks, rows) is pure code in `geometry.ts`, tested without a screen.
+- **Provenance screens (M9)** are one module, `web/modules/provenance`, composed by two pages: `/facts/:id/provenance` (the fact, its source document, its evidence with roles, how it was found, and its review history, with in-page links) and `/data-health` (the report of the integrity checks, grouped by family, with a banner whose words never call a not-run check a pass). Every fact display links to the first through the shared `components/fact/FactProvenance`, and the history list is shared with the review workspace (`components/fact/HistoryList`). The module imports no other module; the codes of the checks are listed in `checks.ts` so that the compiler confirms both languages have their text, and a backend test compares that list with the catalog.
 - **i18n and formatting are in `core/`.** No component formats dates, numbers, or units itself and no
   user-visible string is hardcoded outside the translation layer. The UI is available in Thai (the default)
   and English, switched in the header and remembered in the browser; both translation files must have

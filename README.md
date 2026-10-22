@@ -4,7 +4,7 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M8 (Medical Timeline) is complete.** You can create
+Status: **M9 (Evidence & Provenance Explorer) is complete.** You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
 into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations),
@@ -23,7 +23,9 @@ about what is left and may choose only from the concepts it is shown. A match is
 (which never change), and a person verifies or rejects it on the **Terminology** pages; the sample codes are invented for MedAtlas and
 stand for no standard. By default the "model" is an offline replay of recorded sample answers; a real
 model (the Anthropic API) is optional and sends the document text (for matching, the words of facts) off this machine, so use it only with synthetic
-documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+documents. Any fact opens **Where this fact came from**: its document and the hash of its bytes, the words that support it, every extraction and recorded model call that
+found it, and every decision and revision. **Data health** (and `make integrity`) checks that the evidence and provenance records are intact, and says what it does
+not look at. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -152,6 +154,7 @@ configured today (installing them there is a deferred decision; a skipped test h
 | `make seed` | Load the synthetic fixtures in `backend/fixtures/synthetic/` (safe to repeat; run `make migrate` first) |
 | `make terminology` | Load the sample concepts and the unit subset in `backend/fixtures/terminology/` (safe to repeat; run `make migrate` first) |
 | `make worker` | Run the worker that executes queued processing runs (parsing, extraction, matching terms); Ctrl-C finishes the current run and stops |
+| `make integrity` | Check that the evidence and provenance records are intact (21 checks, read-only; needs `make migrate`). Exit code 0: every check ran and found nothing; 1: a violation; 2: something could not be checked, for example a database that is not fully migrated |
 | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
 | `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, procedures, events, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make eval-mapping` | Score how well wordings are matched to concepts on the golden wordings over recorded replies (needs `make migrate`; it loads the terminology files first); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |

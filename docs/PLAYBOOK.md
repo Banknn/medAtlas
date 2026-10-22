@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M8
+Last updated for milestone: M9
 
 <!--
 Maintainer notes (not shown to readers):
@@ -22,7 +22,8 @@ version into sections and paragraphs so you can read it in the app, can ask a mo
 conditions, measurements, medication statements, procedures, and events a version mentions, with the time each of
 the last four is said to apply, lets a person review what the model found: verify it, correct it,
 reject it, or reopen an earlier decision, can match the words of those facts to concepts of a coding system, which
-a person then verifies or rejects, and shows a subject's facts along time in a **Timeline**.
+a person then verifies or rejects, shows a subject's facts along time in a **Timeline**, shows where any fact came from (**Where this fact came from**), and
+checks that the evidence records are intact (**Data health**).
 
 - The only medical information it extracts is a list of facts a model says a document mentions: conditions,
   observations (a measurement or finding with a value, such as a laboratory result), medication
@@ -85,7 +86,7 @@ document is deliberately left **Unassigned**. Loading the set again changes noth
 
 ## Getting around
 
-- *Navigation.* The menu has **Documents**, **Review**, **Terminology**, **Subjects**, and **System status**. On a wide screen it is on the
+- *Navigation.* The menu has **Documents**, **Review**, **Terminology**, **Subjects**, **Data health**, and **System status**. On a wide screen it is on the
   left. On a phone, press **Menu**; the Escape key closes it. The app opens on **System status**. A **Skip to
   main content** link is available to keyboard users.
 - *Language.* Press **TH** or **EN** in the header (inside **Menu** on a phone). The interface is in Thai
@@ -121,6 +122,46 @@ If the web app cannot get a working answer from the backend (for example, the ba
 
 *Done when:* the heading says **The service is available**. If it does not, the database is unreachable or its
 setup is out of date; ask whoever runs MedAtlas, or follow the [README](../README.md#first-run) if that is you.
+
+## Data health
+
+*Start from:* **Data health** in the menu.
+
+You will see **Data health** with its introduction: **Checks that the evidence and provenance records are intact: every quote is still the document’s own
+words, nothing points at something missing, every fact has its source and its extraction, and every state matches the decisions behind it. It reads the
+records and changes nothing.** The report runs when you open the page and again only when you press **Check again** (it says **Checking…** while it runs, and
+the last report stays on the screen until the new one arrives).
+
+- A banner at the top says one of three things. **All checks passed**: **Every check ran and found nothing wrong in the records it examined.** **Problems
+  found**: for example **2 records break the checks. Something got past the database’s own rules. Nothing was changed.** **Some checks could not run**:
+  **The checks that ran found nothing wrong, but a check that did not run is not a pass.** It also says when the report was made (for example **Checked Oct 22, 2026, 1:28 PM**).
+- Under it are the checks, in four groups: **Quotes**, **Links**, **Completeness**, and **States and decisions**. Each check has a title (for example **Every
+  quote is the document’s own words**), one line saying what it asserts, how many records it looked at (for example **95 spans examined**), and a result:
+  **Passed**, **Not run** (with **The check failed to run** or **The check took too long**), or the number it found (**1 found**).
+- A check that found something lists the records, each with its kind (**Span**, **Passage**, **Evidence link**, **Extraction**, **Decision**, **Model call**,
+  or **Fact**) and its identifier, and **See where this fact came from** when the record belongs to a fact. At most 20 are listed for each check; when there
+  are more it says so (**Showing 2 of 7**). The number found is always the whole count.
+- If there was nothing to look at yet: **There were no records to examine yet, so this says nothing about any extraction.**
+- **Not looked at by these checks** lists what the report does not cover: **Concept mappings and the decisions about them**, **The stored bytes of each
+  document against its content hash**, **The text of each section against a fresh parse of the document**, and **Whether an extraction is right: a quote can be in the
+  document and a fact can still misread it**.
+
+If the database is not fully set up, the page says **The database schema is not up to date** with **The checks read tables that may not exist yet, so none
+were run. Apply the pending migrations, then check again.** and shows no result. If the check cannot be made: **The check could not be made. Try again.**
+While it waits: **Checking the records…**.
+
+What this is not:
+
+- A pass means the records satisfy what each check says, and nothing more. It does not say a fact is right: a quote can be in the document and the fact
+  can still misread it.
+- It reads and never repairs. A problem it finds is reported and left as it is.
+- It shows identifiers and counts only, never a quote, a document's words, or anything a model said.
+
+Whoever runs MedAtlas can run the same checks from the command line with `make integrity` (`python -m medatlas integrity check`). It ends with exit code 0
+when every check ran and found nothing, 1 when a check found a violation, and 2 when something could not be checked (for example a database that is not
+fully set up).
+
+*Done when:* the banner says **All checks passed**, or you know which records are listed and which checks did not run.
 
 ## Subjects
 
@@ -616,7 +657,8 @@ buttons, **Show**, limits the list: **All**, **Conditions**, **Observations**, *
 - **View source**, which opens the paragraph with those words marked in place, where they are (**Location s1/p2**),
   **Where the time is stated** (the paragraph that gives the time, with those words marked, which may be a different
   paragraph, such as a **Collected** line above a table), the **Method** and **Model** that found it, when it was
-  **Extracted**, and a one-line explanation of each label. **Hide source** closes it. It also opens with the keyboard
+  **Extracted**, and a one-line explanation of each label, and **See its full provenance**, a link to
+  [where the fact came from](#see-where-a-fact-came-from). **Hide source** closes it. It also opens with the keyboard
   (Tab to it, then Enter or Space).
 
 *The time.* A condition has no time. Every other kind shows **When:** and one of these, and they
@@ -751,6 +793,47 @@ What review is not:
 
 *Done when:* the fact shows the label you chose (**Verified**, **Corrected**, or **Rejected**), or is back under **To review**
 after a reopening, and **History** lists your decision.
+
+### See where a fact came from
+
+*Start from:* **See its full provenance**, the last line of the details that **View source** opens on a fact (on the facts of a version, on the
+[Review page](#review-facts), and on the **Timeline**), or **See where this fact came from** on the [Data health](#data-health) page.
+
+You will see **Where this fact came from**, with **The document it was found in, the words that support it, how it was found, and what people decided about
+it. This page shows the record and changes nothing.** Under **On this page** are links that jump to each part. The parts are:
+
+- **The fact**: what it says, with the three labels (**AI-extracted**, the verification label, and the document's certainty), **What the labels mean**, and
+  **Review this fact**.
+- **Source document**: the **File**, the **Version**, the **Type**, when it was **Added**, and the **Content hash (SHA-256)** with **Identifies the exact bytes of
+  this version. A version never changes.** **Open this version** goes to the document.
+- **Evidence**: each piece of the document's words the fact rests on, in the paragraph it is in with those words marked. Each says **Supports the fact** or
+  **Where its time is stated**, where in the paragraph the words are (**Characters 17 to 40 of that passage**), and which extraction found them (**Found by**
+  **Extraction 1**, a link to that extraction below). **The words in the document that this fact rests on. The application found each one in the document by searching; the model never gave a position.**
+- **How it was found**: each extraction that found the fact, the one that created it first (**Extraction 1: created this fact**) and any later one
+  (**Extraction 2: found it again**). Each shows the **Method** (for example `extract_facts 2`), the **Prompt** and **Model**, the **Status** (**Waiting**,
+  **Running**, **Succeeded**, or **Failed** with an **Error code**), when it **Started** and **Finished**, its **Result** (for example **24 passed the checks (0
+  matched facts already stored), 0 rejected**), and the **Document read** (the parse it read).
+- Under each extraction, **Model calls given this passage**: the recorded calls that were given a paragraph the fact quotes, for example **1 of 3 calls in this
+  extraction**. **These calls were given a paragraph this fact quotes. The record shows which calls saw the passage, not which one produced the fact.** Each
+  shows **Attempt 1**, what happened (**Answered**, **The reply could not be read**, **The reply did not fit the expected format**, **The reply was read; some
+  proposals were rejected**, **The model declined**, **The reply was too large to keep**, or **The provider failed**), **Reason codes**, **Tokens**, **Time taken**,
+  when it was **Recorded**, and **The model’s reply**, which says **Kept for developers; never shown here**, **Cleared**, or **None was kept**. A retry says **A retry
+  of the call before it**. If no call saw the passage: **No recorded call in this extraction was given this passage.**; if the extraction made none: **This extraction
+  made no recorded calls.**
+- **Review history**: each decision (who, when, the reason) and, once the fact was corrected, each revision, as on the Review page. **Nobody has decided this fact yet.**
+  when nobody has.
+
+You can open a fact in any state, a rejected one included. If the address is wrong, you see **This fact was not found**; if the record cannot be read, **The record
+could not be loaded. Try again.**; while it waits, **Loading the record…**.
+
+What this page is not:
+
+- It does not say the fact is true or right, and it shows no advice. **Verified** still means a reviewer confirmed it against the document.
+- It never shows what a model was given or answered, and no prompt text: only a record that a call was made and how it went. A model's reply is kept for
+  developers and is not shown anywhere in the app.
+- It cannot say which call produced a fact, because that is not recorded; it says which calls were given the paragraph.
+
+*Done when:* you can say which document, which words, which extraction and model, and which decisions are behind the fact.
 
 ### Match terms to concepts
 
@@ -1019,6 +1102,10 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **A correction needs its content.** / **Only a correction carries content.** / **The correction is for another kind of fact.** | A request the page does not make; shown if the server refuses one | Reload the page and try again |
 | **The reason cannot be saved. Shorten it or remove unusual characters.** | A reason over 1000 characters or with a control character | Shorten it |
 | **That fact no longer exists.** | The fact in the address does not exist | Go back to **Review** |
+| **This fact was not found** | The fact in the address of **Where this fact came from** does not exist | Go back to the documents |
+| **The record could not be loaded. Try again.** | The provenance of a fact could not be read | Press **Try again** |
+| **The check could not be made. Try again.** | **Data health** could not run its checks | Press **Try again** |
+| **The database schema is not up to date** | **Data health** while a migration has not been applied | Ask whoever runs MedAtlas to apply the pending migrations (`make migrate`) |
 | **The timeline could not be loaded. Try again.** | The timeline could not be read | Press **Try again** |
 | **The end date is before the start date, so the dates are not applied.** / **The date range ends before it starts.** | **From** is after **To** | Choose a **To** that is not before **From**, or **Clear filters** |
 | **No terminology is loaded yet, so there is nothing to match to. Load it first (see the README).** | **Match terms** with no terminology loaded | Ask whoever runs MedAtlas to load it (`make terminology`) |
@@ -1097,6 +1184,11 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
   and has its own licence. The **Licence** line on the **Terminology** page carries the notice and the link. Whether the subset may be
   shared beyond this project has not been settled, so treat this copy of MedAtlas as an internal project's. The codes were written by an
   AI agent and checked against the parts of the official table (not against UCUM's full grammar); they have had no review by a person.
+- *Provenance and data health:* **Where this fact came from** shows the record and never what a model said; it says which recorded calls were given the
+  paragraph a fact quotes, not which one produced it. **Data health** looks at the evidence and provenance records only, not at concept mappings, the stored
+  bytes of a document, or whether an extraction is right, and says so on the page. It reads everything each time you ask, so it suits a small collection
+  of documents. It reports and never repairs. A fact page shows the words in the document at the recorded position; a changed stored quote is found by **Data health**,
+  not marked on the fact page.
 - *No accounts:* there is no sign-in. MedAtlas runs on one computer for one person.
 - *Local storage:* uploaded files are kept on the computer that runs MedAtlas, with the database.
 - *Languages:* the interface is available in Thai and English. Documents are never translated. The file
@@ -1186,6 +1278,14 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Refresh | รีเฟรช |
 | Load more | โหลดเพิ่มเติม |
 | Try again | ลองอีกครั้ง |
+| Data health | ความสมบูรณ์ของข้อมูล |
+| Check again | ตรวจอีกครั้ง |
+| All checks passed; Problems found | ผ่านการตรวจทั้งหมด; พบปัญหา |
+| Where this fact came from | ที่มาของข้อเท็จจริงนี้ |
+| Source document | เอกสารต้นฉบับ |
+| Evidence | หลักฐาน |
+| How it was found | วิธีที่พบ |
+| Review history | ประวัติการตรวจสอบ |
 
 A subject is a synthetic person. In Thai the interface calls a subject “บุคคล” (person). A document is
 assigned when a person has linked it to a subject.

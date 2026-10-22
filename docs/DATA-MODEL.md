@@ -7,7 +7,7 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M8):** `app_user`,
+Entities are introduced by the milestone that needs them. **Implemented so far (M9; M9 added no entity and no migration):** `app_user`,
 `synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
 `processing_run` and `segment` (M3), `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
 `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4), `ai_invocation_rejection`, `fact`, `fact_revision`,
@@ -96,7 +96,9 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 
 `evidence_link` belongs to `fact` even when it supports an interpretation: `research` creates evidence
 for an interpretation by calling the `fact` evidence service, so evidence integrity rules live in one
-place. `timeline` owns no tables (M8 built its module: a read of `fact`, with no table).
+place. `timeline` owns no tables (M8 built its module: a read of `fact`, with no table). `provenance` owns none either (M9): it reads the records of `fact`, `document`, `processing`, `ai`, and
+`verification` and checks them (ADR-0022). Its fact view reads through several services, each in its own transaction, so it is not one snapshot; its integrity report is read in one snapshot, with a statement timeout that
+applies to each SQL query and not to a whole check or request.
 
 ---
 
@@ -867,6 +869,17 @@ to answer "which model and prompt produced this".
    metadata untouched. Purging must never invalidate trusted data (tested). Any environment holding
    non-synthetic data must set a finite window and is governed by its own security and privacy decision,
    which is out of scope (PROJECT.md §7).
+
+**Implemented (M9, [ADR-0022](adr/0022-provenance-explorer-and-integrity-checks.md), Proposed).** Rule 2 is about the *payload*; a *record* of a call is metadata (the
+paragraph above: "safe to query"), and the provenance view of a fact shows such a record for the calls that were given a passage the fact cites: id, attempt, the retry
+link, outcome, reason codes, token counts, latency, time, and `payload_state`, never a payload, a captured input, a hash, the opaque input ids, or a prompt's text. The project owner approved
+this on 2026-10-22 and a contract test pins it (two field names, one schema). Which call *produced* a fact is not recorded (`input_ids` records what a call was given), so the view says
+which calls were given the cited segment and never that one produced the fact. `payload_state` agreeing with the payload row is now checked (`state.payload`), which **detects** a mismatch after it exists and prevents none at write time. **The database does not enforce it, and ADR-0014 already recorded that**
+(its Consequences: the agreement is kept by the recorder and the purge). The flag has three values and a payload row is absent, kept, or purged: of the nine pairs, `state.payload` accepts three (`none` with no row, `retained` with a kept row, `purged` with a purged row), and by inspection of
+the guards of migration 0008 the database accepts all six others (no later migration touches the two tables or the flag). A committed M4 test, written for the flag's guard and not for this rule, inserts a `retained` call with no
+payload row and moves its flag to `purged`; it shows only that those two statements were accepted from the test role (`retained` with no row, then `purged` with no row), and the other four pairs rest on inspection. A temporary probe run
+during M9 was not retained. No migration was written, and the hardening is deferred (ADR-0022, D5 and its *Amendments* of 2026-10-23: a residual risk accepted for the M9 scope while the `ai` recorder
+and purge remain the only writers of call records and payloads).
 5. Failed outputs (unparseable, refused, schema-invalid) are kept as payloads under the same policy;
    they are the debugging evidence.
 
@@ -991,7 +1004,8 @@ role changes). Introduced with authentication; not required earlier.
    `source_span`; a fact with no locatable source is rejected during domain validation. `inferred` facts
    must link to at least one supporting fact (3.6).
 2. **Quote integrity.** `source_span.quote == substring(segment.text, start, end)`. Enforced by
-   application code at write time and re-checked by a data-integrity test/verification query.
+   application code at write time and re-checked by a data-integrity test/verification query. *(M9: the database also refuses a
+   span whose quote differs at insert, and `python -m medatlas integrity check` re-checks every span, check `quote.span_text`.)*
 3. **No silent promotion.** No code path transitions a fact to `verified` or `corrected` without a
    `verification_decision` row. *(Enforced by the database since M6: a decided state is tied to its decision by a foreign
    key, and a test tries every route.)*
@@ -1043,6 +1057,19 @@ Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
   assigned documents (both unscheduled; see 3.2a).
 - Whether verification of document-level attributes uses `verification_decision` or `audit_event`.
 - Which real coding systems are loaded beyond the local sample and the unit subset (M7 chose none; ADR-0020, D5).
+- **Integrity rules only code holds (reported by M9's checks; no schema was changed; hardening deferred on 2026-10-23, ADR-0022 D5 and its *Amendments*).** None of these is enforced by the database, and the checks only
+  **detect** a breach after it exists; they prevent none at write time. They are accepted as residual risks for the M9 scope while the existing write paths remain the only supported ones (the extract stage's commit for facts,
+  revisions, and evidence; the `ai` recorder and purge for call records and payloads), and the decision must be revisited before a second fact-writing path is introduced.
+  (1) `ai_invocation.payload_state` can disagree with its payload row (`state.payload`); ADR-0014 already recorded this, and six of the nine pairs of flag and row are inconsistent, all accepted by the guards of migration 0008 (see 3.15).
+  (2) A `source_span` that no evidence link cites can be inserted (`references.unused_span`): by inspection, migrations 0012 to 0017 have no constraint that requires a citing link; the committed breakage test inserts the span in
+  replica mode, so it does not show that an insert by the application's role succeeds. A temporary probe run during M9 was not retained and is not relied on.
+  (3) From reading migrations 0012 to 0017 (not exercised): the database does not require that a fact's producing run is a *succeeded* run (`completeness.fact_producer`), that revision 1 was written by the fact's own
+  producing run (`completeness.first_revision`), or that the `supports` evidence was found by the producing run and not only by a later run (`completeness.fact_support`). A future fix for the first cannot be an insert-time
+  check, because the facts are written before the worker marks the run `succeeded` in the same transaction; it would have to be validated at commit, for example by a `DEFERRABLE INITIALLY DEFERRED` constraint trigger. That is a
+  proposal for design review, not designed, tested, or implemented.
+  (4) Whether a call recorded for a run was given the segment the run's evidence cites (`completeness.evidence_call`) is not enforced. The call and its record are committed during the stage's prepare phase and the facts and
+  evidence are written afterwards, so a check at evidence insertion is technically feasible; it is not proposed, because `ai_invocation.input_ids` is opaque to the `ai` module (reading it as segment ids would encode an
+  extraction-specific convention in the database) and a trigger would couple fact persistence to the `ai` module's table. `evidence_call` stays detection.
 - Knowledge graph representation: begins as relational edges derived from facts and evidence; a
   dedicated store requires an ADR.
 - Retention and deletion policy for derived chunks and embeddings (rebuildable; raw model I/O is decided

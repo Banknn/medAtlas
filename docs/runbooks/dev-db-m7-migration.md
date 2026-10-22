@@ -12,6 +12,8 @@ say 16 migrations, "applied 2", or "migrations 0001 to 0016" describe the tree a
 authorized**; if the owner approves a run, the counts and the sections that name the last migration need revising first, and migration 0017 needs the
 same rehearsal on a restored copy that 0015 and 0016 had.
 
+**Note added 2026-10-22, after M9 (the rest of this runbook was not re-run).** M9 added `make integrity` (`python -m medatlas integrity check`), a read-only check of the evidence and provenance records that exits 2 and says `schema_out_of_date` while any migration is unapplied, as the development database is now. After a migration the owner approves, it is a further read-only check beside section 6 (exit 0: every check ran and found nothing). It was **not** run against `medatlas` and is not part of the authorized steps; this note changes no step.
+
 **What was verified, and how.** On 2026-10-21, after the last edit of this document, a throwaway script (not in the repository) took the code
 blocks out of this very file and ran them in order against **scratch databases only**, on the project-local cluster (127.0.0.1:54329), and
 compared what they printed with the "Expected" blocks written here. That includes `scripts/db.sh backup` and `scripts/db.sh restore-check` (section
