@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M7
+Last updated for milestone: M8
 
 <!--
 Maintainer notes (not shown to readers):
@@ -19,19 +19,21 @@ Maintainer notes (not shown to readers):
 MedAtlas is a research platform for working with medical documents. In its current version it stores
 documents, keeps every version exactly as uploaded, organises them by synthetic subject, can split a
 version into sections and paragraphs so you can read it in the app, can ask a model to list the
-conditions, measurements, and medication statements a version mentions, with the time each measurement and
-medication statement is said to apply, lets a person review what the model found: verify it, correct it,
-reject it, or reopen an earlier decision, and can match the words of those facts to concepts of a coding system, which
-a person then verifies or rejects.
+conditions, measurements, medication statements, procedures, and events a version mentions, with the time each of
+the last four is said to apply, lets a person review what the model found: verify it, correct it,
+reject it, or reopen an earlier decision, can match the words of those facts to concepts of a coding system, which
+a person then verifies or rejects, and shows a subject's facts along time in a **Timeline**.
 
 - The only medical information it extracts is a list of facts a model says a document mentions: conditions,
-  observations (a measurement or finding with a value, such as a laboratory result), and medication
-  statements (what the document says about a medicine). Each one starts as an **AI-extracted** and
+  observations (a measurement or finding with a value, such as a laboratory result), medication
+  statements (what the document says about a medicine), procedures (what the document says was done, is planned,
+  or was not done), and events (an admission, a discharge, a visit). Each one starts as an **AI-extracted** and
   **Unverified** suggestion, with the exact words it came from. It becomes **Verified**, **Corrected**, or
   **Rejected** only when a person decides so on the **Review** page; MedAtlas never decides that by itself.
   **Verified** means a reviewer confirmed it against the document. It does not mean the statement is true. A
   medication statement is information from a document: it is **Not an order**, and MedAtlas does not order,
-  recommend, or check any medicine or dose. MedAtlas does not otherwise analyse, interpret, or summarise your
+  recommend, or check any medicine or dose. A procedure the document says is planned is information too:
+  **Not an order**, and MedAtlas does not order, schedule, or recommend any procedure. MedAtlas does not otherwise analyse, interpret, or summarise your
   documents. Splitting a document into sections and paragraphs only
   follows the structure the file itself has: its blank lines and, for Markdown, its headings.
 - Matching the words of a fact to a concept (**Match terms**) adds a meaning beside the fact's own words and never
@@ -180,11 +182,67 @@ You will see:
   **Created**.
 - **Documents** assigned to this subject, in the same list as the **Documents** page but without a subject
   column. If there are none, the page says **No documents yet**.
+- A **Timeline** button, which opens the subject's [timeline](#read-a-subjects-timeline).
 - An **Upload document** button. A document uploaded here belongs to this subject from the start, and no
   subject field is shown.
 - **All subjects** returns to the list.
 
 If the subject does not exist, the page says **Subject not found**.
+
+### Read a subject's timeline
+
+*Start from:* **Timeline** on a subject's page.
+
+The **Timeline** shows the facts found in all of a subject's documents, in the order of the time each says it happened. It
+says what it is: **What the documents say happened, in the order they say it. The order shows when documents state that things
+happened. It says nothing about cause, and nothing about care.** It does not diagnose, explain, or advise, and a fact that comes
+before another is not said to cause it. **Back to SYN-0001** returns to the subject.
+
+You will see, from the top:
+
+- One row of filters, named **Narrow the timeline**. **Kinds**: a box for **Conditions**, **Observations**, **Medication statements**,
+  **Procedures**, and **Events**; a checked kind is shown, and at least one stays checked. **Verification**: **All except rejected**
+  (the usual view), **Verified or corrected**, **Unverified**, **Rejected**, or **All**. **From** and **To** keep the facts that have a
+  date whose period overlaps those days, and the page says so: **Keeps the facts with a date whose period overlaps these days. A
+  period with no stated end is treated as continuing after its start, because the document does not say it ended. Facts without a date
+  are not affected.** So a fact that begins in 2019 and states no end is kept for any range from 2019 on; that is how the filter treats
+  it, not a statement that the thing continued, and the fact itself still says **From 2019, no end stated**. **Clear filters** puts
+  everything back. The filters are kept in the page's address, so you can
+  bookmark a view or use the browser's back button. If the end date is before the start date, **The end date is before the start date, so
+  the dates are not applied.**
+- A count, such as **42 facts**. If there are more than 500 matching facts, the list is cut, and the page says so: **Showing the first
+  500 of 812 facts. Narrow the filters to see the rest.**
+- **Overview**: a picture of the facts that have a date, a lane for each kind that has one, along a time axis. **A day** is a dot. **A
+  whole month or year** is a bar as long as the month or year the document names, so a year is never drawn as a day. **No end stated**
+  is a bar followed by a dotted stub: the document gives a start and no end, and the picture does not give it one. A hollow mark is
+  **Unverified**; a filled mark is **Verified or corrected**; a dashed mark is **Rejected**. Pointing at a mark names it under the
+  picture and lights its entry in the list; pressing a mark moves to its entry. Marks that fall close together are stacked, and when
+  there are too many to stack they overlap and the page says so: **Marks that fall close together are stacked or overlap. Narrow the
+  dates to tell them apart.** The picture is an aid for the pointer and is hidden from screen readers; the list below has the same
+  facts in words and is the way to read them with a keyboard or a screen reader. Choosing **From** and **To** zooms the axis to those
+  days.
+- **In order**: the facts that have a date, from the earliest to the latest, under a heading for each year. Facts that begin together
+  are ordered by when they end. Each entry shows the date to the precision the document gave (**1989**, **March 2021**, **Mar 4,
+  2024**; a week as **Mar 4, 2024 to Mar 10, 2024**; a start with no end as **From 2019, no end stated**), the kind, the words, what
+  the document says about it, the three labels (**AI-extracted**, the verification label, the certainty), **View source**, **Open the
+  document**, and **Review this fact**. A date worked out from a relative time says so (**Worked out from “two weeks ago” and the
+  document date Mar 18, 2024**), and a date the document is unsure of says so. A procedure the document says is planned says **Not an
+  order**.
+- **Not placed in time**: the facts that have no place on the line, in groups that are never merged: **The document gives words that
+  could not be placed** (the words are shown as written, **Time words: “on admission”**, and no date is guessed from them), **The
+  document gives no time**, and **Not read for a time** (a condition is not read for a time yet, so a condition always appears here;
+  the document may say when). Their order is only the order they were found in, and a date range does not apply to them.
+
+What you see when there is nothing, or when something is wrong: **Loading the timeline…**; **The timeline could not be loaded. Try
+again.** with **Try again**; **No facts for this subject yet** (extract facts from the subject's documents) with **See the subject’s
+documents**; and **Nothing matches these filters** with **Clear filters**. While a changed filter loads, the previous list stays,
+dimmed, with **Updating the timeline…**.
+
+What the timeline is not: it does not say that one thing caused or explains another, and it does not say what should be done. A
+fact that sits where it does only because the document says so can be wrong: **Verified** means a reviewer confirmed it against the
+document, not that it is true. A time cannot be corrected (see [Review facts](#review-facts)); if a date is wrong, reject the fact.
+
+*Done when:* the facts you wanted are listed in order, each with its date or the reason it has none.
 
 ## Documents
 
@@ -430,9 +488,9 @@ shows its reason.
 
 *Start from:* **Read** on a version, in the **Extraction** panel.
 
-A model reads the parsed text and lists the conditions, measurements, and medication statements it mentions. The
-panel says so: **A model reads the parsed text and lists the conditions, measurements, and medication statements it
-mentions. Each result starts as an unverified suggestion with the exact words it came from. Only a person can verify,
+A model reads the parsed text and lists the conditions, measurements, medication statements, procedures, and events it
+mentions. The panel says so: **A model reads the parsed text and lists the conditions, measurements, medication statements,
+procedures, and events it mentions. Each result starts as an unverified suggestion with the exact words it came from. Only a person can verify,
 correct, or reject one, on the Review page; MedAtlas never does. Nothing here is advice.** Like parsing, it runs in the
 background in the worker, so the worker must be running. The facts listed below the panel can already have been decided
 by a person, and each says so in its own label.
@@ -486,6 +544,14 @@ Why an extraction can fail, and what the page says:
 | **The model declined to answer, so nothing was extracted.** | Not retried |
 | **The model's answer could not be used, so nothing was extracted.** | The answer was not in the required form on every attempt |
 
+*Extracting again.* Asking for an extraction again after MedAtlas or its instructions to the model have changed (for example, since procedures
+and events were added) makes a **new** extraction beside the earlier one; the earlier one is kept. A result the model gives again unchanged is
+not added a second time, it counts as **Already known**, and nothing a person decided about it changes (a verified fact stays verified, a
+corrected one keeps the reviewer's wording, a rejected one stays rejected). Results of a kind the earlier extraction did not list are new facts.
+**If the model words the same sentence differently the second time (for example, with a different certainty), the result appears as a new fact
+beside the earlier one, not as a change to it**, and each is reviewed on its own. Only recorded sample answers have been used to check this; it
+has not been checked with a live model.
+
 A failed or partly failed extraction never leaves some facts behind: a run stores all of its facts or none.
 
 **Extract again** is offered once a version is extracted. Asking again with the same model changes nothing: **This
@@ -507,15 +573,15 @@ If no model is set up: **No AI model is configured, so extraction is not availab
 
 **Facts found** lists what the extraction found, in the order it found them, under **Each fact is a suggestion from a
 model, with the words in the document it points to. The label on each says whether a person has verified, corrected, or
-rejected it. A medication statement only reports what the document says about a medicine: it is not an order.** Facts a
+rejected it. A medication statement or a planned procedure only reports what the document says: it is not an order.** Facts a
 reviewer rejected are left out of this list, unless you tick **Include rejected facts** (they then show as **Rejected**). Once
 an extraction has finished, a row of
-buttons, **Show**, limits the list: **All**, **Conditions**, **Observations**, or **Medication statements**. The chosen
-one is marked as pressed, and the buttons work from the keyboard. Each entry shows what kind of fact it is (**Condition**,
-**Observation**, or **Medication statement**) and then:
+buttons, **Show**, limits the list: **All**, **Conditions**, **Observations**, **Medication statements**, **Procedures**, or
+**Events**. The chosen one is marked as pressed, and the buttons work from the keyboard. Each entry shows what kind of fact it is
+(**Condition**, **Observation**, **Medication statement**, **Procedure**, or **Event**) and then:
 
-- The condition, measurement, or medicine, worded as the document words it (abbreviations are not expanded, and nothing
-  is converted).
+- The condition, measurement, medicine, procedure, or event, worded as the document words it (abbreviations are not expanded, and
+  nothing is converted).
 - For an **observation**, the value and unit exactly as the document writes them (for example `118` and `g/L`, or `148/92`
   and `mmHg`, or `no growth` with no unit), and, when the document gives them, the **Reference range as stated** and the
   **Flag as stated**. MedAtlas does not convert units, does not decide whether a value is high or low, and does not read
@@ -527,6 +593,12 @@ one is marked as pressed, and the buttons work from the keyboard. Each entry sho
   **Stopped, from the words “held”**, or **Planned, from the words “to start”**. When the document does not say
   whether a medicine is being taken, it says **The document does not say whether it is being taken**: a medicine that is
   only listed is not shown as taken.
+- For a **procedure**, the words as written, and what the document says about it: **Past** for one the document presents as part of
+  the person's past, **Planned** for one it says is to be done (with **Not an order.** followed by **A statement the document makes
+  about a procedure that is planned. MedAtlas does not order, schedule, or recommend any procedure.**), **Negated** for one it says was
+  not done or was declined, **Hypothetical** for one that is only possible. Whether it was done or is planned is that line, not a
+  separate field. For an **event** (an admission, a discharge, a visit), the words as written. Neither has a kind or a place beyond
+  the words.
 - A line of what the document says about it, such as **Affirmed · About the subject · Current** or **Negated · About a
   family member · Past**. **Negated** means the document says it is absent or ruled out. The others are
   **Affirmed**; **About the subject**, **About a family member**, **About someone else**; **Current**, **Past**,
@@ -539,7 +611,7 @@ one is marked as pressed, and the buttons work from the keyboard. Each entry sho
   **Unclear**. A fact a reviewer corrected also says **Revision 2. A reviewer corrected this fact. What it said when the
   model found it is kept in its history.** and shows what the reviewer wrote.
 - **From the document:** the exact words it came from.
-- For an observation and a medication statement, **When:**, the time it is said to apply (see below).
+- For every kind but a condition, **When:**, the time it is said to apply (see below).
 - **Review this fact**, a link to the fact on the [Review page](#review-facts), where a person decides about it.
 - **View source**, which opens the paragraph with those words marked in place, where they are (**Location s1/p2**),
   **Where the time is stated** (the paragraph that gives the time, with those words marked, which may be a different
@@ -547,7 +619,7 @@ one is marked as pressed, and the buttons work from the keyboard. Each entry sho
   **Extracted**, and a one-line explanation of each label. **Hide source** closes it. It also opens with the keyboard
   (Tab to it, then Enter or Space).
 
-*The time.* A condition has no time. An observation and a medication statement show **When:** and one of these, and they
+*The time.* A condition has no time. Every other kind shows **When:** and one of these, and they
 are never merged:
 
 | What it says | What it means |
@@ -606,7 +678,7 @@ or rejects a fact by itself.
 You will see:
 
 - **Show**: **To review**, **Verified**, **Corrected**, and **Rejected**, and **Kind**: **All**, **Conditions**,
-  **Observations**, and **Medication statements**. The one chosen is marked as pressed. The choice is kept in the page's
+  **Observations**, **Medication statements**, **Procedures**, and **Events**. The one chosen is marked as pressed. The choice is kept in the page's
   address, so you can bookmark it or use the browser's back button.
 - A list of **Facts**, under **Facts the document itself is unsure of, or whose time could not be placed, come first.** Each
   entry shows the kind, the words, **From note.txt · SYN-0001**, and, when there is one, why it may deserve a closer look:
@@ -618,7 +690,7 @@ You will see:
   document**, you see **Previous fact** and **Next fact**, the three labels (**AI-extracted**, the verification label, and the
   certainty) and any reasons, then two panes side by side when there is room: **What the model found** (marked **As the model
   found it**, or **As a reviewer corrected it (revision 2)**) and **In the document**, the paragraph the fact points to with the
-  cited words marked, and, for a measurement or medication statement, **Where the time is stated**. **How it was found** opens the
+  cited words marked, and, for every kind but a condition, **Where the time is stated**. **How it was found** opens the
   **Method** (the step that found it, with its version), the **Prompt** (the name and version of the instructions the model was
   given: its words are not shown), the **Model**, and when it was extracted; the three are different things, even when two
   of them have similar names. The facts page shows the method and the model but not the prompt. Then **Your decision** and
@@ -637,7 +709,7 @@ reopened. Escape or **Cancel** closes the form without saving.
 for a condition, **Condition**; for a measurement, **What was measured**, **Value as written**, **Unit as written**, **Reference
 range as stated**, and **Flag as stated**; for a medication statement, **Medicine**, **Dose as stated**, **Route as stated**,
 **Frequency as stated**, and **Use as stated** (**The document does not say**, **Taking**, **Stopped**, or **Planned**, with
-**Words that state it** whenever a status is chosen). Under **What the document says about it** you can change **Present or
+**Words that state it** whenever a status is chosen); for a procedure, **Procedure**; for an event, **Event**. Under **What the document says about it** you can change **Present or
 absent**, **About whom**, **When**, and **How sure the document is**. Give a **Reason**, then press **Save correction**. You see
 **Corrected. The model’s original is kept.** The reviewer's wording is saved as a new revision beside the model's original; the
 quoted words and the time are not editable, and the form says so: **The time stays as it was read. If it is wrong, reject the
@@ -674,7 +746,7 @@ What review is not:
 
 - It is not a check by MedAtlas. A reviewer who verifies a fact says that, to their reading, the document says what the fact
   says. MedAtlas does not check the reviewer, does not say whether the statement is true, and gives no advice.
-- A time cannot be corrected here. If the time of a measurement or medication statement is wrong, reject the fact.
+- A time cannot be corrected here. If the time of a measurement, medication statement, procedure, or event is wrong, reject the fact.
 - There are no roles and no second opinion: whoever opens MedAtlas can decide, as the one local user.
 
 *Done when:* the fact shows the label you chose (**Verified**, **Corrected**, or **Rejected**), or is back under **To review**
@@ -947,6 +1019,8 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **A correction needs its content.** / **Only a correction carries content.** / **The correction is for another kind of fact.** | A request the page does not make; shown if the server refuses one | Reload the page and try again |
 | **The reason cannot be saved. Shorten it or remove unusual characters.** | A reason over 1000 characters or with a control character | Shorten it |
 | **That fact no longer exists.** | The fact in the address does not exist | Go back to **Review** |
+| **The timeline could not be loaded. Try again.** | The timeline could not be read | Press **Try again** |
+| **The end date is before the start date, so the dates are not applied.** / **The date range ends before it starts.** | **From** is after **To** | Choose a **To** that is not before **From**, or **Clear filters** |
 | **No terminology is loaded yet, so there is nothing to match to. Load it first (see the README).** | **Match terms** with no terminology loaded | Ask whoever runs MedAtlas to load it (`make terminology`) |
 | **This version has no facts to match yet. Extract it first.** | **Match terms** on a version with no facts | Extract the version first |
 | **This mapping was decided somewhere else after you opened it. The latest version is shown.** | Someone decided the match after you opened it | Read the match as it is now and decide again if you still want to |
@@ -967,12 +1041,16 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
 ## Current limitations
 
 - *File types:* only UTF-8 text and Markdown. No PDFs, images, scans, or Word files.
-- *Three kinds of fact:* MedAtlas lists the conditions, measurements (observations), and medication statements a
-  model says a document mentions, with the time of each measurement and medication statement. It does not extract
-  procedures or events, does not calculate doses, and does not search, summarise, or interpret documents. It can match
+- *Five kinds of fact:* MedAtlas lists the conditions, measurements (observations), medication statements,
+  procedures, and events a model says a document mentions, with the time of each kind but a condition. It does not
+  calculate doses, does not give a procedure a body site, an event kind, or a place, and does not search, summarise, or interpret documents. It can match
   their words to concepts (see below), but only the sample codes and units that are loaded, and it never changes the
   fact's own words. Everything it lists starts unverified, and only a person can change that on the
-  **Review** page. A condition has no time.
+  **Review** page. A condition has no time, so on the **Timeline** it is always under **Not placed in time**.
+- *The timeline:* it shows at most 500 facts at once and says when it has cut the list. A time cannot be corrected, so a
+  fact whose date is wrong can only be rejected. A time that looks forward (“in six weeks”), a range (“from 2019 to 2021”), and
+  one that names another event stay as written under **Not placed in time**, so a planned procedure usually sits there. The
+  picture is a pointer aid; the list is the full reading.
 - *Times:* MedAtlas works out only the English date forms it lists above, and a relative time only from a document date
   recorded at upload. Everything else (an ambiguous numeric date, a season, a month with no year, another event, a Thai
   date) is kept as the document writes it and not worked out. A time given in a different paragraph than the result can
@@ -1066,7 +1144,13 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Condition | ภาวะ |
 | Observation | ผลการวัดหรือการตรวจ |
 | Medication statement | ข้อความเกี่ยวกับยา |
-| Not an order | ไม่ใช่คำสั่งใช้ยา |
+| Procedure | หัตถการ |
+| Event | เหตุการณ์ |
+| Not an order | ไม่ใช่คำสั่งใช้ยา (ยา); ไม่ใช่คำสั่ง (หัตถการ) |
+| Timeline | ไทม์ไลน์ |
+| Overview | ภาพรวม |
+| In order | ตามลำดับเวลา |
+| Not placed in time | ยังไม่มีตำแหน่งในเวลา |
 | Document date | วันที่ของเอกสาร |
 | When | เมื่อ |
 | Taking; Stopped; Planned | กำลังใช้; หยุดใช้; วางแผนจะใช้ |

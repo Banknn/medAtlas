@@ -1,17 +1,17 @@
-# Fact extraction (M5a, M5b)
+# Fact extraction (M5a, M5b, M8)
 
 Matching the words of these facts to standard concepts is a separate stage, `normalize` (M7): see [`TERMINOLOGY.md`](TERMINOLOGY.md).
 
-How MedAtlas turns a parsed document into **unverified, AI-extracted facts** (conditions, observations, and medication
-statements), and what it does and does not promise about them. Decisions: [ADR-0013](adr/0013-processing-runs-and-the-worker.md)
+How MedAtlas turns a parsed document into **unverified, AI-extracted facts** (conditions, observations, medication
+statements, procedures, and events), and what it does and does not promise about them. Decisions: [ADR-0013](adr/0013-processing-runs-and-the-worker.md)
 (amendment, accepted 2026-10-14), [ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md),
 [ADR-0015](adr/0015-fact-storage-and-extraction-idempotency.md) (its M5b amendment accepted 2026-10-15),
 [ADR-0016](adr/0016-model-provider-and-secrets.md), and [ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md)
-(accepted 2026-10-15). Data model: DATA-MODEL 3.5 to 3.9. Trust boundary: AI-ARCHITECTURE 5 and 6. Scores: [EVALUATION.md](EVALUATION.md).
+(accepted 2026-10-15), and [ADR-0021](adr/0021-procedure-event-and-the-timeline.md) (accepted 2026-10-22, M8). Data model: DATA-MODEL 3.5 to 3.9. Trust boundary: AI-ARCHITECTURE 5 and 6. Scores: [EVALUATION.md](EVALUATION.md).
 
 This is research software. A fact here means "a model proposed that this document says it". It is never a diagnosis, a
-recommendation, an order, or a verified fact. A medication statement is what a document says about a medicine, not an
-instruction. Nothing in extraction can mark a fact verified: extraction only creates `unverified` facts and never changes a
+recommendation, an order, or a verified fact. A medication statement is what a document says about a medicine, and a procedure the
+document says is planned is what it says about a procedure; neither is an instruction. Nothing in extraction can mark a fact verified: extraction only creates `unverified` facts and never changes a
 decision. Since M6 a person can verify, correct, or reject a fact in the review workspace ([ADR-0018](adr/0018-human-verification-decisions-and-corrections.md),
 written as Proposed, accepted 2026-10-20); that is the only way a fact leaves `unverified`.
 
@@ -24,18 +24,18 @@ stage:
    6,000 characters per group (headings above a group that starts inside a section are shown as context). Each
    segment is labelled with its path (`p3`, `s1/p2`). A segment over 20,000 characters, or a document needing more
    than 40 groups, fails the run with `limit_exceeded`; nothing is cut.
-2. **Ask** (`extraction/service/prompt.py`): prompt `extract_facts` v1 (an immutable registered version, the successor of
-   `extract_conditions` v1; its data-handling paragraph, label paragraph, and seven per-field condition lines are v1's word for
-   word, and its opening, the line introducing the condition fields, the "List each" line, and the reply-format line are
-   reworded to cover three kinds). One reply lists conditions,
-   observations, and medication statements, because one run uses one prompt version. The note is inserted verbatim between
-   `<note>` markers and the prompt says it is data, not instructions. The run's component is `extract_facts`; a new
-   extraction of a version that was extracted under `extract_conditions` is a new run beside the old one.
-3. **Parse and schema-check** the reply (M4's strict checks, one corrective retry with codes only). All three lists must be
+2. **Ask** (`extraction/service/prompt.py`): prompt `extract_facts` **v2** (an immutable registered version; v1 of the same name and
+   `extract_conditions` v1 stay stored as the record of what earlier runs asked). Its data-handling paragraph, label paragraph, and the
+   condition, observation, and medication sections are v1's word for word (tests pin them); its opening, the TIME introduction, the "List
+   each" line, and the reply-format line are reworded to cover five kinds, and its PROCEDURES and EVENTS sections are new. One reply lists
+   conditions, observations, medication statements, procedures, and events, because one run uses one prompt version. The note is inserted verbatim between
+   `<note>` markers and the prompt says it is data, not instructions. The run's component is `extract_facts` **version "2"**; a new
+   extraction of a version that was extracted under `extract_conditions` or under version "1" is a new run beside the old one.
+3. **Parse and schema-check** the reply (M4's strict checks, one corrective retry with codes only). All five lists must be
    present (each may be empty), and an optional value must be `null`, not left out.
 4. **Validate each proposal** (`extraction/service/validation.py`), one by one, so a bad proposal does not discard
    the good ones. First failing check is the reason. The index of a rejected proposal counts the conditions first, then
-   the observations, then the medication statements.
+   the observations, the medication statements, the procedures, then the events (so the three older kinds keep the indexes they had).
 
    | Layer | Reason | Meaning |
    |---|---|---|
@@ -53,6 +53,8 @@ stage:
    | domain | `status_incomplete` | a status without the words that state it, or words without a status |
    | domain | `status_not_in_quote`, `status_words_too_long` | the words that state the status are not a whole token of the quote |
    | domain | `empty_time_expression`, `time_expression_too_long`, `time_expression_not_in_quote` | the date words of a time are blank, over 200 characters, or not in the time's own quote |
+   | domain | `empty_procedure`, `procedure_too_long`, `procedure_not_in_quote` | a procedure's words are blank, over 500 characters, or not in their own quote |
+   | domain | `empty_event`, `event_too_long`, `event_not_in_quote` | the same three for an event |
    | domain | `duplicate_proposal` | the same proposal (the same words, and for an observation or a medication statement the same time words) at the same place was already accepted in this run (the same wording at another place is not a duplicate) |
 
    The model never supplies a character offset or a date: deterministic code finds the quote, stores a range of the source,
@@ -86,8 +88,7 @@ request queued by M5a code and not started before the upgrade fails this way and
 milestone). `polarity`: `negated` when the document says it is absent or ruled out. `experiencer`: `subject`,
 `family_member`, `other`. `modality`: `actual` (current), `historical` ("had", "in 1989"), `planned` (to be looked
 for or treated later), `hypothetical` (conditional or only possible). `certainty`: `stated`, `hedged` (the document
-is unsure: "possible", "cannot be excluded"), `unknown`. Procedures and events are not facts of any kind yet.
-
+is unsure: "possible", "cannot be excluded"), `unknown`.
 **Observations.** A measurement or finding with a value the document gives: a laboratory result, a vital sign, a test result.
 `name` is what was measured; `value` is exactly as written (`118`, `148/92`, `<5`, `no growth`), never reformatted, rounded,
 or converted; `unit` is exactly as written or null; `reference_range` and `flag` are the document's own words or null.
@@ -107,20 +108,34 @@ only about the past ("stopped in 2023", "held on admission"), `planned` for the 
 otherwise `actual`. An allergy is not a medication statement. A medication statement is information, not an order, and
 nothing in MedAtlas turns it into one.
 
-**Time.** The time an observation or a medication statement is said to apply: the date words the document uses (section 7).
+**Procedures.** What the document says was done, is planned, or was not done or was declined: an operation, a biopsy, an imaging study, a
+treatment given. `procedure` is the document's own wording (abbreviations are not expanded, nothing is renamed). `polarity` is `negated` when
+the document says it was not done or was declined ("Biopsy declined", "No surgery was needed"). `modality`: `actual` (done or being done),
+`historical` (presented as the person's past rather than the present episode: "Appendectomy in 1989"), `planned` (to be done), `hypothetical`
+(only possible or conditional: "a colonoscopy might be considered"); whether it was done or is planned **is the modality, not a separate field**.
+`certainty` and `experiencer` mean what they mean for a condition. **The result of a test is an observation, not a procedure, and a medicine
+given is a medication statement, not a procedure.** A planned procedure is something the document says; MedAtlas does not order, schedule, or
+recommend any procedure, and the interface says so wherever one is shown.
+
+**Events.** What the document states in the course of care: an admission, a discharge, a transfer, a visit. `event` is the document's own
+wording ("Admitted", "Discharged home"). The four attributes mean what they mean for a procedure. An event is not a condition, a measurement, a
+medicine, or a procedure, and **is listed only when the document states it; one is never worked out from anything else** (a stay is not
+turned into an admission and a discharge unless the document says both). There is no event kind and no location: the words are all that is stored.
+
+**Time.** The time an observation, a medication statement, a procedure, or an event is said to apply: the date words the document uses (section 7).
 When the document gives none for it, the time is `not_stated`. A date next to a result, or a collection date in a paragraph
 above a table, applies to that result. Today's date, the date of the note, and the time of upload are never assumed.
 
 ## 4. Running it
 - Default provider is `replay`: answers come from `backend/fixtures/ai/extraction-recordings.json`, which holds
-  hand-authored answers for the six seeded documents (conditions, observations, medication statements, and times).
+  hand-authored answers for the six seeded documents (conditions, observations, medication statements, procedures, events, and times).
   `make seed`, then parse and extract one in the app. The seeded documents carry the date they show as their recorded
   document date, so a relative time in one of them is worked out from it.
 - `MEDATLAS_AI_PROVIDER=anthropic` with `MEDATLAS_AI_MODEL` and `MEDATLAS_ANTHROPIC_API_KEY` uses a live model.
   **The document text leaves this machine** (ADR-0016): synthetic documents only.
 - The worker (`make worker`) refuses to start if the configured provider cannot be built.
-- Evaluate: `make eval-extraction` (replay) scores `fixtures/evaluation/extraction-golden-v2.json` using
-  `fixtures/ai/extraction-golden-recordings-v2.json`. With `MEDATLAS_AI_PROVIDER=anthropic` the same command scores a
+- Evaluate: `make eval-extraction` (replay) scores `fixtures/evaluation/extraction-golden-v3.json` using
+  `fixtures/ai/extraction-golden-recordings-v3.json` (v2 and v1 and their recordings are kept unchanged as the M5b and M5a baselines and are not replayed). With `MEDATLAS_AI_PROVIDER=anthropic` the same command scores a
   live model. The opt-in adapter check is `MEDATLAS_LIVE_TESTS=1 ... uv run pytest -m live tests/live`.
 
 ## 5. What the evaluation shows, and does not
@@ -152,7 +167,18 @@ prompt. That needs the live evaluation, which M5b did not run (no key, replay-on
   version again corroborates. Uploading a corrected file as a new version therefore creates that version's facts again.
   Merging across documents is a later, explicit step.
 - A fact's time is the reading of the run that created it. A corroborating run, or a later resolver, never changes it.
-- A condition has no time; facts extracted under `extract_conditions` (M5a) have none either and never gain one.
+- A condition has no time; facts extracted under `extract_conditions` (M5a) have none either and never gain one. **On the timeline a condition is
+  off the line, with the reason "not read for a time"** (ADR-0021, decision D1).
+- **A procedure or an event can be mistaken for another kind, and the validation cannot tell**: a test result listed as a procedure, a
+  medicine given listed as a procedure, a visit listed as a condition. The golden set counts these (`not-a-procedure`), and a reviewer sees the
+  kind beside the words. A `modality` or `polarity` read wrongly passes validation (a declined biopsy read as done), as for a condition.
+- **A time range is not read**: "from 2019 to 2021" and "after the surgery" stay `unresolved`, and so does a time that looks forward ("in six
+  weeks"), so a planned procedure usually has an unresolved time. An admission and a discharge are two events, each with its own date.
+- **An older version extracted under version "1" and then again under version "2" is a new run**: when the model gives the same proposal it
+  corroborates the conditions, observations, and medication statements it already had (no new fact, nothing changed, no decision touched) and it
+  creates the procedures and events it did not. **A fact's identity is the whole original proposal, so if the model words the same sentence with a
+  different attribute (a different certainty, say), the result is a new fact beside the existing one, not an edit of it**, and a reviewer sees both.
+  This is tested with recorded answers (`test_reextraction_across_prompt_versions.py`); it does not establish how a real model behaves.
 - The Anthropic adapter has been exercised only against a local stub, never the real service. A call (retries included) is cut
   off at a 300-second wall-clock deadline, so with the 90-second socket timeout it takes 390 seconds at most, inside the
   worker's 600-second lease.

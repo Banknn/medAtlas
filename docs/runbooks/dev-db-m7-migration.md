@@ -5,6 +5,13 @@
 terminology load (section 5) is authorized**; they stay blocked until a separate, explicit approval for that run. A successful rehearsal on a scratch
 database is not that approval. Sections 1 to 3 only read the development database; 4 and 5 write to it.
 
+**Note added 2026-10-22, after M8 (the rest of this runbook is as written on 2026-10-21 and was not re-run).** The repository now also has
+migration `0017_procedure_event.sql` (M8, ADR-0021), which this runbook does not know about. On a tree that has it, `make migrate` in section 4
+applies **three** migrations (`0015_verification`, `0016_terminology`, `0017_procedure_event`), not two, and the counts and "Expected" lines that
+say 16 migrations, "applied 2", or "migrations 0001 to 0016" describe the tree as it was at M7. The runbook still has **not been executed and is not
+authorized**; if the owner approves a run, the counts and the sections that name the last migration need revising first, and migration 0017 needs the
+same rehearsal on a restored copy that 0015 and 0016 had.
+
 **What was verified, and how.** On 2026-10-21, after the last edit of this document, a throwaway script (not in the repository) took the code
 blocks out of this very file and ran them in order against **scratch databases only**, on the project-local cluster (127.0.0.1:54329), and
 compared what they printed with the "Expected" blocks written here. That includes `scripts/db.sh backup` and `scripts/db.sh restore-check` (section

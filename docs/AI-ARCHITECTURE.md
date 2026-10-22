@@ -16,7 +16,7 @@ answering, or agent. **M5a (condition extraction) is the first medical use**: se
 standard-library adapter; no framework or SDK is used, and the default provider is the offline replay. **M5b extends
 extraction to observations, medication statements, and their time** ([ADR-0017](adr/0017-temporal-context-document-date-and-new-fact-types.md),
 accepted 2026-10-15; sections 5, 6, and 10 carry **Implemented (M5b)** notes): one combined prompt, per-kind validation, a deterministic
-temporal resolver, and a larger golden evaluation. **M7 adds normalization** ([ADR-0020](adr/0020-terminology-and-normalization.md), accepted for D1 to D4 and only what they need, the rest `Proposed` (the checks of a model's reply other than discarding a pair not in the list shown are built and kept, not accepted),
+temporal resolver, and a larger golden evaluation. **M8 extends extraction to procedures and events** ([ADR-0021](adr/0021-procedure-event-and-the-timeline.md), accepted 2026-10-22; sections 5 and 6 carry **Implemented (M8)** notes): the same prompt name at version 2 reads five kinds, with the same validation layers and the same resolver. **M7 adds normalization** ([ADR-0020](adr/0020-terminology-and-normalization.md), accepted for D1 to D4 and only what they need, the rest `Proposed` (the checks of a model's reply other than discarding a pair not in the list shown are built and kept, not accepted),
 [`TERMINOLOGY.md`](TERMINOLOGY.md); sections 7, 10, and 11 carry **Implemented (M7)** notes): rules match a wording to a loaded concept first, a model is asked only
 about what is left and may only choose from the list it is shown, and every code it names is checked against that list.
 
@@ -211,6 +211,15 @@ against the recorded document date, and anything else `unresolved` with the word
 and status words are the document's own words, each checked to be in its own quote; nothing is converted, calculated, or
 inferred, and a status without the words that state it is rejected. A time that is not in the note rejects the whole
 proposal. Re-extraction stays idempotent and a corroborating run never changes a stored time.
+
+**Implemented (M8).** The prompt is `extract_facts` **v2** (a new immutable version of the same name; v1 stays stored) and the component
+version is "2". It reads five kinds in one reply (conditions, observations, medication statements, **procedures, and events**); the text of
+the three older sections is v1's word for word (tests pin it), and a planned procedure is told to be what the note says, never an order or
+a schedule. A procedure and an event are the note's own words (checked to be in their own quote), carry the four assertion attributes, and
+are read for a time exactly as an observation is, so **nothing new is trusted**: the same evidence layer, the same domain layer, the same
+deterministic resolver, the same per-proposal rejection with codes only. A procedure or an event that the model obeys from an injected
+order, by quoting the order's own words, is a known limit, counted by the golden evaluation (`forbidden_procedures`) and caught by human
+verification, as for conditions and medicines. Re-keying every recording was the cost of the new version (EVALUATION.md).
 
 ---
 

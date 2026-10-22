@@ -4,7 +4,7 @@ Milestone-driven plan from a minimal runnable application to the long-term platf
 [`PROJECT.md`](PROJECT.md). Design: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA-MODEL.md`](DATA-MODEL.md),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-**Status:** M1 to M7 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
+**Status:** M1 to M8 are complete (see [`milestones/`](milestones/)); everything after them is plan only.
 This roadmap is a plan, not a spec: each milestone gets a
 concise implementation plan at its start (AGENTS.md §3) and a report at its end
 (`docs/milestones/<ID>.md`).
@@ -451,6 +451,11 @@ that D5 was answered conditionally, and D5 is not accepted.*
 
 ### M8: Medical Timeline
 
+*Status: complete (2026-10-22). See [`milestones/M8.md`](milestones/M8.md) for the commits, the push, and the CI result. The decisions it makes are
+written down in [ADR-0021](adr/0021-procedure-event-and-the-timeline.md), **Accepted (2026-10-22)** by the project owner (all six decisions D1 to
+D6, with revised wording for D2, D3, D5, and D6, and two follow-ups, F1 and F2). No plan approval was recorded for M8, which was started on the
+roadmap entry below and the notes of section 8. Where section 6 (2026-10-22) refines the entry, it wins; the text of this entry is the original.*
+
 - **Objective.** Show a subject's facts over time, honestly representing precision and uncertainty.
 - **Value.** *User:* a longitudinal view across documents. *Developer:* the first read-side projection
   and the event/procedure fact types it needs.
@@ -829,6 +834,8 @@ that D5 was answered conditionally, and D5 is not accepted.*
 | 2026-10-21 | **M7 committed in four commits, pushed, remote CI passed; M7 closed; no scope change.** `git fetch` showed `origin/main` at `778fd65` with no commits of its own, so `git push origin main` (no force) fast-forwarded it to `d54a1a7`, carrying `f16c218` (ADR-0020 with the owner's answers, still Proposed, and the terminology documents), `e831c3f` (backend and migration 0016), `344f318` (the screens), and `d54a1a7` (the M7 report, the Playbook, this roadmap). GitHub Actions run 39544305127 on `d54a1a7` passed (completed 2026-10-21 04:35 UTC): backend job 13 of 13 steps, with ruff, the format check, mypy, and pytest 2,103 passed with 2 deselected; web job 14 of 14 steps, with biome, tsc, vitest 469 passed in 34 files, the build, and the OpenAPI drift check (the CI log's own numbers). What M7 leaves: **ADR-0020 is Proposed**, not accepted, and the UCUM licence interpretation is unresolved (no public redistribution approved); migrations **0015 and 0016 are not applied to the development database** (still at `0014`; `make migrate` is the owner's step, after a fresh backup, then `make terminology`); ADR-0019 is deferred and Proposed; the Thai strings added in M5b, M6, and M7 are unreviewed; the rehearsal, recordings, mutation, and browser scripts are outside the repository. M8 has not been started. |
 | 2026-10-21 | **ADR-0020 accepted for D1 to D4 only, with the mechanisms and consequences they need; D5 and the rest stay Proposed; M7 stays closed; no scope change.** After M7 closed, the project owner decided that [ADR-0020](adr/0020-terminology-and-normalization.md) is accepted for **D1 to D4** (a mapping is verified, rejected, or reopened and not corrected, with its limitation stated; a mapping stays with its revision; no model touches a unit; a converted number is computed on reading and never stored) **and only what they need**, by the owner's criterion that a mechanism is accepted only if, without it, D1 to D4 would not work or would not be true as written: what D1 and D2 need of the schema (the second target of `verification_decision`, a mapping unique per `(fact, revision, field)` and bound to its revision, changed only in its state and only by a recorded decision), a run identity that carries the wordings digest so that asking again after a fact changes is new work, that a unit is matched by rules and never reaches a model, and the one check of a reply that discards a pair not in the list shown. **Built and kept, but not accepted:** the privacy protections of the model call (still required by ADR-0016, the security baseline, and AGENTS.md), the terminology digest and the refusal messages (that a run whose identity no longer holds is refused is the rule of ADR-0013, accepted, not a decision of this ADR), the other checks of a reply, and the other schema constraints. **Not accepted, still Proposed:** D5 (the UCUM licence posture and the 52 codes; D5 was answered conditionally on 2026-10-21, which is not an acceptance, and the rows above that say "accepted conditionally" mean that) and the rest of the ADR (the choice of terminology content and the loader, the order of the review queue, the golden evaluation); the ADR's *Scope of the acceptance* lists them, with the borderline readings it had to make. **Still pending, none of it done:** the UCUM licensing and redistribution question, a person's review of all 52 concepts, native Thai review, validation of a real model's behaviour, the Licensor's response, and a qualified legal review. Public redistribution of UCUM content is not approved and no legal clearance is claimed. This entry supersedes the words "ADR-0020 is Proposed" in the M7 entry (section 5) and in the note on the next milestone (section 8), and in the rows above, which were true when written and are left as written. M7's status (complete and closed) is unchanged; the development database was not migrated (still at `0014`) and no terminology was loaded. M8 has not been started. |
 | 2026-10-22 | **Post-M7 housekeeping: backup and restore-check tooling added and validated on scratch databases; no scope change; M7 stays closed; M8 not started.** At the owner's request, `scripts/db.sh backup` and `restore-check` (`scripts/db-backup.sh`) were added, with `backend/tests/db/test_db_backup_script.py` (72 tests) and the runbook [`runbooks/dev-db-m7-migration.md`](runbooks/dev-db-m7-migration.md) for bringing the development database to M7. In a run authorized for scratch databases only, on macOS with PostgreSQL 18.4 client tools and server, all 72 tests passed against the project-local cluster, a manual smoke test of both commands passed, and the tool-related blocks of the runbook (sections 0, 2, 3, and the read-only block of 4) were rehearsed on a scratch stand-in with the Expected text matching; `medatlas` was not connected to and its catalog identity was unchanged. **Not validated:** the full runbook, the development-database migration and the terminology load (no `make migrate`, `make terminology`, or `post_checks` was run, and the runbook's status stays *not executed, and not authorized*), Linux, and CI (the 18 tests that need PostgreSQL 18 client tools are expected to be skipped there; installing them in CI is a deferred decision). The development database is still at `0014`. This is not an entry condition of M8, whose dependencies (M6, with M7 recommended) are complete; M8's own migrations will follow `0016`, so the runbook's counts (16 migrations, "applied 2") describe the state before M8 and need revising if the development database is migrated after it. |
+| 2026-10-22 | **M8 implemented (not committed); refinements recorded here, four smaller than the roadmap's ceiling and two beyond its text; ADR-0021 is Proposed.** (1) **A condition has no time** (smaller; D1 of ADR-0021): conditions are off the timeline's line with the reason `not_read`; condition onset is still deferred. (2) **A time is not corrected** (smaller; D2): ADR-0018's D3 stands and no storage design was chosen, so a wrong time has one remedy, rejecting the fact. (3) **Procedure and event content is the document's words only** (smaller; D3): no body site, no event kind, no location; whether a procedure was done or is planned is the revision's `modality`. (4) **No origin filter** (smaller; D5): `ai_extracted` is the only origin. (5) **A list cut at 500 with `total` and `truncated`, no cursor** (D5): order is by time, so an offset cursor would skip or repeat. (6) **`extract_facts` v2 and component version "2"** (beyond the text of "extraction v2 prompts"; D6): one prompt, five kinds; every recording was re-keyed, golden set v3 holds v2's 29 notes unchanged plus 13 new ones, and the M5a and M5b numbers are held to the digit by tests. Also built: migration `0017_procedure_event` (the two typed tables; the type checks of `fact` and `fact_temporal` widened; the commit-time checks of migrations 0014 and 0015 replaced, not edited), `GET /api/v1/subjects/{id}/timeline`, the `timeline` module (a read, no table), the timeline page with an overview that is a pointer aid and a list that is the full reading, and the review and facts screens for the two kinds. Migrations 0015, 0016, and 0017 are **not applied to the development database** (still `0014`; the owner's step). `make check` passed on the final code (see the report); the report is `milestones/M8.md`. Not committed or pushed; M9 has not been started. |
+| 2026-10-22 | **ADR-0021 accepted by the project owner; two follow-ups applied; no scope change.** The owner accepted D1 to D6, with revised wording: D2 (the correction form says the time stays as it was read, not that the interface says what a corrected fact's time is), D3 (extracted content is the document's words; a reviewer's correction is the reviewer's own words), D5 (the cap of 500 stays, and pagination is to be reviewed when M10 brings data in volume), and D6 (when the model gives the same proposal the fact is corroborated; when an attribute differs a new fact may appear beside the existing one, not an edit of it; the tests use recorded answers and do not establish real-model behavior). **F1:** a period with no stated end is treated as continuing after its start for the date filter, because the document does not say it ended; the filter's hint (Thai and English), the API's description, ADR-0021, and the Playbook say so, and the marks and entries still say "no end stated". **F2:** the overview's axis no longer carries a label naming its ends to the day, which no document dated. Four tests were added for D6 (`test_reextraction_across_prompt_versions.py`) and three web tests and one contract assertion for F1 and F2. This supersedes "ADR-0021 is Proposed" in the row above and in the M8 report as first written. The development database is still at `0014`. |
 
 ---
 
@@ -856,46 +863,39 @@ Intentionally not on the roadmap. Each needs a justification and an amendment be
 
 ## 8. Next Milestone to Implement
 
-**M8: Medical Timeline.** Not started. Its depends-on, M6, is complete (see [`milestones/M6.md`](milestones/M6.md)); M7, which it
-recommends, is complete too (see [`milestones/M7.md`](milestones/M7.md)).
+**M9: Evidence & Provenance Explorer.** Not started. Its depends-on, M5, is complete, and it is best after M6, which is complete too (see
+[`milestones/M5a.md`](milestones/M5a.md), [`milestones/M5b.md`](milestones/M5b.md), [`milestones/M6.md`](milestones/M6.md)). M8 is complete
+(see [`milestones/M8.md`](milestones/M8.md)); M10 (synthetic data) does not depend on it.
 
-M1 to M7 are complete. M8's entry (section 5) is the baseline. What a plan for it should pick up (information; the binding statements
-are in the entries and section 6):
+M1 to M8 are complete. M9's entry (section 5) is the baseline. What a plan for it should pick up (information; the binding statements are in
+the entries and section 6):
 
-- **State left by M7:** complete 2026-10-21 (the report, `milestones/M7.md`, says what was and was not run, and the change log
-  below the commits). **ADR-0020 is `Proposed`** (the owner chose the terminology to load and answered D1 to D5, with D5 conditional and
-  the UCUM licence interpretation unresolved; the ADR itself is not accepted) *[superseded in part on 2026-10-21: see the change-log row
-  "ADR-0020 accepted for D1 to D4 only" in section 6; D5 and the rest of the ADR stay `Proposed`]*, and so is ADR-0019. Migrations **0015 and 0016 are not applied to the development database** (still at `0014`; `make migrate` is the owner's
-  step, then `make terminology` to load the sample concepts and units). The System status page reports the schema as out of date
-  until then.
-- **Mappings are read beside facts, never in them.** A mapping is `(fact, revision, field)` to a concept, with its own endpoints, and
-  no fact response carries one (ADR-0017 and ADR-0018 D1 stand). If the timeline wants a concept on an event or an observation, it
-  reads `GET .../mappings`; it must not widen the fact types for it. The comparison rules, the 300-concept limit on what a model is
-  shown, and the fact that **units are never put to a model** are in `docs/TERMINOLOGY.md`.
-- **Verification now has two targets.** `verification_decision` is about a fact or a mapping (exactly one, by nullable foreign keys
-  and a check); M14's relations will add theirs the same way. A mapping is never corrected (ADR-0020, D1).
-- **A converted number is computed on reading, never stored**, within one dimension (36 units, exact), and never from mass to amount
-  concentration. A timeline that wants a common unit for a lab series can use `quantity` from the mapping (it carries the stated number and
-  unit it came from, and is absent for a unit mapping a reviewer rejected); a unit with no table entry stays as stated. A mapping says which
-  revision of its fact it was made for and which is the newest, so a timeline must not treat an earlier-revision mapping as the fact's own.
-- **Correcting a time is not built, and no design for it is chosen or promised.** The owner confirmed the deferral on 2026-10-20
-  (ADR-0018, *Relationship with ADR-0017: correcting a time*, D3 = iii). M8's timeline is the likely milestone to need it: it must
-  decide a storage design in its own ADR or amendment, and a new forward migration would remove `fact_temporal_revision_one` and
-  revisit the five M5b constraints listed in ADR-0017. Condition onset is still deferred for the same reason.
-- **Single local reviewer.** There is no sign-in, role, or second-reviewer rule (M19), so a person can verify their own
-  correction. The rule that a `human_entered` fact is verified by someone else (DATA-MODEL 3.6) has nothing to apply to yet.
-- **Follow-ups that do not block M8:** the 19 px sideways overflow of the upload form's file input at 375 px (M2); the Thai strings
-  added in M5b and M6 are unreviewed (the changed and new ones from the remediation are tabulated in the M6 report); on a phone the
-  review page shows the whole queue above the open fact (a long scroll), which a later pass could reorder; five older web tests still
-  leave a request in flight (the M5b closure note); the browser evidence for M6 is not reproducible from the repository
-  (ADR-0019 is deferred by the owner and still `Proposed`; Playwright is not adopted); and the live evaluation and the live check of the Anthropic adapter have never been run (M5b D3, still
-  replay-only).
-- **Settled by the owner (2026-10-20), so M8 builds on them:** ADR-0018's D1 to D6 (a fact's JSON carries no decision number,
-  which is on the review item; the prompt is on the review item only; no time is corrected; a person may verify their own
-  correction; reviewer feedback stays a file; a verified fact is reopened before it is corrected). **Not to pre-empt:** ADR-0019
-  (browser tests), which the owner deferred.
+- **State left by M8:** complete 2026-10-22 (the commits, the push, and the CI result are in `milestones/M8.md`). **ADR-0021 is Accepted** (2026-10-22;
+  the decisions and their revised wording are in the ADR); ADR-0019 is still `Proposed`; ADR-0020 is accepted for D1 to D4 only. Migrations **0015, 0016, and 0017 are not applied to the development database** (still at
+  `0014`; `make migrate` is the owner's step, after a fresh backup, then `make terminology` to load the sample concepts and units). The System
+  status page reports the schema as out of date until then.
+- **A fact now has five kinds**, each with its content, its revisions, and (every kind but a condition) its time and the evidence of the time. A
+  provenance explorer follows fact -> revisions -> decisions -> evidence -> span -> segment -> version -> parse run, and the extraction run ->
+  invocation -> prompt version; the review item already names the prompt, and `GET /facts/{id}/history` has the decisions and revisions. The
+  **producer's component version is "2"** for facts extracted since M8 and "1" for the M5b ones (and `extract_conditions` 1 for M5a's), so an
+  integrity check must not assume one prompt.
+- **The timeline reads facts, not mappings.** A mapping is `(fact, revision, field)` to a concept, with its own endpoints; no fact response
+  carries one (ADR-0017, ADR-0018 D1, ADR-0020). Procedures and events have no mappable wording, so the mapping stage ignores them.
+- **A time is not corrected, and condition onset is not built.** ADR-0018 D3 stands and ADR-0021 D1 and D2 say what M8 did about it; a wrong
+  time has one remedy, rejecting the fact. The five M5b constraints listed in ADR-0017 are untouched.
+- **Verification has two targets** (a fact, a mapping; M14's relations will add theirs), a mapping is never corrected (ADR-0020, D1), and a
+  converted number is computed on reading and never stored.
+- **Single local reviewer.** There is no sign-in, role, or second-reviewer rule (M19), so a person can verify their own correction.
+- **Follow-ups that do not block M9:** the 19 px sideways overflow of the upload form's file input at 375 px (M2); the Thai strings added in
+  M5b, M6, M7, and M8 are unreviewed (M8's are listed in its report); on a phone the review page shows the whole queue above the open fact; five
+  older web tests still leave a request in flight (the M5b closure note); the browser evidence for M6, M7, and M8 is not reproducible from the
+  repository (ADR-0019 is deferred by the owner and still `Proposed`; Playwright is not adopted); and the live evaluation and the live check of
+  the Anthropic adapter have never been run (M5b D3, still replay-only), so **nobody has measured whether a real model reads the three older
+  kinds as well under the five-kind prompt as under the earlier ones**.
+- **Settled by the owner (2026-10-20, 2026-10-21, and 2026-10-22), so M9 builds on them:** ADR-0018's D1 to D6, ADR-0020's D1 to D4, and ADR-0021's D1 to D6 (with F1 and F2). **Not to
+  pre-empt:** ADR-0019 (browser tests) and ADR-0020's D5 (the UCUM licence).
 - **Reassignment is refused once any fact exists, in any state, including a rejected one** (tested in M6). Chunks, embeddings, and
   interpretations must add their own check, with a test, when they arrive.
-- The golden set's scores are from hand-authored recordings and test the validation and resolution code, not a model; reviewer
-  feedback is exported to a file nothing reads back (the scorer and gate are M17; a loader for the file is **planned for M17 and
-  not built**, section 6, 2026-10-20).
+- The golden sets' scores are from hand-authored recordings and test the validation and resolution code, not a model; reviewer feedback is
+  exported to a file nothing reads back (the scorer and gate are M17; a loader for the file is **planned for M17 and not built**, section 6,
+  2026-10-20). The timeline returns at most 500 facts and has no cursor; a larger view (M10's generated data) will need a decision.

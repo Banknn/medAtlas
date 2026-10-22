@@ -4,18 +4,20 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M7 (Terminology & Normalization) is complete.** You can create
+Status: **M8 (Medical Timeline) is complete.** You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
-into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations), and
-**medication statements** the document mentions, with the time of each measurement and medication statement (relative times
+into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations),
+**medication statements**, **procedures**, and **events** the document mentions, with the time of each kind but a condition (relative times
 are worked out only from the recorded document date). Each result starts as an **unverified,
 AI-extracted** suggestion with the exact words it came from. A person can then **review** it: the **Review** page puts a
 fact beside the paragraph it points to, and a reviewer can verify it, correct it (the model's original is kept as revision 1),
 reject it (it is kept for the record and left out of the usual lists), or reopen an earlier decision, with every decision and
 reason kept. Verified means a reviewer confirmed the fact against the document; it never means the statement is true. A
-medication statement is information from a document, never an order, and the application never diagnoses or advises. Nothing
-is ever verified automatically. Once terminology is loaded (`make terminology`), the words of those facts can also be **matched to
+medication statement, like a procedure the document says is planned, is information from a document, never an order, and the application never diagnoses or advises. Nothing
+is ever verified automatically. A subject's page opens its **Timeline**: the facts that have a date in the order of the time each says it happened, to the
+precision the document gave (a year is not drawn as a day), and, apart, the facts that have no place on the line, each saying why. The order says when
+documents state that things happened, and nothing about cause or care. Once terminology is loaded (`make terminology`), the words of those facts can also be **matched to
 concepts** of a coding system: the same words, or a synonym the loaded file lists, are matched without a model, and a model is asked only
 about what is left and may choose only from the concepts it is shown. A match is an unverified suggestion beside the fact's own words
 (which never change), and a person verifies or rejects it on the **Terminology** pages; the sample codes are invented for MedAtlas and
@@ -35,7 +37,7 @@ documents. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/
 | [`docs/PARSING.md`](docs/PARSING.md) | How a document becomes sections and paragraphs: segment kinds, paths, parsers |
 | [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained, and the provider interface |
 | [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) | How the words of facts are matched to concepts: the terminology files and loader, the matching rules, the model's part and its checks, units and conversions, review, limitations |
-| [`docs/EXTRACTION.md`](docs/EXTRACTION.md) | How facts (conditions, observations, medication statements) and their times are extracted, validated, and stored; the golden evaluation; limitations |
+| [`docs/EXTRACTION.md`](docs/EXTRACTION.md) | How facts (conditions, observations, medication statements, procedures, events) and their times are extracted, validated, and stored; the golden evaluation; limitations |
 | [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval`, `make eval-extraction`, `make eval-mapping` |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestone plan |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
@@ -82,7 +84,7 @@ If you already have a development database from an earlier milestone, run `make 
 tables and new columns on the run and AI-call tables (migrations 0010 to 0012), M5b adds the document date and the
 observation, medication statement, and time tables (migrations 0013 and 0014), M6 adds the verification decisions and
 lets a fact's state follow them (migration 0015), M7 adds the coding systems, concepts, and mappings and lets a decision be about a
-mapping (migration 0016), and the **System status** page reports
+mapping (migration 0016), M8 adds procedures and events (migration 0017), and the **System status** page reports
 the schema as out of date until you do. Existing versions have no document date (a version is immutable), and existing
 facts are not changed: each stays unverified until a person decides.
 
@@ -91,7 +93,7 @@ it and the choice is remembered in the browser. **Documents** and **Subjects** a
 document and press **Read** on a version to parse and read it, then **Extract facts** to list the conditions, measurements, and
 medication statements it mentions (the worker must be running; the document needs a subject), open **Review** to verify,
 correct, or reject what was found. On the version page, **Match terms** then matches their words to concepts (loaded with `make
-terminology`), and **Terminology** is where to look concepts up and review the matches. The **System status**
+terminology`), and **Terminology** is where to look concepts up and review the matches. A subject's page has a **Timeline** button for the facts of all its documents in time order. The **System status**
 page asks the API for `GET /api/v1/health`, which reports whether the database is reachable and migrations
 are applied. You can call the API directly:
 
@@ -151,7 +153,7 @@ configured today (installing them there is a deferred decision; a skipped test h
 | `make terminology` | Load the sample concepts and the unit subset in `backend/fixtures/terminology/` (safe to repeat; run `make migrate` first) |
 | `make worker` | Run the worker that executes queued processing runs (parsing, extraction, matching terms); Ctrl-C finishes the current run and stops |
 | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
-| `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
+| `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, procedures, events, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make eval-mapping` | Score how well wordings are matched to concepts on the golden wordings over recorded replies (needs `make migrate`; it loads the terminology files first); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
 | `make db-psql` | Open `psql` on the development database |

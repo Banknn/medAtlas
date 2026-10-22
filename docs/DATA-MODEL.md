@@ -7,15 +7,16 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M7):** `app_user`,
+Entities are introduced by the milestone that needs them. **Implemented so far (M8):** `app_user`,
 `synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
 `processing_run` and `segment` (M3), `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
 `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4), `ai_invocation_rejection`, `fact`, `fact_revision`,
 `fact_condition`, `source_span`, and `evidence_link` (M5a), and `fact_observation`, `fact_medication_statement`, and
 `fact_temporal` (M5b), plus the optional document date on `document_version` (M5b), and `verification_decision` (M6) with the
 changes it made to `fact` and `fact_revision`, and `terminology_system`, `concept`, `concept_term`, and `concept_mapping` (M7) with the
-second target it gave `verification_decision` and the stage it gave `processing_run`. Where building an entity refined this
-model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, **(M6)**, or **(M7)** note. Everything else here is
+second target it gave `verification_decision` and the stage it gave `processing_run`, and `fact_procedure` and `fact_event` (M8) with the
+two kinds of fact they hold. Where building an entity refined this
+model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, **(M6)**, **(M7)**, or **(M8)** note. Everything else here is
 still design only.
 
 ---
@@ -85,7 +86,7 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 | `document` | `document`, `document_subject_assignment`, `document_version`, `segment` |
 | `processing` | `processing_run` |
 | `ai` | `prompt_version`, `ai_invocation`, `ai_invocation_payload`, `ai_invocation_rejection` (M5a) |
-| `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a, M5b, and M6 built all but `fact_relation`); M6 adds the reviewer's revisions to `fact_revision` and `last_decision_number` to `fact` |
+| `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`; M8: `fact_procedure`, `fact_event`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a, M5b, M6, and M8 built all but `fact_relation`); M6 adds the reviewer's revisions to `fact_revision` and `last_decision_number` to `fact` |
 | `terminology` | `terminology_system`, `concept`, `concept_term` (M7), `concept_mapping` |
 | `verification` | `verification_decision` (M6; M7 gave it a second target, a mapping) |
 | `search` | `text_chunk`, `embedding` |
@@ -95,7 +96,7 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 
 `evidence_link` belongs to `fact` even when it supports an interpretation: `research` creates evidence
 for an interpretation by calling the `fact` evidence service, so evidence integrity rules live in one
-place. `timeline` owns no tables.
+place. `timeline` owns no tables (M8 built its module: a read of `fact`, with no table).
 
 ---
 
@@ -357,8 +358,8 @@ person. The central domain entity. A fact records **what a source says**, not wh
 | `observation` | what was measured; numeric value or text or coded value; unit; reference range as stated; flag as stated (e.g., "high") |
 | `condition` | condition as stated; clinical status as stated; onset text/date |
 | `medication_statement` | substance as stated; dose/route/frequency as stated; status as stated (taking / stopped / planned). A *statement in a document*, never an order |
-| `procedure` | procedure as stated; performed/planned; body site as stated |
-| `event` | event kind (encounter, admission, discharge, visit); interval; location as stated |
+| `procedure` | procedure as stated; performed/planned (the revision's `modality`); body site as stated *(M8 built the words only, ADR-0021)* |
+| `event` | event as stated (an admission, a discharge, a visit); interval (its time); event kind and location as stated *(M8 built the words only, ADR-0021)* |
 
 **Relationships.** Belongs to a subject. Has many revisions, evidence links, concept mappings,
 verification decisions.
@@ -491,6 +492,16 @@ are unchanged: each is `unverified` with no decision. A rejected fact is left ou
 check still counts it. Re-extraction adds evidence to a fact in any state and changes no decision; a rejected fact is not made
 again.
 
+**Implemented (M8, [ADR-0021](adr/0021-procedure-event-and-the-timeline.md), written as Proposed and accepted 2026-10-22).** `fact_type` now admits
+`procedure` and `event` besides the three before (migration 0017). Typed content is the document's words and nothing else:
+`fact_procedure (fact_id, revision_number, fact_type, procedure_text)` and `fact_event (fact_id, revision_number, fact_type, event_text)`,
+each 1 to 500 characters, with the kind carried by a composite foreign key as for every typed table. Whether a procedure was done or is
+planned is the revision's `modality`, not a column. **Not built:** a body site, an event kind, a location (no reader in M8; a kind chosen by
+a model is an interpretation). Both kinds are read for a time (3.8), and the commit-time completeness check requires their typed content
+and their temporal row. Identity: a procedure's and an event's `proposal_key` each have an envelope tagged with their type and include the
+time expression, like an observation's; the three older keys are unchanged and pinned by literal hashes. Existing rows are untouched (a
+populated 0016 database upgrades without changing one). A condition still has no time.
+
 ### 3.7 `fact_revision`
 
 **Purpose.** History of a fact's content. A correction is a new revision, not an edit.
@@ -533,6 +544,10 @@ the origin, and the time do not change. The reviewer's words are their own and n
 within the stored limits, a medication status comes with the words that state it, and an observation's numeric is derived with the
 extraction's rule. A correction that changes nothing is refused. Revision 1 and every earlier revision stay immutable, and a fact's
 current content is its latest revision's.
+
+**Implemented (M8).** A procedure and an event are corrected like the other kinds: a reviewer sends the whole content of the new revision
+(the words, within 500 characters, and the four assertion attributes). The check at commit that a corrected revision has the typed content
+of its kind (migration 0015) is replaced by migration 0017 so that it knows the two new tables. A time is still not corrected.
 
 ### 3.8 Temporal context
 
@@ -578,6 +593,14 @@ has one (the extraction's). A wrong time has one remedy, rejecting the fact. The
 evidence found by the run that created the revision, the four `basis` values) are untouched. No storage design for a corrected time
 is chosen or promised: a milestone that needs one (M8's timeline is the likely one) must decide it in its own ADR or amendment and a
 new forward migration.
+
+**Implemented (M8).** `fact_temporal` is written for four kinds: the check on `fact_type` admits `observation`, `medication_statement`,
+`procedure`, and `event`, and still refuses a condition. Nothing else about the table changed, and the resolver is unchanged
+(ADR-0021). **M8 did not need a corrected time and did not design one** (decision D2 of ADR-0021, accepted 2026-10-22): the timeline
+shows the time the extraction found, and a wrong time still has one remedy, rejecting the fact. **The timeline is a query**: dated facts (a
+time placed by a stated date or by the recorded document date, with at least one bound) in the order of the start of their period, then
+the undated ones in the order extracted, each undated fact with exactly one reason (`not_stated`, `unresolved`, `not_read`). The ordering
+is one SQL query, `fact_repo.list_chronologically`, with its rules written beside it; nothing is stored.
 
 ### 3.9 `evidence_link`
 
@@ -1013,7 +1036,9 @@ Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
   the mapping target by migration 0016, exactly so**; M14's relations will add theirs.)
 - `information_gap.subject` is required but a cross-subject research question has no single subject;
   allow a null subject linked to the interpretation instead.
-- Exact schema of typed fact detail and revision storage (fact milestone).
+- Exact schema of typed fact detail and revision storage (fact milestone). **M8 left, deferred and not designed:** a body site on a
+  procedure, an event kind and a location on an event, and a time on a condition (onset); and a corrected time is still not designed
+  (ADR-0021 D1 to D3).
 - Automatic subject suggestion for unassigned documents, and a "move and re-derive" workflow for wrongly
   assigned documents (both unscheduled; see 3.2a).
 - Whether verification of document-level attributes uses `verification_decision` or `audit_event`.
