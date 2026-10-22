@@ -31,6 +31,7 @@ Later changes to an accepted ADR are recorded in a dated `Amendments` section, n
 | [0018](0018-human-verification-decisions-and-corrections.md) | Human verification: decisions, corrections as revisions, and what "verified" means | Accepted (2026-10-20; written as Proposed 2026-10-16; D1 to D6 resolved by the owner on 2026-10-20; D1 brought into the code the same day) |
 | [0019](0019-browser-end-to-end-tests.md) | Browser end-to-end tests | **Proposed** (written 2026-10-16; deferred by the owner on 2026-10-20: not accepted, not rejected, installs nothing, not a requirement for M6) |
 | [0020](0020-terminology-and-normalization.md) | Terminology and normalization: coding systems, mappings, and a stage that matches by rule before it asks a model | **Accepted for D1 to D4, with only the mechanisms and consequences they need (2026-10-21); D5 and the rest of the ADR not accepted, still Proposed** (written as Proposed 2026-10-20 in M7. The owner chose the terminology content that day, answered D1 to D5 on 2026-10-21 (D5 conditionally, not accepted), and decided to accept D1 to D4 only. Built and kept but not accepted: the privacy protections of the model call, the terminology digest and the refusal messages, and the reply checks beyond what D3 needs. Not accepted: D5, the UCUM licence and the 52 codes, which stay open: no legal review, no human review of the codes, no response from the Licensor, no public redistribution approved; and the choice of terminology content. The ADR's *Scope of the acceptance* lists what is pending) |
+| [0021](0021-procedure-event-and-the-timeline.md) | Procedure and event facts, and the timeline | **Accepted (2026-10-22)**; written as Proposed the same day in M8. The owner accepted D1 to D6, with revised wording for D2, D3, D5, and D6 and two follow-ups (F1: a period with no stated end is treated as continuing after its start for the date filter; F2: the overview's axis has no label of its own). The acceptance says nothing about a real model: its tests use recorded and simulated answers |
 
 ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
 accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
@@ -121,3 +122,7 @@ ADR-0013, ADR-0015, and ADR-0017 were accepted separately from their ADRs, but n
 above (`Proposed`, `Accepted`, `Superseded`) have no value for it; the status line says it in words, and the owner may want a rule for such a
 case. Resolving D5, or accepting a part that is not accepted, will be a dated amendment or an ADR of its own. ADR-0019 is the only ADR that is
 wholly `Proposed`.
+
+M8 wrote ADR-0021 as `Proposed` on 2026-10-22 (the `procedure` and `event` fact kinds, their time, the `extract_facts` v2 prompt, and the
+timeline's placement, order, filters, and interface) and the project owner **accepted it the same day**: all six decisions (D1 to D6), with revised
+wording for D2, D3, D5, and D6, and two follow-ups (F1, F2), all recorded in the ADR. It changes no accepted ADR.
