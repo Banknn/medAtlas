@@ -569,7 +569,7 @@ and the revision it concerns, and `fact_revision` holds the original and every c
 reviewer). All ten questions can now be answered from stored links, and `tests/db/test_provenance_conformance.py` follows the
 links for a decided and a corrected fact.
 
-**Implemented (M9, [ADR-0022](adr/0022-provenance-explorer-and-integrity-checks.md), Proposed).** The ten questions are read in one place, `GET /facts/{id}/provenance` and the page
+**Implemented (M9, [ADR-0022](adr/0022-provenance-explorer-and-integrity-checks.md), Accepted).** The ten questions are read in one place, `GET /facts/{id}/provenance` and the page
 **Where this fact came from**, and checked by `python -m medatlas integrity check` (21 read-only checks; `make integrity`). The view answers "which model and prompt" with the run's
 provider, model, and prompt name and version, "what was provided as input" only as *which calls were given the cited segment* (a call records the opaque ids it was given), and "what did the model return"
 with the call's outcome and reason codes and whether its payload is kept, cleared, or never kept; **the payload itself is never returned** (rule: raw output is internal-only, section 13.1). It does not say which call

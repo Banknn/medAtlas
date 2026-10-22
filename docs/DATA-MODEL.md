@@ -870,7 +870,7 @@ to answer "which model and prompt produced this".
    non-synthetic data must set a finite window and is governed by its own security and privacy decision,
    which is out of scope (PROJECT.md §7).
 
-**Implemented (M9, [ADR-0022](adr/0022-provenance-explorer-and-integrity-checks.md), Proposed).** Rule 2 is about the *payload*; a *record* of a call is metadata (the
+**Implemented (M9, [ADR-0022](adr/0022-provenance-explorer-and-integrity-checks.md), Accepted).** Rule 2 is about the *payload*; a *record* of a call is metadata (the
 paragraph above: "safe to query"), and the provenance view of a fact shows such a record for the calls that were given a passage the fact cites: id, attempt, the retry
 link, outcome, reason codes, token counts, latency, time, and `payload_state`, never a payload, a captured input, a hash, the opaque input ids, or a prompt's text. The project owner approved
 this on 2026-10-22 and a contract test pins it (two field names, one schema). Which call *produced* a fact is not recorded (`input_ids` records what a call was given), so the view says

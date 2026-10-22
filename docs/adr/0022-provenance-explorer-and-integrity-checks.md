@@ -1,9 +1,9 @@
 # ADR-0022: The provenance explorer and the integrity checks
 
-**Status:** **Proposed (written 2026-10-22 in M9).** The project owner approved the plan's five decisions (D1 to D5, below) on 2026-10-22 and
-authorised M9 to start on them; that is **not** an acceptance of this ADR. The owner has said it may become `Accepted` only after the final
-review of M9 and with the owner's explicit approval. It refines ADR-0002, ADR-0003, ADR-0015, and ADR-0018 and changes none of them.
-**Amended 2026-10-23** (see *Amendments*): corrections to the D5 findings, two limitations stated, and the D5 hardening deferred, all on the owner's instruction. **That is not an acceptance of this ADR, which remains `Proposed`.**
+**Status:** **Accepted (2026-10-23)**; written as Proposed on 2026-10-22 in M9. The project owner approved the plan's five decisions (D1 to D5, below) on 2026-10-22 and
+authorised M9 to start on them, which was not an acceptance. After M9's read-only final review and the documentation corrections of 2026-10-23 (see *Amendments*), the owner **accepted the ADR as a whole** on
+2026-10-23: D1 to D5 as amended, with the D5 hardening deferred and gaps A to D accepted as residual risks on the conditions in *Amendments*. The acceptance does not say that the database enforces the invariants of D5 (it does not), and it
+says nothing about a real model (every check ran on recorded or scripted answers) or about ADR-0019 (still deferred). It refines ADR-0002, ADR-0003, ADR-0015, and ADR-0018 and changes none of them.
 
 ## Context
 M9 makes the evidence and provenance structures "inspectable and verifiably intact" (ROADMAP, M9): a reader should see a fact's whole history
@@ -161,7 +161,7 @@ check finds in rules only code holds (D5); and a wish to cover mappings or the s
 ## Amendments
 
 ### 2026-10-23: corrections after M9's read-only final review, two limitations stated, and D5 hardening deferred
-*Status of this amendment: written on the project owner's instruction of 2026-10-23, which authorised these documentation corrections only. **It is not an acceptance of ADR-0022, which remains `Proposed`**; the owner has not accepted it as a whole.*
+*Status of this amendment: written on the project owner's instruction of 2026-10-23, which authorised these documentation corrections only. At that time ADR-0022 was `Proposed` and the owner had not accepted it as a whole; the owner accepted it later the same day (see the amendment below), and this amendment is accepted with it.*
 
 1. **Corrections.** *What changed from the plan*, item 6, is rewritten: the D5 findings are stated with the evidence they actually have (inspection of the migrations, one committed M4 test, and a temporary probe that was not retained and is not relied on);
    ADR-0014 is acknowledged as already recording the `payload_state` limitation; the statement that a call's agreement with the evidence "cannot be a constraint" is withdrawn (it is feasible and not proposed, for the reasons given); and the remedy for a producing run
@@ -172,4 +172,13 @@ check finds in rules only code holds (D5); and a wish to cover mappings or the s
    producing run that did not succeed, revision 1 not written by that run, `supports` evidence not found by that run, and a recorded call that was not given the cited segment. The acceptance is **contingent on the existing write paths remaining the only supported
    ones**: the extract stage's commit for facts, revisions, and evidence, and the `ai` recorder and purge for call records and their payloads. **The decision must be revisited before a second fact-writing path is introduced** (and, for the call records, before a second writer
    of call records or payloads). Accepting a residual risk is not a claim that the database enforces the invariant: it does not, and the integrity checks only **detect** a breach after it exists; they prevent none at write time.
-4. **Unchanged.** D1 to D4 as approved on 2026-10-22, the 21 checks, the exit codes, and the status of this ADR.
+4. **Unchanged.** D1 to D4 as approved on 2026-10-22, the 21 checks, the exit codes, and (at that time) the status of this ADR.
+
+### 2026-10-23, later the same day: ADR-0022 accepted
+*Status of this amendment: Accepted (2026-10-23).* The owner's decisions, given after the final review of M9:
+
+1. **ADR-0022 is accepted as a whole.** Its text was read against the repository before the status changed: D1 to D5 and the amendment above agree with each other and with the owner's decisions, the D5 findings are stated with the
+   evidence they have (including all six inconsistent pairs of the payload state and its payload row, two of which a committed M4 test reaches), and the two limitations (the explorer is not one snapshot; the timeout is per SQL query) are stated.
+2. **D5 hardening is deferred.** No migration 0018 is part of M9. Gaps A to D stand as documented residual risks on the conditions of the amendment above; the database does not enforce these invariants, and the checks only detect a breach after it exists.
+3. **ADR-0019 stays deferred** (still `Proposed`), and this decision does not migrate the development database (still at migration 0014; migrating it is a separate step for the owner).
+4. **What the acceptance does not do.** It does not close M9: at the time of writing the work is committed locally and not pushed, and CI has not run for it. It does not accept anything in ADR-0019 or ADR-0020's D5, and it is not a review of the Thai strings.
