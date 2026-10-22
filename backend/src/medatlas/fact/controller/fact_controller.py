@@ -18,6 +18,8 @@ from medatlas.fact.type.fact import (
     ConditionContent,
     ConditionFactResponse,
     DatePrecision,
+    EventContent,
+    EventFactResponse,
     Experiencer,
     Fact,
     FactEvidenceResponse,
@@ -32,6 +34,8 @@ from medatlas.fact.type.fact import (
     ObservationFactResponse,
     Origin,
     Polarity,
+    ProcedureContent,
+    ProcedureFactResponse,
     Temporal,
     TemporalDateResponse,
     TemporalResponse,
@@ -151,6 +155,14 @@ def fact_response(fact: Fact) -> FactResponse:
             flag=content.flag,
             temporal=temporal,
         )
+    if isinstance(content, ProcedureContent):
+        return ProcedureFactResponse(
+            **base, fact_type="procedure", procedure_text=content.procedure_text, temporal=temporal
+        )
+    if isinstance(content, EventContent):
+        return EventFactResponse(
+            **base, fact_type="event", event_text=content.event_text, temporal=temporal
+        )
     assert isinstance(content, MedicationContent)  # noqa: S101  (the union has no other member)
     return MedicationStatementFactResponse(
         **base,
@@ -170,13 +182,14 @@ def fact_response(fact: Fact) -> FactResponse:
     operation_id="listDocumentVersionFacts",
     summary="The facts extracted from a version, in the order they were extracted",
     description=(
-        "Facts with evidence in this version: conditions, observations, and medication "
-        "statements, each with its origin, verification state, certainty, assertion attributes, "
-        "the run that produced it, and the quotes that support it. An observation and a "
-        "medication statement also carry their time and how it was obtained. All of them are "
-        "AI-extracted; a person may have verified, corrected, or rejected one. Rejected facts "
-        "are left out unless `include_rejected` is true. A medication statement is information "
-        "from a document, never an order. The quotes are document content."
+        "Facts with evidence in this version: conditions, observations, medication "
+        "statements, procedures, and events, each with its origin, verification state, "
+        "certainty, assertion attributes, the run that produced it, and the quotes that support "
+        "it. Every kind but a condition also carries its time and how it was obtained. All of "
+        "them are AI-extracted; a person may have verified, corrected, or rejected one. "
+        "Rejected facts are left out unless `include_rejected` is true. A medication statement "
+        "or a planned procedure is information from a document, never an order. The quotes are "
+        "document content."
     ),
     response_model=FactPageResponse,
     responses=problem_responses(404),

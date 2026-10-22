@@ -11,7 +11,7 @@ from decimal import Decimal
 from medatlas.ai.service import prompt_service
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import version_source_service
-from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
+from medatlas.extraction.service.prompt import EXTRACT_FACTS_V2
 from medatlas.fact.service import fact_service
 from medatlas.fact.type.fact import (
     ConditionContent,
@@ -121,7 +121,7 @@ def test_a_run_stores_all_three_kinds_with_their_time_and_provenance(
 
     (run,) = extract_runs(db, document)
     assert (run.status, run.error_code) == ("succeeded", None)
-    assert (run.component_name, run.component_version) == ("extract_facts", "1")
+    assert (run.component_name, run.component_version) == ("extract_facts", "2")
     assert (run.proposals_accepted, run.proposals_corroborated, run.proposals_rejected) == (5, 0, 0)
 
     facts = facts_of(db, document)
@@ -414,7 +414,7 @@ def test_extracting_a_version_that_m5a_extracted_corroborates_its_conditions(
     (segment,) = version_source_service.read_parse_segments(db, source.latest_parse.id)
 
     # What an M5a extraction left behind: a succeeded run of the old component, and its condition.
-    prompt = prompt_service.register_prompt(db, EXTRACT_FACTS_V1)  # any stored prompt version
+    prompt = prompt_service.register_prompt(db, EXTRACT_FACTS_V2)  # any stored prompt version
     old_run = new_extract_run(
         conn,
         version_id,
@@ -479,7 +479,7 @@ def test_a_run_queued_under_the_old_component_fails_cleanly_and_asks_no_model(
     document = parsed_document(db, store, NOTE)
     parse = version_source_service.get_version_source(db, document.latest_version.id).latest_parse
     assert parse is not None
-    prompt = prompt_service.register_prompt(db, EXTRACT_FACTS_V1)
+    prompt = prompt_service.register_prompt(db, EXTRACT_FACTS_V2)
     with db.transaction() as tx:
         run_service.enqueue(
             tx,

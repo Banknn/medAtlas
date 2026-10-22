@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router";
-import { Button } from "@/components/Button";
-import { UploadIcon } from "@/components/icons";
+import { Link, useParams } from "react-router";
+import { Button, buttonClassName } from "@/components/Button";
+import { PulseIcon, UploadIcon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { useDisclosure } from "@/components/useDisclosure";
 import { DocumentList } from "@/modules/documents/DocumentList";
@@ -22,9 +22,15 @@ export function SubjectDetailPage() {
         back={{ to: "/subjects", label: t("subjects.detail.all") }}
         actions={
           subject.isSuccess ? (
-            <Button variant="primary" icon={<UploadIcon />} {...upload.buttonProps}>
-              {t("upload.action")}
-            </Button>
+            <>
+              <Link className={buttonClassName("secondary")} to={`/subjects/${subjectId}/timeline`}>
+                <PulseIcon />
+                {t("subjects.detail.timeline")}
+              </Link>
+              <Button variant="primary" icon={<UploadIcon />} {...upload.buttonProps}>
+                {t("upload.action")}
+              </Button>
+            </>
           ) : undefined
         }
       />

@@ -77,8 +77,8 @@ def test_a_correction_exports_the_original_and_the_final_side_by_side(decided: S
     assert (case["time"]["basis"], case["time"]["start"]) == ("stated_date", "2024-03-04")
     assert case["evidence"]["quote"] == "Haemoglobin 118 g/L"
     assert case["evidence"]["segment_text"].startswith("Haemoglobin 118 g/L was measured")
-    assert case["extracted_by"]["component"] == "extract_facts 1"
-    assert case["extracted_by"]["prompt"] == {"name": "extract_facts", "version": 1}
+    assert case["extracted_by"]["component"] == "extract_facts 2"
+    assert case["extracted_by"]["prompt"] == {"name": "extract_facts", "version": 2}
     assert case["extracted_by"]["provider"]
     assert case["extracted_by"]["model"]
     assert [d["decision"] for d in case["decisions"]] == ["correct"]

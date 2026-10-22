@@ -1,13 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expectNoAxeViolations } from "@/core/test/a11y";
-import { fact, medicationFact, observationFact } from "@/core/test/fixtures";
+import {
+  eventFact,
+  fact,
+  medicationFact,
+  observationFact,
+  procedureFact,
+} from "@/core/test/fixtures";
 import { CorrectionForm } from "./CorrectionForm";
 
 type Facts =
   | ReturnType<typeof fact>
   | ReturnType<typeof observationFact>
-  | ReturnType<typeof medicationFact>;
+  | ReturnType<typeof medicationFact>
+  | ReturnType<typeof procedureFact>
+  | ReturnType<typeof eventFact>;
 
 function renderForm(subject: Facts, props: { busy?: boolean; serverError?: string } = {}) {
   const onSubmit = vi.fn();
@@ -210,6 +218,78 @@ describe("CorrectionForm: a medication statement", () => {
       expect.objectContaining({ status: null, status_text: null, substance: "Metformin" }),
       "Not stated",
     );
+  });
+});
+
+describe("CorrectionForm: a procedure and an event", () => {
+  it("starts from the procedure as the document words it, with a note that the time stays", () => {
+    renderForm(procedureFact({ modality: "planned" }));
+    expect(screen.getByRole("textbox", { name: "Procedure" })).toHaveValue("Appendectomy");
+    expect(screen.getByRole("combobox", { name: "When" })).toHaveValue("planned");
+    expect(screen.getByText(/The time stays as it was read/)).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Condition" })).toBeNull();
+  });
+
+  it("sends a corrected procedure as its own kind, with nothing of another kind", async () => {
+    const { onSubmit } = renderForm(procedureFact());
+    const box = screen.getByRole("textbox", { name: "Procedure" });
+    await userEvent.clear(box);
+    await userEvent.type(box, " Appendicectomy ");
+    await userEvent.type(reasonBox(), "The document spells it this way");
+    await save();
+    expect(onSubmit).toHaveBeenCalledWith(
+      {
+        fact_type: "procedure",
+        procedure_text: "Appendicectomy",
+        polarity: "affirmed",
+        experiencer: "subject",
+        modality: "historical",
+        certainty: "stated",
+      },
+      "The document spells it this way",
+    );
+  });
+
+  it("sends a corrected event as its own kind", async () => {
+    const { onSubmit } = renderForm(eventFact());
+    expect(screen.getByRole("textbox", { name: "Event" })).toHaveValue("Admitted");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "When" }), "planned");
+    await userEvent.type(reasonBox(), "It is booked, not done");
+    await save();
+    expect(onSubmit).toHaveBeenCalledWith(
+      {
+        fact_type: "event",
+        event_text: "Admitted",
+        polarity: "affirmed",
+        experiencer: "subject",
+        modality: "planned",
+        certainty: "stated",
+      },
+      "It is booked, not done",
+    );
+  });
+
+  it("requires the words and holds them to what the database holds", async () => {
+    const { onSubmit } = renderForm(procedureFact());
+    const box = screen.getByRole("textbox", { name: "Procedure" });
+    await userEvent.clear(box);
+    await userEvent.type(reasonBox(), "Because");
+    await save();
+    expect(await screen.findByText("Fill this in.")).toBeVisible();
+    fireEvent.change(box, { target: { value: "x".repeat(501) } });
+    await save();
+    expect(await screen.findByText("This is too long.")).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("will not send a procedure or event that is unchanged", async () => {
+    const { onSubmit } = renderForm(eventFact());
+    await userEvent.type(reasonBox(), "Looks right");
+    await save();
+    expect(
+      await screen.findByText("Nothing has changed yet. Change something, or cancel."),
+    ).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 

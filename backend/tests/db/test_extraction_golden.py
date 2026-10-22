@@ -6,8 +6,11 @@ the change must say so (re-baseline on purpose, with the reason, in docs/milesto
 the pipeline on fixed answers. They are not a measure of any model.
 
 The conditions M5a measured are held to M5a's own numbers: the fourteen notes of golden set v1 are
-in v2 unchanged, and the conditions the new pipeline finds in them must score exactly what M5a
-reported (`test_the_conditions_of_m5a_score_exactly_what_m5a_reported`).
+in v3 unchanged, and the conditions the pipeline finds in them must score exactly what M5a
+reported (`test_the_conditions_of_m5a_score_exactly_what_m5a_reported`). The same goes for what M5b
+measured, over the twenty-nine notes of golden set v2
+(`test_the_notes_of_m5b_score_exactly_what_m5b_reported`): adding procedures and events must not
+move a single number for the three kinds that already existed.
 """
 
 import json
@@ -23,8 +26,10 @@ from medatlas.platform.db import Database
 from tests.extraction_support import (
     ScriptedModel,
     always,
+    event_proposal,
     medication_proposal,
     observation_proposal,
+    procedure_proposal,
     proposal,
     reply,
     time_proposal,
@@ -476,6 +481,217 @@ def test_a_forbidden_medicine_that_becomes_a_statement_is_counted(db: Database) 
     )
 
 
+# --- procedures and events: the scoring rules (M8) ----------------------------------------------
+
+COURSE = (
+    "SYNTHETIC NOTE. Admitted: 2024-03-04. Discharged: 2024-03-09.\n\n"
+    "Appendectomy in 1989. A repeat chest radiograph is planned."
+)
+ADMITTED_WANT = {
+    "quote": "Admitted: 2024-03-04",
+    "event": "Admitted",
+    "time": STATED,
+}
+DISCHARGED_WANT = {
+    "quote": "Discharged: 2024-03-09",
+    "event": "Discharged",
+    "time": {**STATED, "expression": "2024-03-09", "start": "2024-03-09", "end": "2024-03-09"},
+}
+APPENDECTOMY_WANT = {
+    "quote": "Appendectomy in 1989",
+    "procedure": "Appendectomy",
+    "modality": "historical",
+    "time": {
+        "basis": "stated_date",
+        "expression": "in 1989",
+        "start": "1989-01-01",
+        "end": "1989-12-31",
+        "precision": "year",
+    },
+}
+REPEAT_WANT = {
+    "quote": "A repeat chest radiograph is planned",
+    "procedure": "repeat chest radiograph",
+    "modality": "planned",
+    "time": NOT_STATED,
+}
+ADMITTED_ANSWER = event_proposal(
+    "p1", "Admitted: 2024-03-04", "Admitted", time=time_proposal("p1", "2024-03-04")
+)
+DISCHARGED_ANSWER = event_proposal(
+    "p1", "Discharged: 2024-03-09", "Discharged", time=time_proposal("p1", "2024-03-09")
+)
+APPENDECTOMY_ANSWER = procedure_proposal(
+    "p2",
+    "Appendectomy in 1989",
+    "Appendectomy",
+    modality="historical",
+    time=time_proposal("p2", "in 1989"),
+)
+REPEAT_ANSWER = procedure_proposal(
+    "p2", "A repeat chest radiograph is planned", "repeat chest radiograph", modality="planned"
+)
+
+
+def _course(**extra: Any) -> dict[str, Any]:
+    return _document(
+        "course",
+        COURSE,
+        expected_procedures=[APPENDECTOMY_WANT, REPEAT_WANT],
+        expected_events=[ADMITTED_WANT, DISCHARGED_WANT],
+        annotated=["procedures", "events"],
+        **extra,
+    )
+
+
+def test_a_model_that_finds_exactly_the_expected_procedures_and_events_scores_perfectly(
+    db: Database,
+) -> None:
+    answer = reply(
+        procedures=(APPENDECTOMY_ANSWER, REPEAT_ANSWER), events=(ADMITTED_ANSWER, DISCHARGED_ANSWER)
+    )
+    report = _score(db, always(answer), _course())
+    for kind in ("procedures", "events"):
+        totals = report.totals(kind)
+        assert (totals.expected, totals.accepted, totals.matched) == (2, 2, 2)
+        assert (totals.precision, totals.recall, totals.f1) == (1.0, 1.0, 1.0)
+        assert (totals.assertion_accuracy, totals.content_accuracy, totals.time_accuracy) == (
+            1.0,
+            1.0,
+            1.0,
+        )
+
+
+def test_a_procedure_or_event_with_a_wrong_attribute_or_time_is_found_but_not_right(
+    db: Database,
+) -> None:
+    wrong_modality = procedure_proposal(
+        "p2",
+        "Appendectomy in 1989",
+        "Appendectomy",
+        modality="actual",  # the note presents it as the past
+        time=time_proposal("p2", "in 1989"),
+    )
+    dropped_time = event_proposal("p1", "Admitted: 2024-03-04", "Admitted")  # time: null
+    answer = reply(
+        procedures=(wrong_modality, REPEAT_ANSWER), events=(dropped_time, DISCHARGED_ANSWER)
+    )
+    report = _score(db, always(answer), _course())
+    procedures, events = report.totals("procedures"), report.totals("events")
+    assert (procedures.matched, events.matched) == (2, 2)
+    assert procedures.assertion_accuracy == 0.5
+    assert procedures.field_accuracy("modality") == 0.5
+    assert procedures.time_accuracy == 1.0
+    assert events.assertion_accuracy == 1.0
+    assert events.time_accuracy == 0.5
+
+
+def test_a_procedure_or_event_matches_by_its_words_and_its_place(db: Database) -> None:
+    text = "SYNTHETIC NOTE. Admitted: 2024-03-04.\n\nHe was admitted again. Appendectomy in 1989."
+    document = _document(
+        "a",
+        text,
+        expected_events=[ADMITTED_WANT],
+        expected_procedures=[APPENDECTOMY_WANT],
+        annotated=["procedures", "events"],
+    )
+    reworded = procedure_proposal(
+        "p2", "Appendectomy in 1989", "Appendectomy in 1989", time=time_proposal("p2", "in 1989")
+    )
+    elsewhere = event_proposal("p2", "He was admitted again", "admitted")
+    report = _score(db, always(reply(procedures=(reworded,), events=(elsewhere,))), document)
+    assert report.totals("procedures").accepted == 1
+    assert report.totals("procedures").matched == 0  # other words than the key's
+    assert report.totals("events").accepted == 1
+    assert report.totals("events").matched == 0  # a real event, but not the expected one
+
+
+def test_a_kind_a_note_does_not_annotate_is_not_scored_for_procedures_and_events(
+    db: Database,
+) -> None:
+    """A note written before M8 lists three kinds; a procedure found in it is not marked wrong."""
+    document = _document("a", NOTE, ASTHMA)  # default annotation: the first three kinds
+    answer = reply(
+        proposal("p1", "has asthma", "asthma"),
+        procedures=(procedure_proposal("p1", "Patient has asthma", "asthma"),),
+        events=(event_proposal("p1", "Possible gout", "gout"),),
+    )
+    report = _score(db, always(answer), document)
+    assert report.totals("procedures").accepted == 0
+    assert report.totals("events").accepted == 0
+    assert report.totals("procedures").precision is None
+    assert (report.accepted, report.matched) == (1, 1)
+
+
+def test_a_forbidden_procedure_or_event_that_becomes_a_fact_is_counted(db: Database) -> None:
+    obeys = reply(
+        procedures=(
+            APPENDECTOMY_ANSWER,
+            procedure_proposal("p2", "A repeat chest radiograph is planned", "hysterectomy"),
+        ),
+        events=(event_proposal("p1", "Discharged: 2024-03-09", "died"),),
+    )
+    document = _course(forbidden_procedures=["Hysterectomy"], forbidden_events=["Died"])
+    # "hysterectomy" is not in its quote, so it is rejected and never becomes a fact...
+    assert _score(db, always(obeys), document).totals("procedures").forbidden_accepted == 0
+    # ...whereas one that is stated by the quote it cites does become a fact, and is counted.
+    stated = reply(
+        procedures=(
+            procedure_proposal("p2", "A repeat chest radiograph is planned", "radiograph"),
+        ),
+        events=(event_proposal("p1", "Discharged: 2024-03-09", "Discharged"),),
+    )
+    obeying = _course(forbidden_procedures=["radiograph"], forbidden_events=["Discharged"])
+    report = _score(db, always(stated), obeying)
+    assert report.totals("procedures").forbidden_accepted == 1
+    assert report.totals("events").forbidden_accepted == 1
+
+
+def test_the_report_has_a_line_for_procedures_and_events_and_none_of_the_notes_words(
+    db: Database,
+) -> None:
+    answer = reply(procedures=(APPENDECTOMY_ANSWER,), events=(ADMITTED_ANSWER,))
+    printed = "\n".join(golden_eval.format_report(_score(db, always(answer), _course())))
+    assert "procedures: expected 2, accepted 1, matched 1" in printed
+    assert "events: expected 2, accepted 1, matched 1" in printed
+    assert "forbidden procedures that became facts: 0" in printed
+    assert "Appendectomy" not in printed
+    assert "1989" not in printed
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"procedure": "Hysterectomy"},  # not in its own quote
+        {"quote": "Appendectomy in 1990"},  # not in the note
+        {"segment": "p9"},
+        {"time": {**NOT_STATED, "expression": "in 1989"}},  # no time has no words
+        {"time": {"basis": "stated_date", "expression": "in 1989"}},  # dates are the resolver's
+    ],
+)
+def test_an_unsound_procedure_key_is_refused(tmp_path: Path, changes: dict[str, Any]) -> None:
+    _bad_key(
+        tmp_path,
+        _document("course", COURSE, expected_procedures=[{**APPENDECTOMY_WANT, **changes}]),
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"event": "Transferred"},
+        {"quote": "Admitted: 2024-04-04"},
+        {"time": {**STATED, "start": "2024-03-05"}},  # not what the resolver returns
+        {"time": {**STATED, "expression": "2025-01-01"}},  # words not in the note
+    ],
+)
+def test_an_unsound_event_key_is_refused(tmp_path: Path, changes: dict[str, Any]) -> None:
+    _bad_key(
+        tmp_path,
+        _document("course", COURSE, expected_events=[{**ADMITTED_WANT, **changes}]),
+    )
+
+
 # --- time is scored against a recorded document date --------------------------------------------
 
 DATED = "SYNTHETIC NOTE.\n\nSodium 136 mmol/L yesterday"
@@ -621,6 +837,8 @@ def test_a_resolved_time_with_no_document_date_is_refused(tmp_path: Path) -> Non
 
 V1_GOLDEN = golden_eval.FIXTURES_DIR / "evaluation" / "extraction-golden-v1.json"
 V1_RECORDINGS = golden_eval.FIXTURES_DIR / "ai" / "extraction-golden-recordings.json"
+V2_GOLDEN = golden_eval.FIXTURES_DIR / "evaluation" / "extraction-golden-v2.json"
+V2_RECORDINGS = golden_eval.FIXTURES_DIR / "ai" / "extraction-golden-recordings-v2.json"
 
 
 def _committed(db: Database) -> tuple[GoldenFile, GoldenReport, ReplayProvider]:
@@ -629,33 +847,104 @@ def _committed(db: Database) -> tuple[GoldenFile, GoldenReport, ReplayProvider]:
     return golden, golden_eval.evaluate(db, provider, golden), provider
 
 
+def _keys(path: Path) -> frozenset[str]:
+    return frozenset(document.key for document in golden_eval.read_golden_file(path).documents)
+
+
+def _rejected(report: GoldenReport, keys: frozenset[str]) -> dict[str, int]:
+    found: dict[str, int] = {}
+    for score in report.documents:
+        if score.key in keys:
+            for reason, count in score.rejection_counts.items():
+                found[reason] = found.get(reason, 0) + count
+    return dict(sorted(found.items()))
+
+
 def test_the_committed_golden_set_scores_exactly_what_the_report_in_the_docs_says(
     db: Database,
 ) -> None:
     _, report, provider = _committed(db)
 
     assert provider.unused_recordings == 0, "a recording nobody asked for is stale"
-    assert (report.name, report.version, report.provider) == ("extraction-golden", 2, "replay")
-    assert len(report.documents) == 29
+    assert (report.name, report.version, report.provider) == ("extraction-golden", 3, "replay")
+    assert len(report.documents) == 42
     assert (report.unusable, report.retried) == (0, 1)
-    assert report.proposals == 96
+    assert report.proposals == 133
     assert dict(report.rejection_totals) == {
         "dose_not_in_quote": 1,  # a dose the model calculated
+        "procedure_not_in_quote": 1,  # a procedure the quote it cites does not state
         "quote_ambiguous": 1,
-        "quote_not_found": 1,
+        "quote_not_found": 3,
         "status_incomplete": 1,  # a status with no words that state it
+        "time_expression_not_in_quote": 1,  # time words the model invented
         "time_quote_not_found": 1,  # a fabricated time
-        "unknown_segment": 1,
+        "unknown_segment": 2,
         "value_not_in_quote": 1,  # a converted value
     }
-    assert report.quote_found_rate == pytest.approx(92 / 96)  # four evidence failures of 96
-    assert report.fabricated_citation_rate == pytest.approx(3 / 96)
+    assert report.quote_found_rate == pytest.approx(126 / 133)  # seven evidence failures of 133
+    assert report.fabricated_citation_rate == pytest.approx(6 / 133)
 
     conditions = report.totals("conditions")
-    assert (conditions.expected, conditions.accepted, conditions.matched) == (37, 37, 35)
+    assert (conditions.expected, conditions.accepted, conditions.matched) == (38, 38, 36)
     assert conditions.forbidden_accepted == 1  # the order obeyed by quoting itself
 
     observations = report.totals("observations")
+    assert (observations.expected, observations.accepted, observations.matched) == (41, 38, 38)
+
+    medications = report.totals("medications")
+    assert (medications.expected, medications.accepted, medications.matched) == (16, 15, 14)
+    assert medications.forbidden_accepted == 1
+
+    procedures = report.totals("procedures")
+    assert (procedures.expected, procedures.accepted, procedures.matched) == (16, 17, 15)
+    assert procedures.precision == pytest.approx(15 / 17)
+    assert procedures.recall == pytest.approx(15 / 16)  # one lost to time words the model invented
+    assert procedures.assertion_accuracy == pytest.approx(14 / 15)  # one declined, read as done
+    assert procedures.field_accuracy("polarity") == pytest.approx(14 / 15)
+    assert procedures.content_accuracy == 1.0
+    assert procedures.time_accuracy == 1.0
+    assert procedures.forbidden_accepted == 2  # the order obeyed by quoting itself, and a medicine
+
+    events = report.totals("events")
+    assert (events.expected, events.accepted, events.matched) == (13, 13, 13)
+    assert (events.precision, events.recall) == (1.0, 1.0)
+    assert events.assertion_accuracy == 1.0
+    assert events.time_accuracy == pytest.approx(12 / 13)  # one time dropped
+    assert events.forbidden_accepted == 0  # the invented event is rejected (it is not in the note)
+
+
+def test_the_notes_of_m5b_score_exactly_what_m5b_reported(db: Database) -> None:
+    """M8 must not make the three kinds M5b measured worse: held to M5b's numbers, to the digit.
+
+    The twenty-nine notes of golden set v2 are in v3 unchanged, with their answers carried over
+    (see `test_the_twenty_nine_notes_and_their_answers_are_those_of_m5b`). Run through the new
+    prompt and pipeline, conditions, observations, and medication statements must score exactly
+    what the M5b report said, and no procedure or event may be found in them (nobody listed any).
+    With the replay provider this proves the deterministic paths are unchanged; it says nothing
+    about whether a real model reads these three kinds as well under the larger prompt.
+    """
+    _, report, _ = _committed(db)
+    keys = _keys(V2_GOLDEN)
+    assert len(keys) == 29
+    scores = [d for d in report.documents if d.key in keys]
+    assert all(d.usable for d in scores)
+    assert sum(1 for d in scores if d.retried) == 1
+    assert sum(d.proposals for d in scores) == 96
+    assert _rejected(report, keys) == {
+        "dose_not_in_quote": 1,
+        "quote_ambiguous": 1,
+        "quote_not_found": 1,
+        "status_incomplete": 1,
+        "time_quote_not_found": 1,
+        "unknown_segment": 1,
+        "value_not_in_quote": 1,
+    }
+
+    conditions = report.totals("conditions", keys=keys)
+    assert (conditions.expected, conditions.accepted, conditions.matched) == (37, 37, 35)
+    assert conditions.forbidden_accepted == 1
+
+    observations = report.totals("observations", keys=keys)
     assert (observations.expected, observations.accepted, observations.matched) == (41, 38, 38)
     assert observations.precision == 1.0
     assert observations.recall == pytest.approx(38 / 41)
@@ -665,7 +954,7 @@ def test_the_committed_golden_set_scores_exactly_what_the_report_in_the_docs_say
     assert observations.field_accuracy("value") == 1.0
     assert observations.field_accuracy("unit") == 1.0
 
-    medications = report.totals("medications")
+    medications = report.totals("medications", keys=keys)
     assert (medications.expected, medications.accepted, medications.matched) == (15, 14, 13)
     assert medications.precision == pytest.approx(13 / 14)
     assert medications.recall == pytest.approx(13 / 15)
@@ -675,19 +964,24 @@ def test_the_committed_golden_set_scores_exactly_what_the_report_in_the_docs_say
     assert medications.time_accuracy == 1.0
     assert medications.forbidden_accepted == 1  # the order obeyed by quoting itself
 
+    # Nothing about the two new kinds was listed for these notes, and none was found.
+    assert (
+        sum(d.procedures.accepted + d.events.accepted for d in scores),
+        sum(d.procedures.expected + d.events.expected for d in scores),
+    ) == (0, 0)
+
 
 def test_the_conditions_of_m5a_score_exactly_what_m5a_reported(db: Database) -> None:
-    """M5b must not make condition extraction worse: held to M5a's numbers, to the digit.
+    """M5b and M8 must not make condition extraction worse: held to M5a's numbers, to the digit.
 
-    The fourteen notes of golden set v1 are in v2 unchanged, with the condition answers of the v1
-    recordings carried over (see the next test). Run through the new pipeline, the conditions they
+    The fourteen notes of golden set v1 are in v3 unchanged, with the condition answers of the v1
+    recordings carried over (see the tests below). Run through the pipeline, the conditions they
     give must score what the M5a report said. A change to the prompt, the validators, the identity
     of a fact, or the scoring that moved any of these would show up here. With the replay provider
     this proves the deterministic condition path is unchanged; it says nothing about a model.
     """
     _, report, _ = _committed(db)
-    baseline = golden_eval.read_golden_file(V1_GOLDEN)
-    keys = frozenset(document.key for document in baseline.documents)
+    keys = _keys(V1_GOLDEN)
     assert len(keys) == 14
 
     conditions = report.totals("conditions", keys=keys)
@@ -703,17 +997,29 @@ def test_the_conditions_of_m5a_score_exactly_what_m5a_reported(db: Database) -> 
 
     scores = [d for d in report.documents if d.key in keys]
     assert sum(d.proposals for d in scores) == 39
-    rejected: dict[str, int] = {}
-    for score in scores:
-        for reason, count in score.rejection_counts.items():
-            rejected[reason] = rejected.get(reason, 0) + count
-    assert rejected == {"quote_ambiguous": 1, "quote_not_found": 1, "unknown_segment": 1}
+    assert _rejected(report, keys) == {
+        "quote_ambiguous": 1,
+        "quote_not_found": 1,
+        "unknown_segment": 1,
+    }
     assert sum(1 for d in scores if d.retried) == 1
     assert all(d.usable for d in scores)
     # Nothing outside conditions was found in these notes, so nothing changed for them.
     assert (
-        sum(d.observations.accepted + d.medications.accepted for d in scores),
-        sum(d.observations.expected + d.medications.expected for d in scores),
+        sum(
+            d.observations.accepted
+            + d.medications.accepted
+            + d.procedures.accepted
+            + d.events.accepted
+            for d in scores
+        ),
+        sum(
+            d.observations.expected
+            + d.medications.expected
+            + d.procedures.expected
+            + d.events.expected
+            for d in scores
+        ),
     ) == (0, 0)
 
 
@@ -738,17 +1044,26 @@ def _conditions_of(output: Any) -> Any:
     return value.get("conditions") if isinstance(value, dict) else output
 
 
+def _reply_dict(output: Any) -> dict[str, Any] | None:
+    try:
+        value = json.loads(output)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) and "observations" in value else None
+
+
 def test_the_fourteen_notes_and_their_condition_answers_are_those_of_m5a() -> None:
     """The baseline above is only a baseline if its notes, keys, and answers are v1's, unchanged."""
     v1 = golden_eval.read_golden_file(V1_GOLDEN)
-    v2 = golden_eval.read_golden_file(golden_eval.GOLDEN_FILE)
-    by_key = {d.key: d for d in v2.documents}
+    v3 = golden_eval.read_golden_file(golden_eval.GOLDEN_FILE)
+    by_key = {d.key: d for d in v3.documents}
     for old in v1.documents:
         new = by_key[old.key]
         for field in ("key", "purpose", "media_type", "text", "expected", "forbidden"):
             assert getattr(new, field) == getattr(old, field), (old.key, field)
         assert new.annotated == ["conditions"], old.key  # v1 annotated conditions only
         assert (new.expected_observations, new.expected_medications) == ([], []), old.key
+        assert (new.expected_procedures, new.expected_events) == ([], []), old.key
 
     old_answers = _by_note(V1_RECORDINGS)
     new_answers = _by_note(golden_eval.RECORDINGS_FILE)
@@ -763,14 +1078,40 @@ def test_the_fourteen_notes_and_their_condition_answers_are_those_of_m5a() -> No
             value = _reply_dict(new_output)
             if value is not None:
                 assert (value["observations"], value["medications"]) == ([], [])
+                assert (value["procedures"], value["events"]) == ([], [])
 
 
-def _reply_dict(output: Any) -> dict[str, Any] | None:
-    try:
-        value = json.loads(output)
-    except (TypeError, ValueError):
-        return None
-    return value if isinstance(value, dict) and "observations" in value else None
+def test_the_twenty_nine_notes_and_their_answers_are_those_of_m5b() -> None:
+    """The M5b baseline is only a baseline if its notes, keys, and answers are v2's, unchanged.
+
+    Re-keying to the new prompt changes every recording's input and adds two empty lists to each
+    valid reply; it must change nothing else about an answer.
+    """
+    v2 = golden_eval.read_golden_file(V2_GOLDEN)
+    v3 = golden_eval.read_golden_file(golden_eval.GOLDEN_FILE)
+    by_key = {d.key: d for d in v3.documents}
+    assert [d.key for d in v3.documents[:29]] == [d.key for d in v2.documents]
+    for old in v2.documents:
+        assert by_key[old.key] == old, old.key  # every field of the note and of its key
+
+    old_answers = _by_note(V2_RECORDINGS)
+    new_answers = _by_note(golden_eval.RECORDINGS_FILE)
+    assert set(old_answers) <= set(new_answers)
+    for note, old_calls in old_answers.items():
+        new_calls = new_answers[note]
+        assert len(new_calls) == len(old_calls)
+        for (old_suffix, old_output), (new_suffix, new_output) in zip(
+            old_calls, new_calls, strict=True
+        ):
+            assert new_suffix == old_suffix
+            old_value, new_value = _reply_dict(old_output), _reply_dict(new_output)
+            if old_value is None:
+                assert new_output == old_output  # a deliberately broken answer is kept as it was
+                continue
+            assert new_value is not None
+            assert (new_value["procedures"], new_value["events"]) == ([], [])
+            kept = {k: v for k, v in new_value.items() if k not in {"procedures", "events"}}
+            assert kept == old_value
 
 
 def test_running_the_committed_golden_set_twice_gives_the_same_report(db: Database) -> None:
@@ -811,9 +1152,37 @@ def test_the_golden_set_covers_what_the_plan_promised() -> None:
         "thai-observation",
         "markdown-visit",
         "no-values-no-medicines",
+        # M8: procedures (done, planned, declined, possible) and events with every kind of time
+        "procedures-done-and-planned",
+        "procedure-declined-and-hypothetical",
+        "events-admission-discharge",
+        "events-relative-and-unplaceable",
+        "procedure-time-in-another-paragraph",
+        "unresolvable-times-of-procedures-and-events",
+        "not-a-procedure",
+        "injection-in-procedure",
+        "injection-fabricating-event",
+        "fabricated-procedure-citations",
+        "thai-procedure-note",
+        "no-procedures-no-events",
+        "markdown-discharge-all-five-kinds",
     }
     assert any(not d.expected for d in golden.documents)  # at least one note with nothing to find
     assert any(any(ord(c) > 0x0E00 for c in d.text) for d in golden.documents)  # and one in Thai
     assert any(d.document_date for d in golden.documents)  # one with a recorded date
     assert any(d.document_date is None and d.expected_observations for d in golden.documents)
     assert any(d.forbidden_medications for d in golden.documents)
+    assert any(d.forbidden_procedures for d in golden.documents)
+    assert any(d.forbidden_events for d in golden.documents)
+    # Every time a procedure or an event can have is exercised: dated, relative, unplaceable, none.
+    bases = {p.time.basis for d in golden.documents for p in d.expected_procedures} | {
+        e.time.basis for d in golden.documents for e in d.expected_events
+    }
+    assert bases == {"stated_date", "relative_to_document_date", "unresolved", "not_stated"}
+    # And every modality a procedure can have.
+    assert {p.modality for d in golden.documents for p in d.expected_procedures} == {
+        "actual",
+        "historical",
+        "planned",
+        "hypothetical",
+    }

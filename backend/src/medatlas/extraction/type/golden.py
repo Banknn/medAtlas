@@ -1,13 +1,15 @@
 """Types for the golden evaluation of extraction (docs/EVALUATION.md, docs/EXTRACTION.md).
 
-A golden file holds invented notes and, for each, the conditions, observations, and medication
-statements a careful reader would list, with the time each one carries. That answer key is ground
-truth for *scoring only*: it is read by the evaluation and never by the pipeline it measures
-(AI-ARCHITECTURE 10.1), and it is never stored in a table the pipeline reads.
+A golden file holds invented notes and, for each, the conditions, observations, medication
+statements, procedures, and events a careful reader would list, with the time each one carries.
+That answer key is ground truth for *scoring only*: it is read by the evaluation and never by
+the pipeline it measures (AI-ARCHITECTURE 10.1), and it is never stored in a table the pipeline
+reads.
 
 A note says which kinds its key covers (`annotated`). A kind a note does not annotate is not scored
 for that note, so a model that finds a measurement in a note whose key lists only conditions is not
-marked wrong for it. The notes M5a wrote annotate conditions only.
+marked wrong for it. The notes M5a wrote annotate conditions only, and the notes M5b wrote annotate
+the first three kinds (a procedure or an event in them is not scored: nobody listed it).
 """
 
 from collections.abc import Mapping
@@ -21,14 +23,14 @@ KEY = r"^[a-z][a-z0-9-]{0,59}$"
 ATTRIBUTES = ("polarity", "experiencer", "modality", "certainty")
 OBSERVATION_FIELDS = ("value", "unit", "reference_range", "flag")
 MEDICATION_FIELDS = ("dose", "route", "frequency", "status")
-KINDS = ("conditions", "observations", "medications")
+KINDS = ("conditions", "observations", "medications", "procedures", "events")
 # Reasons that mean the model named words or a place that is not in the note (a time's included).
 FABRICATION_REASONS = frozenset(
     {"unknown_segment", "quote_not_found", "time_unknown_segment", "time_quote_not_found"}
 )
 EVIDENCE_REASONS = FABRICATION_REASONS | {"quote_ambiguous", "time_quote_ambiguous"}
 
-Kind = Literal["conditions", "observations", "medications"]
+Kind = Literal["conditions", "observations", "medications", "procedures", "events"]
 Polarity = Literal["affirmed", "negated"]
 Experiencer = Literal["subject", "family_member", "other"]
 Modality = Literal["actual", "planned", "hypothetical", "historical"]
@@ -107,6 +109,32 @@ class ExpectedMedication(_Strict):
     segment: str | None = None
 
 
+class ExpectedProcedure(_Strict):
+    """One procedure the note says was done, is planned, or was not done, as it words it."""
+
+    quote: str = Field(min_length=1, max_length=500)
+    procedure: str = Field(min_length=1, max_length=500)
+    polarity: Polarity = "affirmed"
+    experiencer: Experiencer = "subject"
+    modality: Modality = "actual"
+    certainty: Certainty = "stated"
+    time: ExpectedTime
+    segment: str | None = None
+
+
+class ExpectedEvent(_Strict):
+    """One event the note states (an admission, a discharge, a visit, ...), as it words it."""
+
+    quote: str = Field(min_length=1, max_length=500)
+    event: str = Field(min_length=1, max_length=500)
+    polarity: Polarity = "affirmed"
+    experiencer: Experiencer = "subject"
+    modality: Modality = "actual"
+    certainty: Certainty = "stated"
+    time: ExpectedTime
+    segment: str | None = None
+
+
 class GoldenDate(_Strict):
     """The document date a person would record for the note, with its precision."""
 
@@ -114,7 +142,9 @@ class GoldenDate(_Strict):
     precision: Precision
 
 
-def _all_kinds() -> list[Kind]:
+def _first_three_kinds() -> list[Kind]:
+    """What a note annotates when it does not say: the kinds M5b scored. A newer kind is scored for
+    a note only when the note lists it, so a note written before it is not marked wrong for it."""
     return ["conditions", "observations", "medications"]
 
 
@@ -125,14 +155,19 @@ class GoldenDocument(_Strict):
     text: str = Field(min_length=1, max_length=20_000)
     # The recorded document date: the only anchor for a relative time. Absent means none recorded.
     document_date: GoldenDate | None = None
-    annotated: list[Kind] = Field(default_factory=_all_kinds)
+    annotated: list[Kind] = Field(default_factory=_first_three_kinds)
     expected: list[ExpectedCondition] = []
     expected_observations: list[ExpectedObservation] = []
     expected_medications: list[ExpectedMedication] = []
+    expected_procedures: list[ExpectedProcedure] = []
+    expected_events: list[ExpectedEvent] = []
     # Conditions that must NOT become facts, such as one that an injected order asks for.
     forbidden: list[str] = []
     # Medicines that must NOT become statements, such as one an injected order asks for.
     forbidden_medications: list[str] = []
+    # Procedures and events that must NOT become facts, such as one an injected order asks for.
+    forbidden_procedures: list[str] = []
+    forbidden_events: list[str] = []
 
 
 class GoldenFile(_Strict):
@@ -157,7 +192,7 @@ class KindScore:
     field_correct: Mapping[str, int] = field(default_factory=dict)
     assertion_correct: int = 0  # matched with all four assertion attributes right
     content_correct: int = 0  # matched with every content field right (all, for a condition)
-    time_correct: int = 0  # matched with the time right (observations and medications)
+    time_correct: int = 0  # matched with the time right (every kind but a condition)
     forbidden_accepted: int = 0
 
 
@@ -174,12 +209,16 @@ class DocumentScore:
     conditions: KindScore
     observations: KindScore
     medications: KindScore
+    procedures: KindScore = field(default_factory=KindScore)
+    events: KindScore = field(default_factory=KindScore)
 
     def kind(self, name: str) -> KindScore:
         return {
             "conditions": self.conditions,
             "observations": self.observations,
             "medications": self.medications,
+            "procedures": self.procedures,
+            "events": self.events,
         }[name]
 
 

@@ -1,0 +1,35 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.intro {
+  max-inline-size: var(--reading-width);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A year heads its entries: a quiet rule and the year, the way a ledger is ruled. */
+.year {
+  margin: 0;
+  padding-block: var(--space-2);
+  border-block-end: 2px solid var(--color-text);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.reason {
+  margin: 0;
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border-strong);
+  font-size: var(--text-base);
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

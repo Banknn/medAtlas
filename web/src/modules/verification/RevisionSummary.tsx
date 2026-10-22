@@ -17,6 +17,10 @@ export function RevisionSummary({ content }: { content: Revision["content"] }) {
     if (content.unit) rows.push([t("review.correction.unit"), content.unit]);
     if (content.reference_range) rows.push([t("review.correction.range"), content.reference_range]);
     if (content.flag) rows.push([t("review.correction.flag"), content.flag]);
+  } else if (content.fact_type === "procedure") {
+    rows.push([t("review.correction.procedure"), content.procedure_text]);
+  } else if (content.fact_type === "event") {
+    rows.push([t("review.correction.event"), content.event_text]);
   } else {
     rows.push([t("review.correction.substance"), content.substance]);
     if (content.dose) rows.push([t("review.correction.dose"), content.dose]);

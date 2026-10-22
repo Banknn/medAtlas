@@ -9,7 +9,7 @@ from uuid import UUID
 
 from medatlas.ai.service import prompt_service
 from medatlas.document.service import version_source_service
-from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
+from medatlas.extraction.service.prompt import EXTRACT_FACTS_V2
 from medatlas.extraction.type.extraction import COMPONENT_NAME, COMPONENT_VERSION
 from medatlas.platform.db import Database
 from medatlas.platform.errors import AppError
@@ -52,7 +52,7 @@ def start_extract(
                 "The version must be parsed before it is extracted",
                 status_code=409,
             )
-        prompt = prompt_service.register(conn, EXTRACT_FACTS_V1)
+        prompt = prompt_service.register(conn, EXTRACT_FACTS_V2)
         return run_service.enqueue(
             conn,
             stage=STAGE,

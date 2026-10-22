@@ -9,7 +9,8 @@ what is measured is what runs.
 
 All or nothing for a run: if any group of segments gets no usable reply, the whole run fails, so an
 incomplete extraction is never mistaken for "no conditions found". One call reads one group and
-returns conditions, observations, and medication statements together (one run, one prompt version).
+returns conditions, observations, medication statements, procedures, and events together (one run,
+one prompt version).
 """
 
 from collections import Counter
@@ -21,16 +22,18 @@ from medatlas.ai.service import structured_output
 from medatlas.ai.type.invocation import Invocation, InvocationOutcome, StructuredResult
 from medatlas.ai.type.provider import Provider
 from medatlas.document.type.segment import Segment
-from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
+from medatlas.extraction.service.prompt import EXTRACT_FACTS_V2
 from medatlas.extraction.service.selector import select_groups
 from medatlas.extraction.service.validation import ProposalValidator, Seen
 from medatlas.extraction.type.extraction import FactExtraction
 from medatlas.extraction.type.temporal import Anchor
 from medatlas.fact.type.fact import (
     ConditionToRecord,
+    EventToRecord,
     FactToRecord,
     MedicationToRecord,
     ObservationToRecord,
+    ProcedureToRecord,
 )
 from medatlas.platform.db import Database
 
@@ -39,7 +42,7 @@ from medatlas.platform.db import Database
 class PipelineResult:
     """Everything that survived validation, and how much did not."""
 
-    facts: tuple[FactToRecord, ...]  # in the order extracted: per group, conditions first
+    facts: tuple[FactToRecord, ...]  # in the order extracted: per group, by kind, conditions first
     proposals: int
     rejected: int
     rejection_counts: Mapping[str, int]  # reason code -> how many proposals, never their words
@@ -56,6 +59,14 @@ class PipelineResult:
     @property
     def medications(self) -> tuple[MedicationToRecord, ...]:
         return tuple(f for f in self.facts if isinstance(f, MedicationToRecord))
+
+    @property
+    def procedures(self) -> tuple[ProcedureToRecord, ...]:
+        return tuple(f for f in self.facts if isinstance(f, ProcedureToRecord))
+
+    @property
+    def events(self) -> tuple[EventToRecord, ...]:
+        return tuple(f for f in self.facts if isinstance(f, EventToRecord))
 
 
 class UnusableReplyError(Exception):
@@ -93,7 +104,7 @@ def run_pipeline(
         result: StructuredResult[FactExtraction] = structured_output.generate(
             db,
             provider,
-            EXTRACT_FACTS_V1,
+            EXTRACT_FACTS_V2,
             {"note": group.note},
             input_ids=group.segment_ids,
             max_attempts=max_attempts,
@@ -106,7 +117,13 @@ def run_pipeline(
             raise UnusableReplyError(result.outcome, result.final.reason_codes)
         facts.extend(validator.accepted)
         reply = result.value
-        proposals += len(reply.conditions) + len(reply.observations) + len(reply.medications)
+        proposals += (
+            len(reply.conditions)
+            + len(reply.observations)
+            + len(reply.medications)
+            + len(reply.procedures)
+            + len(reply.events)
+        )
         rejected += len(result.rejections)
         reasons.update(r.reason_code for r in result.rejections)
     return PipelineResult(

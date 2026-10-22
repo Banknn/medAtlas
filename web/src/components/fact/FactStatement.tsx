@@ -4,11 +4,12 @@ import styles from "./FactStatement.module.css";
 import type { Fact, MedicationFact, ObservationFact } from "./types";
 
 /**
- * What a fact says, in the document's own words: what kind it is, the condition, measurement, or
- * medication statement, and what the document says about it (affirmed or negated, whose it is,
- * when). A medication statement is never presented as an order: it says so, and it shows the dose,
- * route, frequency, and status only as the document states them. Shared by every screen that shows
- * a fact, so the same fact is worded the same way wherever it appears.
+ * What a fact says, in the document's own words: what kind it is, the condition, measurement,
+ * medication statement, procedure, or event, and what the document says about it (affirmed or
+ * negated, whose it is, when). A medication statement is never presented as an order: it says so,
+ * and it shows the dose, route, frequency, and status only as the document states them. A procedure
+ * the document says is planned says the same. Shared by every screen that shows a fact, so the same
+ * fact is worded the same way wherever it appears.
  */
 export function FactStatement({ fact }: { fact: Fact }) {
   const { t } = useTranslation();
@@ -40,6 +41,15 @@ export function FactStatement({ fact }: { fact: Fact }) {
           </span>
         </p>
       ) : null}
+      {fact.fact_type === "procedure" && fact.modality === "planned" ? (
+        <p className={styles.notice}>
+          <InfoIcon width={14} height={14} className={styles.noticeIcon} />
+          <span>
+            <strong>{t("facts.procedure.notAnOrder")}.</strong>{" "}
+            {t("facts.procedure.notAnOrderHint")}
+          </span>
+        </p>
+      ) : null}
     </>
   );
 }
@@ -48,6 +58,13 @@ export function FactStatement({ fact }: { fact: Fact }) {
 function FactHeading({ fact }: { fact: Fact }) {
   if (fact.fact_type === "observation") return <ObservationHeading fact={fact} />;
   if (fact.fact_type === "medication_statement") return <MedicationHeading fact={fact} />;
+  if (fact.fact_type === "procedure" || fact.fact_type === "event") {
+    return (
+      <p className={styles.condition} dir="auto">
+        {fact.fact_type === "procedure" ? fact.procedure_text : fact.event_text}
+      </p>
+    );
+  }
   return (
     <p className={styles.condition} dir="auto">
       {fact.condition_text}

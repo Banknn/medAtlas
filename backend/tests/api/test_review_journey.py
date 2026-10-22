@@ -115,7 +115,7 @@ def test_a_reviewer_takes_a_note_from_upload_to_a_labelled_export(app_client: Te
     for item in queue:
         assert item["document"]["file_name"] == "note.txt"
         assert item["document"]["subject_label"] == "SYN-0001"
-        assert item["prompt"] == {"name": "extract_facts", "version": 1}
+        assert item["prompt"] == {"name": "extract_facts", "version": 2}
     diabetes = _named(app_client, document, "type 2 diabetes mellitus")
     hypertension = _named(app_client, document, "hypertension")
     haemoglobin = _named(app_client, document, "Haemoglobin")
@@ -203,5 +203,5 @@ def test_a_reviewer_takes_a_note_from_upload_to_a_labelled_export(app_client: Te
     assert cases["corrected"]["final"]["value_text"] == "119"
     assert cases["rejected"]["decisions"][-1]["reason"] == "Decided elsewhere"
     for case in cases.values():
-        assert case["extracted_by"]["prompt"] == {"name": "extract_facts", "version": 1}
+        assert case["extracted_by"]["prompt"] == {"name": "extract_facts", "version": 2}
         assert case["extracted_by"]["model"] == "recorded-model-1"

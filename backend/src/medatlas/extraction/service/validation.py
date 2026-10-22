@@ -6,12 +6,14 @@ untrusted. Each proposal is judged on its own, so one bad proposal does not disc
 
 * evidence layer: the segment it names was one the model was given (a closed world, so a made-up
   label is a fabricated citation); and its quote occurs in that segment, exactly once. An
-  observation's or a medication statement's **time** is judged the same way, with its own reasons
+  observation's, a medication statement's, a procedure's, or an event's **time** is judged the
+  same way, with its own reasons
   (`time_unknown_segment`, `time_quote_not_found`, `time_quote_ambiguous`): a time the model
   claims but the note does not contain rejects the whole proposal, because the note is not claimed
   to state no time when the model said it did (ADR-0017);
-* domain layer: each text the proposal states (a condition, a name, a value, a unit, a dose, ...)
-  is not empty or oversized and appears in its own quote, a status comes with the words that state
+* domain layer: each text the proposal states (a condition, a name, a value, a unit, a dose, a
+  procedure, an event, ...) is not empty or oversized and appears in its own quote, a status comes
+  with the words that state
   it, the time's expression appears in its own quote, and the proposal is not a repeat of one
   already accepted in this run.
 
@@ -37,23 +39,29 @@ from medatlas.extraction.service.selector import InputGroup
 from medatlas.extraction.service.temporal_resolver import resolve
 from medatlas.extraction.type.extraction import (
     ConditionProposal,
+    EventProposal,
     FactExtraction,
     MedicationProposal,
     ObservationProposal,
+    ProcedureProposal,
     TimeProposal,
 )
 from medatlas.extraction.type.temporal import RESOLVER_VERSION, Anchor
 from medatlas.fact.service.proposal_key import fact_key, normalise
 from medatlas.fact.type.fact import (
     ConditionToRecord,
+    EventToRecord,
     FactToRecord,
     LocatedSpan,
     MedicationToRecord,
     ObservationToRecord,
+    ProcedureToRecord,
     TemporalToRecord,
 )
 
 CONDITION_MAX_CHARS = 500
+PROCEDURE_MAX_CHARS = 500
+EVENT_MAX_CHARS = 500
 NAME_MAX_CHARS = 200
 VALUE_MAX_CHARS = 100
 UNIT_MAX_CHARS = 50
@@ -69,6 +77,10 @@ TIME_EXPRESSION_MAX_CHARS = 200
 # A plain decimal: the only value text that has a numeric. The database holds a numeric to exactly
 # this parse (migration 0014), so the two must agree.
 _PLAIN_DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?", re.ASCII)
+
+_Proposal = (
+    ConditionProposal | ObservationProposal | MedicationProposal | ProcedureProposal | EventProposal
+)
 
 # A proposal already accepted in this run: its key, and the place (segment and range) it points at.
 Seen = tuple[str, UUID, int, int]
@@ -112,12 +124,13 @@ def token_in_quote(needle: str, quote: str) -> bool:
 class ProposalValidator:
     """Judges the proposals of one reply. `seen` is shared by the replies of one run.
 
-    A repeat of the same wording (and, for an observation or a medication statement, the same time)
-    at another place is not a duplicate: it is the same fact found again, and its place is recorded
-    as more evidence. Only the same proposal at the same place, listed twice, is rejected.
-    `anchor` is the recorded document date, or None: with none, a relative time is unresolved.
+    A repeat of the same wording (and, for every kind but a condition, the same time) at another
+    place is not a duplicate: it is the same fact found again, and its place is recorded as more
+    evidence. Only the same proposal at the same place, listed twice, is rejected. `anchor` is the
+    recorded document date, or None: with none, a relative time is unresolved.
 
-    Rejection indexes count the conditions first, then the observations, then the medications.
+    Rejection indexes count the conditions first, then the observations, the medications, the
+    procedures, and the events (the kinds M5 and M6 had keep the indexes they had).
     """
 
     def __init__(
@@ -133,10 +146,12 @@ class ProposalValidator:
         """Reject what cannot be trusted; keep the rest in `accepted`, in the order given."""
         self.accepted = []
         rejections: list[ProposalRejection] = []
-        proposals: list[ConditionProposal | ObservationProposal | MedicationProposal] = [
+        proposals: list[_Proposal] = [
             *reply.conditions,
             *reply.observations,
             *reply.medications,
+            *reply.procedures,
+            *reply.events,
         ]
         for index, proposal in enumerate(proposals):
             verdict = self._judge(proposal)
@@ -150,9 +165,7 @@ class ProposalValidator:
 
     # --- one proposal -----------------------------------------------------------------------
 
-    def _judge(
-        self, proposal: ConditionProposal | ObservationProposal | MedicationProposal
-    ) -> FactToRecord | Rejection:
+    def _judge(self, proposal: "_Proposal") -> FactToRecord | Rejection:
         found = self._locate(proposal.segment, proposal.quote)
         if isinstance(found, tuple):
             return found
@@ -161,8 +174,12 @@ class ProposalValidator:
             built = self._condition(proposal, found)
         elif isinstance(proposal, ObservationProposal):
             built = self._observation(proposal, found)
-        else:
+        elif isinstance(proposal, MedicationProposal):
             built = self._medication(proposal, found)
+        elif isinstance(proposal, ProcedureProposal):
+            built = self._procedure(proposal, found)
+        else:
+            built = self._event(proposal, found)
         if isinstance(built, tuple):
             return built
         key = fact_key(self._subject_id, found.segment.document_version_id, built)
@@ -320,6 +337,52 @@ class ProposalValidator:
             frequency=frequency,
             status=proposal.status,
             status_text=status_words,
+            polarity=proposal.polarity,
+            experiencer=proposal.experiencer,
+            modality=proposal.modality,
+            certainty=proposal.certainty,
+            span=self._span(found),
+            temporal=temporal,
+        )
+
+    # --- procedures and events --------------------------------------------------------------
+
+    def _procedure(
+        self, proposal: ProcedureProposal, found: _Found
+    ) -> ProcedureToRecord | Rejection:
+        procedure = clean(proposal.procedure)
+        if procedure is None:
+            return ("domain", "empty_procedure")
+        if len(procedure) > PROCEDURE_MAX_CHARS:
+            return ("domain", "procedure_too_long")
+        if not in_quote(procedure, found.text):
+            return ("domain", "procedure_not_in_quote")
+        temporal = self._time(proposal.time)
+        if isinstance(temporal, tuple):
+            return temporal
+        return ProcedureToRecord(
+            procedure_text=procedure,
+            polarity=proposal.polarity,
+            experiencer=proposal.experiencer,
+            modality=proposal.modality,
+            certainty=proposal.certainty,
+            span=self._span(found),
+            temporal=temporal,
+        )
+
+    def _event(self, proposal: EventProposal, found: _Found) -> EventToRecord | Rejection:
+        event = clean(proposal.event)
+        if event is None:
+            return ("domain", "empty_event")
+        if len(event) > EVENT_MAX_CHARS:
+            return ("domain", "event_too_long")
+        if not in_quote(event, found.text):
+            return ("domain", "event_not_in_quote")
+        temporal = self._time(proposal.time)
+        if isinstance(temporal, tuple):
+            return temporal
+        return EventToRecord(
+            event_text=event,
             polarity=proposal.polarity,
             experiencer=proposal.experiencer,
             modality=proposal.modality,

@@ -10,6 +10,7 @@ import { ReviewPage } from "./ReviewPage";
 import { StatusPage } from "./StatusPage";
 import { SubjectDetailPage } from "./SubjectDetailPage";
 import { SubjectsPage } from "./SubjectsPage";
+import { SubjectTimelinePage } from "./SubjectTimelinePage";
 import { TerminologyPage } from "./TerminologyPage";
 
 /** The route table: which page renders at which URL. Pages compose modules and components. */
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: "terminology/review", element: <MappingReviewPage /> },
       { path: "subjects", element: <SubjectsPage /> },
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
+      { path: "subjects/:subjectId/timeline", element: <SubjectTimelinePage /> },
       { path: "documents", element: <DocumentsPage /> },
       { path: "documents/:documentId", element: <DocumentDetailPage /> },
       { path: "documents/:documentId/versions/:versionId", element: <DocumentVersionPage /> },

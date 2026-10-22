@@ -3,10 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { setLanguage } from "@/core/i18n";
 import { expectNoAxeViolations } from "@/core/test/a11y";
 import {
+  eventFact,
   fact,
   factEvidence,
   medicationFact,
   observationFact,
+  procedureFact,
   temporal,
 } from "@/core/test/fixtures";
 import { renderWithProviders } from "@/core/test/render";
@@ -399,5 +401,84 @@ describe("FactItem: after a person has decided", () => {
   it("has no accessibility violations for a decided fact", async () => {
     const { container } = renderFact({ verification_state: "corrected", revision_number: 2 });
     await expectNoAxeViolations(container);
+  });
+});
+
+describe("FactItem: a procedure and an event", () => {
+  it("shows a procedure in the document's words, with its kind, assertion, and time to its precision", () => {
+    renderWithProviders(
+      <ul>
+        <FactItem fact={procedureFact()} />
+      </ul>,
+    );
+    expect(screen.getByText("Procedure", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Appendectomy", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Affirmed · About the subject · Past")).toBeInTheDocument();
+    // A year is a year, never a made-up day.
+    expect(screen.getByText("1989")).toBeInTheDocument();
+    expect(screen.getByText("AI-extracted")).toBeInTheDocument();
+    expect(screen.getByText("Unverified")).toBeInTheDocument();
+  });
+
+  it("says a planned procedure is not an order, and says nothing of the kind for one that was done", () => {
+    const { unmount } = renderWithProviders(
+      <ul>
+        <FactItem fact={procedureFact({ modality: "planned" })} />
+      </ul>,
+    );
+    expect(screen.getByText(/Not an order/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not order, schedule, or recommend any procedure/),
+    ).toBeInTheDocument();
+    unmount();
+    renderWithProviders(
+      <ul>
+        <FactItem fact={procedureFact({ modality: "actual" })} />
+      </ul>,
+    );
+    expect(screen.queryByText(/Not an order/)).toBeNull();
+  });
+
+  it("shows an event with the date the document gives it and the words it came from", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ul>
+        <FactItem fact={eventFact()} />
+      </ul>,
+    );
+    expect(screen.getByText("Event", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Admitted", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Admitted: 2024-03-04", { selector: "q" })).toBeInTheDocument();
+    await user.click(screen.getByText("View source"));
+    expect(screen.getByText("Where the time is stated")).toBeInTheDocument();
+  });
+
+  it("keeps unresolved words as written, and does not turn them into a date", () => {
+    renderWithProviders(
+      <ul>
+        <FactItem
+          fact={eventFact({
+            temporal: temporal({
+              basis: "unresolved",
+              phrase: "after the surgery",
+              start: null,
+              end: null,
+              precision: null,
+            }),
+          })}
+        />
+      </ul>,
+    );
+    expect(screen.getByText(/after the surgery/)).toBeInTheDocument();
+  });
+
+  it("reads in Thai", async () => {
+    await setLanguage("th");
+    renderWithProviders(
+      <ul>
+        <FactItem fact={procedureFact()} />
+      </ul>,
+    );
+    expect(screen.getByText("หัตถการ", { selector: "p" })).toBeInTheDocument();
   });
 });

@@ -18,7 +18,7 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -26,9 +26,12 @@ from uuid import UUID
 from medatlas.fact.repo import fact_repo
 from medatlas.fact.service.proposal_key import fact_key
 from medatlas.fact.type.fact import (
+    ChronologicalPage,
     ConditionRevisionContent,
     ConditionToRecord,
     DecisionContext,
+    EventRevisionContent,
+    EventToRecord,
     Fact,
     FactEvidence,
     FactPage,
@@ -39,6 +42,8 @@ from medatlas.fact.type.fact import (
     MedicationToRecord,
     ObservationRevisionContent,
     ObservationToRecord,
+    ProcedureRevisionContent,
+    ProcedureToRecord,
     RecordResult,
     ReviewContext,
     ReviewEntry,
@@ -57,6 +62,10 @@ def _fact_type(fact: FactToRecord) -> FactType:
         return "condition"
     if isinstance(fact, ObservationToRecord):
         return "observation"
+    if isinstance(fact, ProcedureToRecord):
+        return "procedure"
+    if isinstance(fact, EventToRecord):
+        return "event"
     return "medication_statement"
 
 
@@ -87,6 +96,12 @@ def _store_revision(conn: Connection, fact_id: UUID, run_id: UUID, fact: FactToR
             reference_range=fact.reference_range,
             flag=fact.flag,
         )
+    elif isinstance(fact, ProcedureToRecord):
+        fact_repo.insert_procedure_content(
+            conn, fact_id=fact_id, procedure_text=fact.procedure_text
+        )
+    elif isinstance(fact, EventToRecord):
+        fact_repo.insert_event_content(conn, fact_id=fact_id, event_text=fact.event_text)
     else:
         fact_repo.insert_medication_content(
             conn,
@@ -101,7 +116,10 @@ def _store_revision(conn: Connection, fact_id: UUID, run_id: UUID, fact: FactToR
 
 
 def _store_temporal(
-    conn: Connection, fact_id: UUID, run_id: UUID, fact: ObservationToRecord | MedicationToRecord
+    conn: Connection,
+    fact_id: UUID,
+    run_id: UUID,
+    fact: ObservationToRecord | MedicationToRecord | ProcedureToRecord | EventToRecord,
 ) -> None:
     """The time of revision 1, with its own evidence: the phrase's span and a `context` link."""
     temporal = fact.temporal
@@ -136,11 +154,11 @@ def record_extracted_facts(
 ) -> RecordResult:
     """Store each validated proposal as a new unverified fact, or corroborate the fact it matches.
 
-    The same wording (and, for an observation or a medication statement, the same time) at a second
-    place in the version is the same fact: its place is added as evidence, and it is neither a new
-    fact nor "already known" (it was found by this run). Must run inside the caller's transaction.
-    The database checks that every new fact is whole (typed content, and a time for the two types
-    that have one), that its evidence is in the parse the run read and about the fact's own subject,
+    The same wording (and, for every kind but a condition, the same time) at a second place in the
+    version is the same fact: its place is added as evidence, and it is neither a new fact nor
+    "already known" (it was found by this run). Must run inside the caller's transaction. The
+    database checks that every new fact is whole (typed content, and a time for the four kinds that
+    have one), that its evidence is in the parse the run read and about the fact's own subject,
     and that it is not a duplicate.
     """
     created = 0
@@ -372,6 +390,20 @@ def write_correction(
             reference_range=correction.reference_range,
             flag=correction.flag,
         )
+    elif isinstance(correction, ProcedureRevisionContent):
+        fact_repo.insert_procedure_content(
+            conn,
+            fact_id=context.fact_id,
+            revision_number=number,
+            procedure_text=correction.procedure_text,
+        )
+    elif isinstance(correction, EventRevisionContent):
+        fact_repo.insert_event_content(
+            conn,
+            fact_id=context.fact_id,
+            revision_number=number,
+            event_text=correction.event_text,
+        )
     else:
         assert isinstance(correction, MedicationRevisionContent)  # noqa: S101  (the union has no other)
         fact_repo.insert_medication_content(
@@ -510,3 +542,41 @@ def list_for_review(
         else None
     )
     return ReviewPage(items=items, next_cursor=next_cursor)
+
+
+# --- a subject's facts in time order (M8) --------------------------------------------------------
+
+
+def list_chronologically(
+    db: Database,
+    subject_id: UUID,
+    *,
+    states: Sequence[VerificationState],
+    fact_types: Sequence[FactType] | None,
+    date_from: date | None,
+    date_to: date | None,
+    limit: int,
+) -> ChronologicalPage:
+    """A subject's facts in the order of the time each says it happened, at most `limit` of them.
+
+    Dated facts first, in time order; then the undated ones, in extraction order (see
+    `fact_repo.list_chronologically` for the exact ordering and for what a date range does to
+    each). Only facts in one of `states` are read, so a caller that does not ask for `rejected`
+    never sees a fact a reviewer threw away. The subject is not checked here: the caller knows
+    whether it exists.
+    """
+    with db.transaction() as conn:
+        rows = fact_repo.list_chronologically(
+            conn,
+            subject_id=subject_id,
+            states=states,
+            fact_types=fact_types,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+        )
+        evidence_by_fact: dict[UUID, list[FactEvidence]] = defaultdict(list)
+        for evidence in fact_repo.evidence_rows(conn, [row["id"] for row in rows], version_id=None):
+            evidence_by_fact[evidence["fact_id"]].append(fact_repo.to_evidence(evidence))
+    items = [_entry(row, evidence_by_fact.get(row["id"], [])) for row in rows]
+    return ChronologicalPage(items=items, total=rows[0]["total_count"] if rows else 0)

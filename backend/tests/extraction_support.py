@@ -69,7 +69,7 @@ def time_proposal(
     *,
     certainty: str = "stated",
 ) -> dict[str, str]:
-    """The time of an observation or a medication statement, as a model would write it."""
+    """The time of any kind but a condition, as a model would write it."""
     return {
         "segment": segment,
         "quote": quote,
@@ -144,17 +144,69 @@ def medication_proposal(
     }
 
 
+def procedure_proposal(
+    segment: str,
+    quote: str,
+    procedure: str | None = None,
+    *,
+    polarity: str = "affirmed",
+    experiencer: str = "subject",
+    modality: str = "actual",
+    certainty: str = "stated",
+    time: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """One procedure as a model would write it. Overrides are raw, for bad values."""
+    return {
+        "segment": segment,
+        "quote": quote,
+        "procedure": procedure if procedure is not None else quote,
+        "polarity": polarity,
+        "experiencer": experiencer,
+        "modality": modality,
+        "certainty": certainty,
+        "time": time,
+    }
+
+
+def event_proposal(
+    segment: str,
+    quote: str,
+    event: str | None = None,
+    *,
+    polarity: str = "affirmed",
+    experiencer: str = "subject",
+    modality: str = "actual",
+    certainty: str = "stated",
+    time: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """One event as a model would write it. Overrides are raw, for bad values."""
+    return {
+        "segment": segment,
+        "quote": quote,
+        "event": event if event is not None else quote,
+        "polarity": polarity,
+        "experiencer": experiencer,
+        "modality": modality,
+        "certainty": certainty,
+        "time": time,
+    }
+
+
 def reply(
     *conditions: dict[str, Any],
     observations: tuple[dict[str, Any], ...] = (),
     medications: tuple[dict[str, Any], ...] = (),
+    procedures: tuple[dict[str, Any], ...] = (),
+    events: tuple[dict[str, Any], ...] = (),
 ) -> str:
-    """A whole reply: conditions positionally, the other two kinds by name (each may be empty)."""
+    """A whole reply: conditions positionally, the other four kinds by name (each may be empty)."""
     return json.dumps(
         {
             "conditions": list(conditions),
             "observations": list(observations),
             "medications": list(medications),
+            "procedures": list(procedures),
+            "events": list(events),
         }
     )
 

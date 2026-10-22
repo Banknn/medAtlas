@@ -147,7 +147,7 @@ export interface paths {
         };
         /**
          * The facts extracted from a version, in the order they were extracted
-         * @description Facts with evidence in this version: conditions, observations, and medication statements, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. An observation and a medication statement also carry their time and how it was obtained. All of them are AI-extracted; a person may have verified, corrected, or rejected one. Rejected facts are left out unless `include_rejected` is true. A medication statement is information from a document, never an order. The quotes are document content.
+         * @description Facts with evidence in this version: conditions, observations, medication statements, procedures, and events, each with its origin, verification state, certainty, assertion attributes, the run that produced it, and the quotes that support it. Every kind but a condition also carries its time and how it was obtained. All of them are AI-extracted; a person may have verified, corrected, or rejected one. Rejected facts are left out unless `include_rejected` is true. A medication statement or a planned procedure is information from a document, never an order. The quotes are document content.
          */
         get: operations["listDocumentVersionFacts"];
         put?: never;
@@ -521,6 +521,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subjects/{subject_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A subject's facts in the order of the time each says it happened
+         * @description Every fact of the subject that matches the filters, dated facts first in time order and then the facts with no place on the line, each saying why (`not_stated`: the document gives no time; `unresolved`: it gives words that could not be placed; `not_read`: this kind of fact, a condition, is not read for a time). A dated fact carries the precision of its date: a year is a whole year, never a made-up day. Facts a reviewer rejected are left out unless `verification_state` names `rejected`. A date range keeps the dated facts whose stated period overlaps it (a period with no stated end is treated as continuing after its start, because the document does not say it ended) and does not apply to undated facts. The order says when documents state things happened. It says nothing about cause, and nothing about care.
+         */
+        get: operations["getSubjectTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/terminology/concepts": {
         parameters: {
             query?: never;
@@ -823,7 +843,7 @@ export interface components {
              * Correction
              * @description For a correction only: the whole content the new revision should have (assertion attributes and the typed content of the fact's own kind). The evidence and the time stay as they are.
              */
-            correction?: (components["schemas"]["ConditionRevisionContent"] | components["schemas"]["ObservationRevisionContent"] | components["schemas"]["MedicationRevisionContent"]) | null;
+            correction?: (components["schemas"]["ConditionRevisionContent"] | components["schemas"]["ObservationRevisionContent"] | components["schemas"]["MedicationRevisionContent"] | components["schemas"]["ProcedureRevisionContent"] | components["schemas"]["EventRevisionContent"]) | null;
             /**
              * Decision
              * @enum {string}
@@ -893,7 +913,7 @@ export interface components {
         DecisionResultResponse: {
             decision: components["schemas"]["DecisionResponse"];
             /** Fact */
-            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
         };
         /** DocumentPageResponse */
         DocumentPageResponse: {
@@ -984,6 +1004,100 @@ export interface components {
             version_number: number;
         };
         /**
+         * EventFactResponse
+         * @description An event the document states (an admission, a discharge, a visit, ...), as it words it.
+         */
+        EventFactResponse: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Event Text */
+            event_text: string;
+            /** Evidence */
+            evidence: components["schemas"]["FactEvidenceResponse"][];
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "event";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Origin
+             * @constant
+             */
+            origin: "ai_extracted";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            producer: components["schemas"]["FactProducerResponse"];
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            temporal: components["schemas"]["TemporalResponse"];
+            /**
+             * Verification State
+             * @enum {string}
+             */
+            verification_state: "unverified" | "verified" | "corrected" | "rejected";
+        };
+        /** EventRevisionContent */
+        EventRevisionContent: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /** Event Text */
+            event_text: string;
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "event";
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+        };
+        /**
          * FactEvidenceResponse
          * @description What supports a fact. The quote is document content, as sensitive as the document.
          */
@@ -1037,7 +1151,7 @@ export interface components {
         /** FactPageResponse */
         FactPageResponse: {
             /** Items */
-            items: (components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"])[];
+            items: (components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"])[];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -1199,7 +1313,7 @@ export interface components {
              * Fact Type
              * @enum {string}
              */
-            fact_type: "condition" | "observation" | "medication_statement";
+            fact_type: "condition" | "observation" | "medication_statement" | "procedure" | "event";
             /**
              * Field
              * @enum {string}
@@ -1242,7 +1356,7 @@ export interface components {
             decision_number: number | null;
             document: components["schemas"]["ReviewDocumentResponse"];
             /** Fact */
-            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
             mapping: components["schemas"]["MappingResponse"];
             prompt: components["schemas"]["ReviewPromptResponse"] | null;
         };
@@ -1582,6 +1696,100 @@ export interface components {
              */
             type: string;
         };
+        /**
+         * ProcedureFactResponse
+         * @description A procedure the document says was done or is planned, as it words it. Not an order.
+         */
+        ProcedureFactResponse: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence */
+            evidence: components["schemas"]["FactEvidenceResponse"][];
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "procedure";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Origin
+             * @constant
+             */
+            origin: "ai_extracted";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            /** Procedure Text */
+            procedure_text: string;
+            producer: components["schemas"]["FactProducerResponse"];
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            temporal: components["schemas"]["TemporalResponse"];
+            /**
+             * Verification State
+             * @enum {string}
+             */
+            verification_state: "unverified" | "verified" | "corrected" | "rejected";
+        };
+        /** ProcedureRevisionContent */
+        ProcedureRevisionContent: {
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "stated" | "hedged" | "unknown";
+            /**
+             * Experiencer
+             * @enum {string}
+             */
+            experiencer: "subject" | "family_member" | "other";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            fact_type: "procedure";
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "actual" | "planned" | "hypothetical" | "historical";
+            /**
+             * Polarity
+             * @enum {string}
+             */
+            polarity: "affirmed" | "negated";
+            /** Procedure Text */
+            procedure_text: string;
+        };
         /** ProcessingRunPageResponse */
         ProcessingRunPageResponse: {
             /** Items */
@@ -1680,7 +1888,7 @@ export interface components {
             decision_number: number | null;
             document: components["schemas"]["ReviewDocumentResponse"];
             /** Fact */
-            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
             prompt: components["schemas"]["ReviewPromptResponse"];
             /** Reasons */
             reasons: ("certainty_hedged" | "certainty_unknown" | "time_unresolved" | "time_uncertain")[];
@@ -1709,7 +1917,7 @@ export interface components {
         /** RevisionResponse */
         RevisionResponse: {
             /** Content */
-            content: components["schemas"]["ConditionRevisionContent"] | components["schemas"]["ObservationRevisionContent"] | components["schemas"]["MedicationRevisionContent"];
+            content: components["schemas"]["ConditionRevisionContent"] | components["schemas"]["ObservationRevisionContent"] | components["schemas"]["MedicationRevisionContent"] | components["schemas"]["ProcedureRevisionContent"] | components["schemas"]["EventRevisionContent"];
             /**
              * Created At
              * Format: date-time
@@ -1825,7 +2033,8 @@ export interface components {
         };
         /**
          * TemporalResponse
-         * @description When an observation or a medication statement is said to be true or to have happened.
+         * @description When an observation, medication statement, procedure, or event is said to be true or to have
+         *     happened.
          *
          *     `basis` says how it was obtained, and `not_stated` and `unresolved` are different: the document
          *     gave no time, or gave one that could not be placed (then `phrase` shows the words). Dates are
@@ -1888,6 +2097,72 @@ export interface components {
             name: string;
             /** Version */
             version: string;
+        };
+        /**
+         * TimelineDocumentResponse
+         * @description The document a fact was found in, so a reader can go to it.
+         */
+        TimelineDocumentResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Document Type */
+            document_type: string;
+            /** File Name */
+            file_name: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * TimelineItemResponse
+         * @description A fact exactly as the facts endpoints return it, with its placement and its document.
+         */
+        TimelineItemResponse: {
+            document: components["schemas"]["TimelineDocumentResponse"];
+            /** Fact */
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
+            placement: components["schemas"]["TimelinePlacementResponse"];
+        };
+        /**
+         * TimelinePlacementResponse
+         * @description Where a fact sits: on the line, or off it and why.
+         *
+         *     `undated_reason` is null exactly when `kind` is `dated`.
+         */
+        TimelinePlacementResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dated" | "undated";
+            /** Undated Reason */
+            undated_reason: ("not_stated" | "unresolved" | "not_read") | null;
+        };
+        /**
+         * TimelineResponse
+         * @description A subject's facts in time order: dated facts first, then undated ones.
+         *
+         *     `total` is how many facts matched the filters; `truncated` is true when `items` holds fewer
+         *     (the list was cut at the limit, so narrow the filters). A date range applies to dated facts
+         *     only; undated facts are returned whatever the range.
+         */
+        TimelineResponse: {
+            /** Items */
+            items: components["schemas"]["TimelineItemResponse"][];
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
         };
     };
     responses: never;
@@ -2420,7 +2695,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string | null;
                 /** @description Only facts of this type */
-                fact_type?: ("condition" | "observation" | "medication_statement") | null;
+                fact_type?: ("condition" | "observation" | "medication_statement" | "procedure" | "event") | null;
                 /** @description Also list facts a reviewer rejected (hidden by default) */
                 include_rejected?: boolean;
             };
@@ -2688,7 +2963,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"];
+                    "application/json": components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
                 };
             };
             /** @description Not Found */
@@ -3064,7 +3339,7 @@ export interface operations {
                 /** @description The state to list */
                 state?: "unverified" | "verified" | "corrected" | "rejected";
                 /** @description Only facts of this type */
-                fact_type?: ("condition" | "observation" | "medication_statement") | null;
+                fact_type?: ("condition" | "observation" | "medication_statement" | "procedure" | "event") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -3293,6 +3568,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubjectResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSubjectTimeline: {
+        parameters: {
+            query?: {
+                /** @description Only facts of these types (repeat the parameter); all by default */
+                fact_type?: ("condition" | "observation" | "medication_statement" | "procedure" | "event")[] | null;
+                /** @description Only facts in these states (repeat the parameter); everything but rejected by default */
+                verification_state?: ("unverified" | "verified" | "corrected" | "rejected")[] | null;
+                /** @description Keep dated facts whose period ends on or after this day */
+                date_from?: string | null;
+                /** @description Keep dated facts whose period starts on or before this day */
+                date_to?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
                 };
             };
             /** @description Not Found */

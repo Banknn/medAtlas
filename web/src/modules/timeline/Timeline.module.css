@@ -1,0 +1,29 @@
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  transition: opacity 0.12s ease-out;
+}
+
+/* Between two filters the last answer stays, dimmed, so nothing jumps. */
+.results[data-stale="true"] {
+  opacity: 0.55;
+}
+
+.summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results {
+    transition: none;
+  }
+}

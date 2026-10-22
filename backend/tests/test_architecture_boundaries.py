@@ -222,3 +222,21 @@ def test_no_module_but_extraction_and_verification_depends_on_terminology() -> N
         and "terminology" in _modules_imported_by(module_dir.name)
     }
     assert importers <= {"extraction", "verification"}
+
+
+def test_timeline_reads_facts_and_names_a_subject_and_nothing_else() -> None:
+    """A timeline is a read of facts (DATA-MODEL 3.8); it owns no table. It asks `fact` for them
+    and `subject` whether the subject exists, and imports no other module (ADR-0021).
+    """
+    assert set(_modules_imported_by("timeline")) <= {"fact", "subject", "platform"}
+
+
+def test_no_module_depends_on_timeline() -> None:
+    """Facts do not know who reads them in time order (ARCHITECTURE section 3.3)."""
+    violations = []
+    for module_dir in sorted(
+        p for p in PACKAGE.iterdir() if p.is_dir() and p.name not in {"timeline", "__pycache__"}
+    ):
+        if "timeline" in _modules_imported_by(module_dir.name):
+            violations.append(module_dir.name)
+    assert not violations, violations

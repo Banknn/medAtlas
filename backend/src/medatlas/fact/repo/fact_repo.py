@@ -7,6 +7,7 @@ fact's evidence *is* a place in a document.
 """
 
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -15,6 +16,8 @@ from medatlas.fact.type.fact import (
     ConditionContent,
     ConditionRevisionContent,
     DecisionContext,
+    EventContent,
+    EventRevisionContent,
     Fact,
     FactEvidence,
     FactProducer,
@@ -22,6 +25,8 @@ from medatlas.fact.type.fact import (
     MedicationRevisionContent,
     ObservationContent,
     ObservationRevisionContent,
+    ProcedureContent,
+    ProcedureRevisionContent,
     RevisionView,
     Temporal,
     TemporalToRecord,
@@ -133,6 +138,24 @@ def insert_medication_content(
     )
 
 
+def insert_procedure_content(
+    conn: Connection, *, fact_id: UUID, procedure_text: str, revision_number: int = 1
+) -> None:
+    conn.execute(
+        "INSERT INTO fact_procedure (fact_id, revision_number, procedure_text) VALUES (%s, %s, %s)",
+        (fact_id, revision_number, procedure_text),
+    )
+
+
+def insert_event_content(
+    conn: Connection, *, fact_id: UUID, event_text: str, revision_number: int = 1
+) -> None:
+    conn.execute(
+        "INSERT INTO fact_event (fact_id, revision_number, event_text) VALUES (%s, %s, %s)",
+        (fact_id, revision_number, event_text),
+    )
+
+
 def insert_temporal(
     conn: Connection,
     *,
@@ -141,7 +164,7 @@ def insert_temporal(
     temporal: TemporalToRecord,
     phrase_evidence_id: UUID | None,
 ) -> None:
-    """The time of revision 1 of an observation or a medication statement."""
+    """The time of revision 1 of every kind but a condition."""
     conn.execute(
         """
         INSERT INTO fact_temporal
@@ -231,6 +254,8 @@ _FACT_COLUMNS = """
     m.fact_id AS has_medication, m.substance AS m_substance, m.dose AS m_dose,
     m.route AS m_route, m.frequency AS m_frequency, m.status AS m_status,
     m.status_text AS m_status_text,
+    pr.fact_id AS has_procedure, pr.procedure_text AS p_procedure_text,
+    ev.fact_id AS has_event, ev.event_text AS ev_event_text,
     t.fact_id AS has_temporal, t.basis AS t_basis, t.temporal_certainty AS t_certainty,
     t.phrase AS t_phrase, t.phrase_evidence_id AS t_phrase_evidence_id,
     t.start_date AS t_start_date, t.end_date AS t_end_date, t.precision AS t_precision,
@@ -252,6 +277,8 @@ _FACT_JOINS = """
     LEFT JOIN fact_observation AS o ON o.fact_id = f.id AND o.revision_number = r.revision_number
     LEFT JOIN fact_medication_statement AS m
         ON m.fact_id = f.id AND m.revision_number = r.revision_number
+    LEFT JOIN fact_procedure AS pr ON pr.fact_id = f.id AND pr.revision_number = r.revision_number
+    LEFT JOIN fact_event AS ev ON ev.fact_id = f.id AND ev.revision_number = r.revision_number
     LEFT JOIN LATERAL (
         SELECT * FROM fact_temporal
         WHERE fact_id = f.id AND revision_number <= r.revision_number
@@ -422,7 +449,9 @@ def has_facts_for_document(conn: Connection, document_id: UUID) -> bool:
     return found
 
 
-def _content(row: dict[str, Any]) -> ConditionContent | ObservationContent | MedicationContent:
+def _content(
+    row: dict[str, Any],
+) -> ConditionContent | ObservationContent | MedicationContent | ProcedureContent | EventContent:
     """The typed content of a fact's current revision. A fact without it is a broken record: the
     database refuses to store one, so this raises rather than show a fact without its content."""
     fact_type = row["fact_type"]
@@ -446,6 +475,10 @@ def _content(row: dict[str, Any]) -> ConditionContent | ObservationContent | Med
             status=row["m_status"],
             status_text=row["m_status_text"],
         )
+    if fact_type == "procedure" and row["has_procedure"] is not None:
+        return ProcedureContent(procedure_text=row["p_procedure_text"])
+    if fact_type == "event" and row["has_event"] is not None:
+        return EventContent(event_text=row["ev_event_text"])
     raise ValueError(f"fact {row['id']} has no {fact_type} content at its current revision")
 
 
@@ -579,11 +612,14 @@ def list_revisions(conn: Connection, fact_id: UUID) -> list[RevisionView]:
                o.name AS o_name, o.value_text AS o_value_text, o.unit AS o_unit,
                o.reference_range AS o_reference_range, o.flag AS o_flag,
                m.substance AS m_substance, m.dose AS m_dose, m.route AS m_route,
-               m.frequency AS m_frequency, m.status AS m_status, m.status_text AS m_status_text
+               m.frequency AS m_frequency, m.status AS m_status, m.status_text AS m_status_text,
+               pr.procedure_text AS p_procedure_text, ev.event_text AS ev_event_text
         FROM fact_revision AS r
         LEFT JOIN fact_condition AS c USING (fact_id, revision_number)
         LEFT JOIN fact_observation AS o USING (fact_id, revision_number)
         LEFT JOIN fact_medication_statement AS m USING (fact_id, revision_number)
+        LEFT JOIN fact_procedure AS pr USING (fact_id, revision_number)
+        LEFT JOIN fact_event AS ev USING (fact_id, revision_number)
         WHERE r.fact_id = %s ORDER BY r.revision_number
         """,
         (fact_id,),
@@ -598,7 +634,13 @@ def _revision_view(row: dict[str, Any]) -> RevisionView:
         "modality": row["modality"],
         "certainty": row["certainty"],
     }
-    content: ConditionRevisionContent | ObservationRevisionContent | MedicationRevisionContent
+    content: (
+        ConditionRevisionContent
+        | ObservationRevisionContent
+        | MedicationRevisionContent
+        | ProcedureRevisionContent
+        | EventRevisionContent
+    )
     if row["fact_type"] == "condition":
         content = ConditionRevisionContent(
             fact_type="condition", condition_text=row["condition_text"], **attributes
@@ -612,6 +654,14 @@ def _revision_view(row: dict[str, Any]) -> RevisionView:
             reference_range=row["o_reference_range"],
             flag=row["o_flag"],
             **attributes,
+        )
+    elif row["fact_type"] == "procedure":
+        content = ProcedureRevisionContent(
+            fact_type="procedure", procedure_text=row["p_procedure_text"], **attributes
+        )
+    elif row["fact_type"] == "event":
+        content = EventRevisionContent(
+            fact_type="event", event_text=row["ev_event_text"], **attributes
         )
     else:
         content = MedicationRevisionContent(
@@ -662,6 +712,69 @@ _REVIEW_SELECT = f"""
     JOIN subject AS s ON s.id = f.subject_id
     JOIN prompt_version AS pv ON pv.id = run.prompt_version_id
 """
+
+
+def list_chronologically(
+    conn: Connection,
+    *,
+    subject_id: UUID,
+    states: Sequence[str],
+    fact_types: Sequence[str] | None,
+    date_from: date | None,
+    date_to: date | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """A subject's facts in the order of the time each says it happened, with the total matched.
+
+    A fact is **dated** when its time (the latest revision's that has one) was placed by a stated
+    date or by the recorded document date and has at least one bound. Dated facts come first, by
+    their start (or by their end when only that is known), then by their end (an unknown end
+    last), then by the order they were extracted. Every other fact is **undated** and follows, in
+    extraction order: it has no place on the line, and the reader is told why (a condition is not
+    read for a time; a document may state none; it may state words that could not be placed).
+
+    A date range keeps a dated fact when its known period overlaps the range; a bound the fact
+    does not have is open on that side (so "since 2019" matches any range from 2019 on). It never
+    removes an undated fact: such a fact is neither inside nor outside a range, and hiding it
+    without saying so would be a silent loss. `total` is the count before `limit` cut the list.
+    """
+    return list(
+        conn.execute(
+            f"""
+            SELECT q.*, k.dated, count(*) OVER () AS total_count FROM (
+                {_REVIEW_SELECT}
+                WHERE f.subject_id = %(subject)s
+                  AND f.verification_state = ANY(%(states)s::text[])
+                  AND (%(types)s::text[] IS NULL OR f.fact_type = ANY(%(types)s::text[]))
+            ) AS q
+            CROSS JOIN LATERAL (
+                SELECT coalesce(
+                    q.t_basis IN ('stated_date', 'relative_to_document_date')
+                    AND (q.t_start_date IS NOT NULL OR q.t_end_date IS NOT NULL),
+                    false
+                ) AS dated
+            ) AS k
+            WHERE NOT k.dated
+               OR ((%(date_from)s::date IS NULL OR q.t_end_date IS NULL
+                    OR q.t_end_date >= %(date_from)s::date)
+                   AND (%(date_to)s::date IS NULL OR q.t_start_date IS NULL
+                        OR q.t_start_date <= %(date_to)s::date))
+            ORDER BY k.dated DESC,
+                     coalesce(q.t_start_date, q.t_end_date),
+                     q.t_end_date NULLS LAST,
+                     q.created_at, q.id
+            LIMIT %(limit)s
+            """,  # noqa: S608  (constant column and join lists, no user input)
+            {
+                "subject": subject_id,
+                "states": list(states),
+                "types": list(fact_types) if fact_types is not None else None,
+                "date_from": date_from,
+                "date_to": date_to,
+                "limit": limit,
+            },
+        ).fetchall()
+    )
 
 
 def get_for_review(conn: Connection, fact_id: UUID) -> dict[str, Any] | None:

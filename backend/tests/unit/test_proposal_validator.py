@@ -20,9 +20,15 @@ def _group() -> InputGroup:
 
 
 def _reply(conditions: object = ()) -> FactExtraction:
-    """A reply that lists conditions only (the other two kinds are empty)."""
+    """A reply that lists conditions only (the other four kinds are empty)."""
     return FactExtraction.model_validate(
-        {"conditions": conditions, "observations": [], "medications": []}
+        {
+            "conditions": conditions,
+            "observations": [],
+            "medications": [],
+            "procedures": [],
+            "events": [],
+        }
     )
 
 

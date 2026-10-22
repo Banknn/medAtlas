@@ -42,8 +42,10 @@ from medatlas.extraction.type.golden import (
     OBSERVATION_FIELDS,
     DocumentScore,
     ExpectedCondition,
+    ExpectedEvent,
     ExpectedMedication,
     ExpectedObservation,
+    ExpectedProcedure,
     ExpectedTime,
     GoldenDocument,
     GoldenFile,
@@ -56,16 +58,18 @@ from medatlas.extraction.type.temporal import Anchor
 from medatlas.fact.service.proposal_key import normalise
 from medatlas.fact.type.fact import (
     ConditionToRecord,
+    EventToRecord,
     MedicationToRecord,
     ObservationToRecord,
+    ProcedureToRecord,
     TemporalToRecord,
 )
 from medatlas.platform.db import Database
 
 # backend/fixtures, found relative to this file (independent of the working directory).
 FIXTURES_DIR = Path(__file__).resolve().parents[4] / "fixtures"
-GOLDEN_FILE = FIXTURES_DIR / "evaluation" / "extraction-golden-v2.json"
-RECORDINGS_FILE = FIXTURES_DIR / "ai" / "extraction-golden-recordings-v2.json"
+GOLDEN_FILE = FIXTURES_DIR / "evaluation" / "extraction-golden-v3.json"
+RECORDINGS_FILE = FIXTURES_DIR / "ai" / "extraction-golden-recordings-v3.json"
 
 # Evaluation notes belong to no stored subject; any fixed value does for the proposal keys.
 _EVAL_SUBJECT = uuid.UUID(int=0)
@@ -76,7 +80,15 @@ _ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 @dataclass(frozen=True)
-class _Want[Item: (ExpectedCondition, ExpectedObservation, ExpectedMedication)]:
+class _Want[
+    Item: (
+        ExpectedCondition,
+        ExpectedObservation,
+        ExpectedMedication,
+        ExpectedProcedure,
+        ExpectedEvent,
+    )
+]:
     """One expected item and where in the note its quote is."""
 
     item: Item
@@ -89,6 +101,8 @@ class _Key:
     conditions: list[_Want[ExpectedCondition]]
     observations: list[_Want[ExpectedObservation]]
     medications: list[_Want[ExpectedMedication]]
+    procedures: list[_Want[ExpectedProcedure]]
+    events: list[_Want[ExpectedEvent]]
 
 
 def _anchor_of(document: GoldenDocument) -> Anchor | None:
@@ -142,9 +156,15 @@ def _segments_of(document: GoldenDocument) -> list[Segment]:
     ]
 
 
-def _locate[Item: (ExpectedCondition, ExpectedObservation, ExpectedMedication)](
-    item: Item, segments: Sequence[Segment], key: str
-) -> _Want[Item]:
+def _locate[
+    Item: (
+        ExpectedCondition,
+        ExpectedObservation,
+        ExpectedMedication,
+        ExpectedProcedure,
+        ExpectedEvent,
+    )
+](item: Item, segments: Sequence[Segment], key: str) -> _Want[Item]:
     """Where an expected quote is: exactly once in its segment, or once in the whole note."""
     named = [s for s in segments if s.path == item.segment] if item.segment else list(segments)
     if item.segment and not named:
@@ -225,7 +245,23 @@ def _read_key(document: GoldenDocument, segments: list[Segment]) -> _Key:
         _check(_text_ok(m.route, quote), key, "an expected route is not in its quote")
         _check(_text_ok(m.frequency, quote), key, "an expected frequency is not in its quote")
         _check_time(m.time, document, anchor)
-    return _Key(conditions, observations, medications)
+    procedures = [_locate(item, segments, key) for item in document.expected_procedures]
+    for proc in procedures:
+        _check(
+            in_quote(proc.item.procedure, proc.item.quote),
+            key,
+            "an expected procedure is not in its quote",
+        )
+        _check_time(proc.item.time, document, anchor)
+    events = [_locate(item, segments, key) for item in document.expected_events]
+    for event in events:
+        _check(
+            in_quote(event.item.event, event.item.quote),
+            key,
+            "an expected event is not in its quote",
+        )
+        _check_time(event.item.time, document, anchor)
+    return _Key(conditions, observations, medications, procedures, events)
 
 
 # --- matching and scoring -----------------------------------------------------------------------
@@ -235,7 +271,15 @@ def _overlaps(a: Located, start: int, end: int) -> bool:
     return a.start < end and start < a.end
 
 
-def _pair[F: (ConditionToRecord, ObservationToRecord, MedicationToRecord)](
+def _pair[
+    F: (
+        ConditionToRecord,
+        ObservationToRecord,
+        MedicationToRecord,
+        ProcedureToRecord,
+        EventToRecord,
+    )
+](
     accepted: Sequence[F],
     wants: Sequence[_Want[Any]],
     same: Callable[[F, Any], bool],
@@ -274,7 +318,15 @@ def _same_time(found: TemporalToRecord, wanted: ExpectedTime) -> bool:
     return _same_text(found.phrase, wanted.expression)
 
 
-def _score_kind[F: (ConditionToRecord, ObservationToRecord, MedicationToRecord)](
+def _score_kind[
+    F: (
+        ConditionToRecord,
+        ObservationToRecord,
+        MedicationToRecord,
+        ProcedureToRecord,
+        EventToRecord,
+    )
+](
     accepted: Sequence[F],
     wants: Sequence[_Want[Any]],
     same: Callable[[F, Any], bool],
@@ -353,7 +405,9 @@ def score_document(
 
     forbidden_conditions = {normalise(text) for text in document.forbidden}
     forbidden_medicines = {normalise(text) for text in document.forbidden_medications}
-    conditions = observations = medications = KindScore()
+    forbidden_procedures = {normalise(text) for text in document.forbidden_procedures}
+    forbidden_events = {normalise(text) for text in document.forbidden_events}
+    conditions = observations = medications = procedures = events = KindScore()
     if "conditions" in annotated:
         conditions = _score_kind(
             result.conditions,
@@ -389,6 +443,31 @@ def score_document(
                 normalise(m.substance) in forbidden_medicines for m in result.medications
             ),
         )
+    if "procedures" in annotated:
+        procedures = _score_kind(
+            result.procedures,
+            key.procedures,
+            lambda f, w: normalise(f.procedure_text) == normalise(w.procedure),
+            {},
+            lambda f, w: _same_time(f.temporal, w.time),
+            forbidden_accepted=sum(
+                normalise(p.procedure_text) in forbidden_procedures for p in result.procedures
+            ),
+        )
+        # A procedure is matched by its text, so every matched procedure has its content right.
+        procedures = KindScore(**{**procedures.__dict__, "content_correct": procedures.matched})
+    if "events" in annotated:
+        events = _score_kind(
+            result.events,
+            key.events,
+            lambda f, w: normalise(f.event_text) == normalise(w.event),
+            {},
+            lambda f, w: _same_time(f.temporal, w.time),
+            forbidden_accepted=sum(
+                normalise(e.event_text) in forbidden_events for e in result.events
+            ),
+        )
+        events = KindScore(**{**events.__dict__, "content_correct": events.matched})
     return DocumentScore(
         key=document.key,
         usable=True,
@@ -399,6 +478,8 @@ def score_document(
         conditions=conditions,
         observations=observations,
         medications=medications,
+        procedures=procedures,
+        events=events,
     )
 
 
@@ -416,6 +497,8 @@ def _unusable(document: GoldenDocument, key: _Key, outcome: str) -> DocumentScor
             expected=len(key.observations) if "observations" in annotated else 0
         ),
         medications=KindScore(expected=len(key.medications) if "medications" in annotated else 0),
+        procedures=KindScore(expected=len(key.procedures) if "procedures" in annotated else 0),
+        events=KindScore(expected=len(key.events) if "events" in annotated else 0),
     )
 
 
@@ -466,6 +549,8 @@ def format_report(report: GoldenReport) -> list[str]:
     attributes = "  ".join(f"{a} {_fraction(report.attribute_accuracy(a))}" for a in ATTRIBUTES)
     observations = report.totals("observations")
     medications = report.totals("medications")
+    procedures = report.totals("procedures")
+    events = report.totals("events")
     lines = [
         f"golden set: {report.name} v{report.version} ({len(report.documents)} notes)",
         f"provider: {report.provider}",
@@ -485,6 +570,10 @@ def format_report(report: GoldenReport) -> list[str]:
         *_kind_lines("observations", observations, (*OBSERVATION_FIELDS, "time")),
         *_kind_lines("medication statements", medications, (*MEDICATION_FIELDS, "time")),
         f"forbidden medicines that became statements: {medications.forbidden_accepted}",
+        *_kind_lines("procedures", procedures, ("time",)),
+        f"forbidden procedures that became facts: {procedures.forbidden_accepted}",
+        *_kind_lines("events", events, ("time",)),
+        f"forbidden events that became facts: {events.forbidden_accepted}",
     ]
     for d in report.documents:
         state = "ok" if d.usable else f"NO USABLE REPLY ({d.failure})"

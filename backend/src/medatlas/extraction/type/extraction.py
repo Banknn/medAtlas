@@ -16,9 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # What a run records as its component. The prompt version it uses is recorded separately. M5b's
 # prompt reads three kinds of statement in one reply, so it is a new component: a new extraction
-# of a version that was extracted under `extract_conditions` is a new run beside the old one.
+# of a version that was extracted under `extract_conditions` is a new run beside the old one. M8's
+# prompt (v2) reads five kinds, so it is version "2" of the component: a new extraction of a version
+# that was extracted under version "1" is a new run beside the old one (the unique key of a run
+# includes the component), and a run queued under "1" and not yet started fails
+# `component_unavailable` and is asked for again.
 COMPONENT_NAME = "extract_facts"
-COMPONENT_VERSION = "1"
+COMPONENT_VERSION = "2"
 
 Polarity = Literal["affirmed", "negated"]
 Experiencer = Literal["subject", "family_member", "other"]
@@ -47,7 +51,8 @@ class ConditionProposal(BaseModel):
 
 
 class TimeProposal(BaseModel):
-    """When the model says an observation or a medication statement is true or happened.
+    """When the model says an observation, medication statement, procedure, or event is true or
+    happened.
 
     `quote` is the words of the note that state the time (it may be in another entry than the
     statement it belongs to, such as a "Collected" line above a table); `expression` is the date
@@ -105,11 +110,47 @@ class MedicationProposal(BaseModel):
     time: TimeProposal | None
 
 
+class ProcedureProposal(BaseModel):
+    """One procedure a note says was done, is planned, or was not done, in the note's own words.
+
+    It reports what the note says. A planned procedure is information, never an order or a
+    schedule; whether it was done or is planned is `modality`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    segment: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    procedure: str = Field(min_length=1)
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    time: TimeProposal | None
+
+
+class EventProposal(BaseModel):
+    """One event a note states (an admission, a discharge, a visit), in the note's own words."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    segment: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    event: str = Field(min_length=1)
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    time: TimeProposal | None
+
+
 class FactExtraction(BaseModel):
-    """The model's whole reply for one group of segments: three lists, each possibly empty."""
+    """The model's whole reply for one group of segments: five lists, each possibly empty."""
 
     model_config = ConfigDict(extra="forbid")
 
     conditions: list[ConditionProposal] = Field(max_length=100)
     observations: list[ObservationProposal] = Field(max_length=100)
     medications: list[MedicationProposal] = Field(max_length=100)
+    procedures: list[ProcedureProposal] = Field(max_length=100)
+    events: list[EventProposal] = Field(max_length=100)

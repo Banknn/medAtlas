@@ -27,7 +27,7 @@ from medatlas.ai.service import invocation_service, prompt_service, structured_o
 from medatlas.ai.type.invocation import StructuredResult
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.type.document import Document
-from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
+from medatlas.extraction.service.prompt import EXTRACT_FACTS_V2
 from medatlas.fact.type.fact import ConditionRevisionContent, Fact
 from medatlas.platform.actor import get_actor
 from medatlas.platform.db import Database
@@ -246,13 +246,13 @@ def test_which_extraction_method(db: Database, extraction_scene: Scene) -> None:
     assert fact.producer.run_id == run.id
     assert (fact.producer.component_name, fact.producer.component_version) == (
         "extract_facts",
-        "1",
+        "2",
     )
     assert (fact.producer.provider, fact.producer.model) == ("fake", extraction.MODEL)
     assert fact.producer.finished_at is not None
 
     # The run names its prompt version and the parse it read; its calls name the run.
-    prompt = prompt_service.register_prompt(db, EXTRACT_FACTS_V1)
+    prompt = prompt_service.register_prompt(db, EXTRACT_FACTS_V2)
     assert run.prompt_version_id == prompt.id
     with db.transaction() as conn:
         calls = conn.execute(

@@ -21,7 +21,8 @@ type, and each includes the normalised **time expression**, so the same words un
 collection dates are two facts, and the same words under the same time at two places are one
 (ADR-0015 amendment, ADR-0017). The expression is the words the document uses, never the resolved
 dates and never the resolver version, so a better resolver does not change the identity of a fact
-that already exists.
+that already exists. A procedure and an event are keyed the same way, each with an envelope tagged
+with its own type (ADR-0021).
 """
 
 import hashlib
@@ -32,9 +33,11 @@ from uuid import UUID
 
 from medatlas.fact.type.fact import (
     ConditionToRecord,
+    EventToRecord,
     FactToRecord,
     MedicationToRecord,
     ObservationToRecord,
+    ProcedureToRecord,
     TemporalToRecord,
 )
 
@@ -128,10 +131,54 @@ def medication_key(
     return hashlib.sha256(envelope.encode("utf-8")).hexdigest()
 
 
+def procedure_key(subject_id: UUID, document_version_id: UUID, procedure: ProcedureToRecord) -> str:
+    """SHA-256 over the subject, the version, and the normalised content and time of a procedure."""
+    envelope = json.dumps(
+        [
+            str(subject_id),
+            str(document_version_id),
+            "procedure",
+            normalise(procedure.procedure_text),
+            procedure.polarity,
+            procedure.experiencer,
+            procedure.modality,
+            procedure.certainty,
+            normalise(procedure.span.quote),
+            _time_expression(procedure.temporal),
+        ],
+        ensure_ascii=True,
+    )
+    return hashlib.sha256(envelope.encode("utf-8")).hexdigest()
+
+
+def event_key(subject_id: UUID, document_version_id: UUID, event: EventToRecord) -> str:
+    """SHA-256 over the subject, the version, and the normalised content and time of an event."""
+    envelope = json.dumps(
+        [
+            str(subject_id),
+            str(document_version_id),
+            "event",
+            normalise(event.event_text),
+            event.polarity,
+            event.experiencer,
+            event.modality,
+            event.certainty,
+            normalise(event.span.quote),
+            _time_expression(event.temporal),
+        ],
+        ensure_ascii=True,
+    )
+    return hashlib.sha256(envelope.encode("utf-8")).hexdigest()
+
+
 def fact_key(subject_id: UUID, document_version_id: UUID, fact: FactToRecord) -> str:
     """The identity of any validated proposal: each type has its own envelope."""
     if isinstance(fact, ConditionToRecord):
         return proposal_key(subject_id, document_version_id, fact)
     if isinstance(fact, ObservationToRecord):
         return observation_key(subject_id, document_version_id, fact)
+    if isinstance(fact, ProcedureToRecord):
+        return procedure_key(subject_id, document_version_id, fact)
+    if isinstance(fact, EventToRecord):
+        return event_key(subject_id, document_version_id, fact)
     return medication_key(subject_id, document_version_id, fact)

@@ -3,9 +3,10 @@ import { DashedCircleIcon, InfoIcon } from "@/components/icons";
 import { formatPartialDate } from "@/core/format";
 import styles from "./TemporalLine.module.css";
 import type { Temporal } from "./types";
+import { whenText } from "./when";
 
 /**
- * When an observation or a medication statement is said to be true, and how that was worked out.
+ * When a fact (any kind but a condition) is said to be true or to have happened, and how that was worked out.
  *
  * Four situations are different and are never merged: the document gives no time ("not stated"), it
  * gives words MedAtlas could not turn into a date (shown as the words), it gives a date (shown to the
@@ -16,20 +17,6 @@ import type { Temporal } from "./types";
 export function TemporalLine({ temporal }: { temporal: Temporal }) {
   const { t } = useTranslation();
   const placed = temporal.basis === "stated_date" || temporal.basis === "relative_to_document_date";
-  const { start, end } = temporal;
-
-  /** The dates the time covers, to the precision it has: one period, a span, or "from" with no end. */
-  function when(): string {
-    if (start && end) {
-      return start.value === end.value && start.precision === end.precision
-        ? formatPartialDate(start)
-        : t("facts.time.range", { start: formatPartialDate(start), end: formatPartialDate(end) });
-    }
-    if (start) return t("facts.time.since", { start: formatPartialDate(start) });
-    if (end) return t("facts.time.until", { end: formatPartialDate(end) });
-    return "";
-  }
-
   return (
     <div className={styles.time}>
       <p className={styles.main}>
@@ -45,7 +32,7 @@ export function TemporalLine({ temporal }: { temporal: Temporal }) {
             {t("facts.time.unresolved", { phrase: temporal.phrase })}
           </span>
         ) : (
-          <span className={styles.when}>{when()}</span>
+          <span className={styles.when}>{whenText(temporal, t)}</span>
         )}
       </p>
 

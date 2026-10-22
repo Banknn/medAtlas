@@ -18,7 +18,7 @@ from medatlas.ai.service import prompt_service
 from medatlas.ai.type.provider import Provider
 from medatlas.document.service import version_source_service
 from medatlas.extraction.service.pipeline import UnusableReplyError, run_pipeline
-from medatlas.extraction.service.prompt import EXTRACT_FACTS_V1
+from medatlas.extraction.service.prompt import EXTRACT_FACTS_V2
 from medatlas.extraction.service.selector import ExtractionLimitError
 from medatlas.extraction.type.extraction import COMPONENT_NAME, COMPONENT_VERSION
 from medatlas.extraction.type.temporal import Anchor
@@ -70,7 +70,7 @@ def make_stage(provider: Provider, *, model: str) -> Stage[Prepared]:
             model,
         ):
             raise StageError("component_unavailable", retryable=False)
-        stored_prompt = prompt_service.register_prompt(context.db, EXTRACT_FACTS_V1)
+        stored_prompt = prompt_service.register_prompt(context.db, EXTRACT_FACTS_V2)
         if stored_prompt.id != run.prompt_version_id or run.parent_run_id is None:
             raise StageError("component_unavailable", retryable=False)
 

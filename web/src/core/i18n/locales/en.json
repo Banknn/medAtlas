@@ -62,7 +62,8 @@
       "invalid_reason": "The reason cannot be saved. Shorten it or remove unusual characters.",
       "terminology_not_loaded": "No terminology is loaded yet, so there is nothing to match to. Load it first (see the README).",
       "facts_required": "This version has no facts to match yet. Extract it first.",
-      "mapping_not_found": "That mapping no longer exists."
+      "mapping_not_found": "That mapping no longer exists.",
+      "invalid_date_range": "The date range ends before it starts."
     }
   },
   "status": {
@@ -142,7 +143,8 @@
       "demographics": "Recorded demographics",
       "demographicsNote": "As recorded. These are not clinical facts.",
       "documents": "Documents",
-      "upload": "Upload a document for this subject"
+      "upload": "Upload a document for this subject",
+      "timeline": "Timeline"
     }
   },
   "documents": {
@@ -403,7 +405,7 @@
   },
   "extraction": {
     "heading": "Extraction",
-    "intro": "A model reads the parsed text and lists the conditions, measurements, and medication statements it mentions. Each result starts as an unverified suggestion with the exact words it came from. Only a person can verify, correct, or reject one, on the Review page; MedAtlas never does. Nothing here is advice.",
+    "intro": "A model reads the parsed text and lists the conditions, measurements, medication statements, procedures, and events it mentions. Each result starts as an unverified suggestion with the exact words it came from. Only a person can verify, correct, or reject one, on the Review page; MedAtlas never does. Nothing here is advice.",
     "status": {
       "none": "Not extracted yet",
       "queued": "Waiting for the worker",
@@ -445,12 +447,12 @@
   "facts": {
     "heading": "Facts found",
     "caption": "Facts found in this version, in the order they were extracted",
-    "intro": "Each fact is a suggestion from a model, with the words in the document it points to. The label on each says whether a person has verified, corrected, or rejected it. A medication statement only reports what the document says about a medicine: it is not an order.",
+    "intro": "Each fact is a suggestion from a model, with the words in the document it points to. The label on each says whether a person has verified, corrected, or rejected it. A medication statement or a planned procedure only reports what the document says: it is not an order.",
     "loading": "Loading facts…",
     "error": "The facts could not be loaded. Try again.",
     "empty": {
       "title": "No facts yet",
-      "description": "Extract this version to list the conditions, measurements, and medication statements it mentions."
+      "description": "Extract this version to list the conditions, measurements, medication statements, procedures, and events it mentions."
     },
     "emptyAfterRun": {
       "title": "No facts found",
@@ -493,13 +495,17 @@
       "all": "All",
       "condition": "Conditions",
       "observation": "Observations",
-      "medication_statement": "Medication statements"
+      "medication_statement": "Medication statements",
+      "procedure": "Procedures",
+      "event": "Events"
     },
     "type": {
       "label": "Kind",
       "condition": "Condition",
       "observation": "Observation",
-      "medication_statement": "Medication statement"
+      "medication_statement": "Medication statement",
+      "procedure": "Procedure",
+      "event": "Event"
     },
     "observation": {
       "value": "Value as written",
@@ -538,7 +544,11 @@
     "includeRejected": "Include rejected facts",
     "reviewLink": "Review this fact",
     "revision": "Revision {{number}}",
-    "correctedNote": "A reviewer corrected this fact. What it said when the model found it is kept in its history."
+    "correctedNote": "A reviewer corrected this fact. What it said when the model found it is kept in its history.",
+    "procedure": {
+      "notAnOrder": "Not an order",
+      "notAnOrderHint": "A statement the document makes about a procedure that is planned. MedAtlas does not order, schedule, or recommend any procedure."
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -667,7 +677,9 @@
       "required": "Fill this in.",
       "tooLong": "This is too long.",
       "statusWordsRequired": "Give the words that state it, or choose “The document does not say”.",
-      "unchanged": "Nothing has changed yet. Change something, or cancel."
+      "unchanged": "Nothing has changed yet. Change something, or cancel.",
+      "procedure": "Procedure",
+      "event": "Event"
     },
     "history": {
       "heading": "History",
@@ -921,6 +933,89 @@
         "verify": "Verified",
         "reject": "Rejected",
         "reopen": "Reopened"
+      }
+    }
+  },
+  "timeline": {
+    "title": "Timeline",
+    "intro": "What the documents say happened, in the order they say it. The order shows when documents state that things happened. It says nothing about cause, and nothing about care.",
+    "backToSubject": "Back to {{subject}}",
+    "loading": "Loading the timeline…",
+    "error": "The timeline could not be loaded. Try again.",
+    "updating": "Updating the timeline…",
+    "empty": {
+      "title": "No facts for this subject yet",
+      "description": "Extract facts from this subject’s documents and they appear here.",
+      "action": "See the subject’s documents"
+    },
+    "emptyFiltered": {
+      "title": "Nothing matches these filters",
+      "description": "Change or clear the filters to see more."
+    },
+    "clear": "Clear filters",
+    "filters": {
+      "label": "Narrow the timeline",
+      "kinds": "Kinds",
+      "state": "Verification",
+      "choice": {
+        "notRejected": "All except rejected",
+        "confirmed": "Verified or corrected",
+        "unverified": "Unverified",
+        "rejected": "Rejected",
+        "all": "All"
+      },
+      "from": "From",
+      "to": "To",
+      "dateHint": "Keeps the facts with a date whose period overlaps these days. A period with no stated end is treated as continuing after its start, because the document does not say it ended. Facts without a date are not affected.",
+      "rangeError": "The end date is before the start date, so the dates are not applied."
+    },
+    "summary_one": "{{count}} fact",
+    "summary_other": "{{count}} facts",
+    "truncated": "Showing the first {{shown}} of {{total}} facts. Narrow the filters to see the rest.",
+    "chart": {
+      "heading": "Overview",
+      "description": "Dated facts by kind along a time axis. A bar is a whole month or year that the document names; a dot is a day. The list below has every fact and is the way to read them with a keyboard or a screen reader.",
+      "empty": "None of these facts has a date, so there is nothing to draw. They are listed under “Not placed in time”.",
+      "crowded": "Marks that fall close together are stacked or overlap. Narrow the dates to tell them apart.",
+      "cutBefore": "Starts before the dates shown",
+      "cutAfter": "Continues after the dates shown",
+      "openAfter": "No end stated",
+      "openBefore": "No start stated"
+    },
+    "key": {
+      "heading": "Key",
+      "day": "A day",
+      "period": "A whole month or year",
+      "open": "No end stated",
+      "unverified": "Unverified",
+      "confirmed": "Verified or corrected",
+      "rejected": "Rejected"
+    },
+    "list": {
+      "heading": "In order",
+      "intro": "From the earliest to the latest. Facts that begin together are ordered by when they end."
+    },
+    "entry": {
+      "when": "When",
+      "openDocument": "Open the document",
+      "from": "In {{file}}",
+      "asWritten": "Time words: “{{phrase}}”"
+    },
+    "undated": {
+      "heading": "Not placed in time",
+      "intro": "These facts have no place on the line. Their order here is only the order they were found in.",
+      "rangeNote": "A date range does not apply to them.",
+      "not_stated": {
+        "heading": "The document gives no time",
+        "description": "Nothing in the document says when these were."
+      },
+      "unresolved": {
+        "heading": "The document gives words that could not be placed",
+        "description": "The words are shown as written. No date was guessed from them."
+      },
+      "not_read": {
+        "heading": "Not read for a time",
+        "description": "Conditions are not read for a time yet, so they cannot be placed. The document may say when."
       }
     }
   }

@@ -324,7 +324,7 @@ def test_a_page_of_one_type_has_its_own_cursor(app_client: TestClient) -> None:
 
 
 def test_a_type_that_does_not_exist_is_a_client_error(app_client: TestClient) -> None:
-    assert facts(app_client, _extracted(app_client), fact_type="procedure").status_code == 422
+    assert facts(app_client, _extracted(app_client), fact_type="allergy").status_code == 422
 
 
 def test_one_fact_of_each_type_can_be_read_by_its_id(app_client: TestClient) -> None:
@@ -357,7 +357,7 @@ def test_listings_are_never_cached(app_client: TestClient) -> None:
 # --- the contract -------------------------------------------------------------------------------
 
 
-def test_the_contract_says_a_fact_is_one_of_three_told_apart_by_its_type(
+def test_the_contract_says_a_fact_is_one_of_five_told_apart_by_its_type(
     app_client: TestClient,
 ) -> None:
     schemas = app_client.app.openapi()["components"]["schemas"]  # type: ignore[attr-defined]
@@ -367,6 +367,8 @@ def test_the_contract_says_a_fact_is_one_of_three_told_apart_by_its_type(
         "condition",
         "observation",
         "medication_statement",
+        "procedure",
+        "event",
     }
     assert set(schemas["ConditionFactResponse"]["properties"]) == M5A_CONDITION_KEYS
     assert "temporal" in schemas["ObservationFactResponse"]["required"]

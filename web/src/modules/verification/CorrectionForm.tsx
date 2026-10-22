@@ -16,6 +16,8 @@ const STATUSES = ["taking", "stopped", "planned"] as const;
 /** The limits the database holds the stored texts to (migrations 0012 and 0014). */
 const LIMITS = {
   condition_text: 500,
+  procedure_text: 500,
+  event_text: 500,
   name: 200,
   value_text: 100,
   unit: 50,
@@ -42,6 +44,8 @@ type Values = Record<Exclude<FieldName, "reason">, string> & {
 function startingValues(fact: Fact): Values {
   const values: Values = {
     condition_text: "",
+    procedure_text: "",
+    event_text: "",
     name: "",
     value_text: "",
     unit: "",
@@ -59,6 +63,8 @@ function startingValues(fact: Fact): Values {
     status: "",
   };
   if (fact.fact_type === "condition") values.condition_text = fact.condition_text;
+  if (fact.fact_type === "procedure") values.procedure_text = fact.procedure_text;
+  if (fact.fact_type === "event") values.event_text = fact.event_text;
   if (fact.fact_type === "observation") {
     values.name = fact.name;
     values.value_text = fact.value_text;
@@ -89,6 +95,12 @@ function toCorrection(fact: Fact, v: Values): Correction {
   };
   if (fact.fact_type === "condition") {
     return { fact_type: "condition", condition_text: v.condition_text.trim(), ...shared };
+  }
+  if (fact.fact_type === "procedure") {
+    return { fact_type: "procedure", procedure_text: v.procedure_text.trim(), ...shared };
+  }
+  if (fact.fact_type === "event") {
+    return { fact_type: "event", event_text: v.event_text.trim(), ...shared };
   }
   if (fact.fact_type === "observation") {
     return {
@@ -152,12 +164,13 @@ export function CorrectionForm({
   const set = <K extends keyof Values>(key: K, value: Values[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
 
-  const required: FieldName[] =
-    fact.fact_type === "condition"
-      ? ["condition_text"]
-      : fact.fact_type === "observation"
-        ? ["name", "value_text"]
-        : ["substance"];
+  const required: FieldName[] = {
+    condition: ["condition_text"],
+    procedure: ["procedure_text"],
+    event: ["event_text"],
+    observation: ["name", "value_text"],
+    medication_statement: ["substance"],
+  }[fact.fact_type] as FieldName[];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -245,6 +258,10 @@ export function CorrectionForm({
         {fact.fact_type === "condition"
           ? text("condition_text", t("review.correction.condition"))
           : null}
+        {fact.fact_type === "procedure"
+          ? text("procedure_text", t("review.correction.procedure"))
+          : null}
+        {fact.fact_type === "event" ? text("event_text", t("review.correction.event")) : null}
         {fact.fact_type === "observation" ? (
           <>
             {text("name", t("review.correction.name"))}

@@ -24,7 +24,7 @@ from pydantic import (
     model_validator,
 )
 
-FactType = Literal["condition", "observation", "medication_statement"]
+FactType = Literal["condition", "observation", "medication_statement", "procedure", "event"]
 Origin = Literal["ai_extracted"]
 # What a person has done with a fact (ADR-0002, ADR-0018). Only a decision moves it off
 # `unverified`.
@@ -71,7 +71,7 @@ class ConditionToRecord:
 
 @dataclass(frozen=True)
 class TemporalToRecord:
-    """The validated time of an observation or a medication statement, as the resolver returned it.
+    """The validated time of every kind but a condition, as the resolver returned it.
 
     `phrase` is the date words as the document has them and `phrase_span` is where they are (found
     by deterministic code); both are None exactly when `basis` is `not_stated`. `anchor_start` and
@@ -130,7 +130,38 @@ class MedicationToRecord:
     temporal: TemporalToRecord
 
 
-FactToRecord = ConditionToRecord | ObservationToRecord | MedicationToRecord
+@dataclass(frozen=True)
+class ProcedureToRecord:
+    """A validated procedure proposal: what the document says was done or is planned.
+
+    Whether it was done or is planned is `modality`; nothing here is a plan, an order, or advice.
+    """
+
+    procedure_text: str
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    span: LocatedSpan
+    temporal: TemporalToRecord
+
+
+@dataclass(frozen=True)
+class EventToRecord:
+    """A validated event proposal: an admission, a discharge, a visit, as the document words it."""
+
+    event_text: str
+    polarity: Polarity
+    experiencer: Experiencer
+    modality: Modality
+    certainty: Certainty
+    span: LocatedSpan
+    temporal: TemporalToRecord
+
+
+FactToRecord = (
+    ConditionToRecord | ObservationToRecord | MedicationToRecord | ProcedureToRecord | EventToRecord
+)
 
 
 @dataclass(frozen=True)
@@ -199,8 +230,18 @@ class MedicationContent:
 
 
 @dataclass(frozen=True)
+class ProcedureContent:
+    procedure_text: str
+
+
+@dataclass(frozen=True)
+class EventContent:
+    event_text: str
+
+
+@dataclass(frozen=True)
 class Temporal:
-    """The time of one revision of an observation or a medication statement, as stored."""
+    """The time of one revision of every kind but a condition, as stored."""
 
     basis: TemporalBasis
     certainty: Certainty
@@ -217,7 +258,7 @@ class Temporal:
 @dataclass(frozen=True)
 class Fact:
     """A fact at its current revision. `content` is the typed detail of `fact_type`; `temporal` is
-    present for an observation and a medication statement and absent for a condition."""
+    present for every kind but a condition (a condition is never read for a time)."""
 
     id: UUID
     subject_id: UUID
@@ -228,7 +269,9 @@ class Fact:
     polarity: Polarity
     experiencer: Experiencer
     modality: Modality
-    content: ConditionContent | ObservationContent | MedicationContent
+    content: (
+        ConditionContent | ObservationContent | MedicationContent | ProcedureContent | EventContent
+    )
     temporal: Temporal | None
     revision_number: int
     # The latest decision made about it, or None if nobody has decided. Read by the review item and
@@ -294,7 +337,8 @@ class TemporalDateResponse(BaseModel):
 
 
 class TemporalResponse(BaseModel):
-    """When an observation or a medication statement is said to be true or to have happened.
+    """When an observation, medication statement, procedure, or event is said to be true or to have
+    happened.
 
     `basis` says how it was obtained, and `not_stated` and `unresolved` are different: the document
     gave no time, or gave one that could not be placed (then `phrase` shows the words). Dates are
@@ -364,8 +408,28 @@ class MedicationStatementFactResponse(FactResponseBase):
     temporal: TemporalResponse
 
 
+class ProcedureFactResponse(FactResponseBase):
+    """A procedure the document says was done or is planned, as it words it. Not an order."""
+
+    fact_type: Literal["procedure"]
+    procedure_text: str
+    temporal: TemporalResponse
+
+
+class EventFactResponse(FactResponseBase):
+    """An event the document states (an admission, a discharge, a visit, ...), as it words it."""
+
+    fact_type: Literal["event"]
+    event_text: str
+    temporal: TemporalResponse
+
+
 FactResponse = Annotated[
-    ConditionFactResponse | ObservationFactResponse | MedicationStatementFactResponse,
+    ConditionFactResponse
+    | ObservationFactResponse
+    | MedicationStatementFactResponse
+    | ProcedureFactResponse
+    | EventFactResponse,
     Field(discriminator="fact_type"),
 ]
 
@@ -467,8 +531,22 @@ class MedicationRevisionContent(_RevisionAttributes):
         return self
 
 
+class ProcedureRevisionContent(_RevisionAttributes):
+    fact_type: Literal["procedure"]
+    procedure_text: Text500
+
+
+class EventRevisionContent(_RevisionAttributes):
+    fact_type: Literal["event"]
+    event_text: Text500
+
+
 RevisionContent = Annotated[
-    ConditionRevisionContent | ObservationRevisionContent | MedicationRevisionContent,
+    ConditionRevisionContent
+    | ObservationRevisionContent
+    | MedicationRevisionContent
+    | ProcedureRevisionContent
+    | EventRevisionContent,
     Field(discriminator="fact_type"),
 ]
 
@@ -481,7 +559,13 @@ class RevisionView:
     created_at: datetime
     created_by_run_id: UUID | None
     created_by_user_id: UUID | None
-    content: ConditionRevisionContent | ObservationRevisionContent | MedicationRevisionContent
+    content: (
+        ConditionRevisionContent
+        | ObservationRevisionContent
+        | MedicationRevisionContent
+        | ProcedureRevisionContent
+        | EventRevisionContent
+    )
 
 
 class RevisionResponse(BaseModel):
@@ -543,3 +627,15 @@ class ReviewEntry:
 class ReviewPage:
     items: list[ReviewEntry]
     next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class ChronologicalPage:
+    """A subject's facts in time order, each with its document, and how many matched in all.
+
+    `total` counts every fact that matched the filters; `items` holds at most the asked limit of
+    them, so `total > len(items)` means the answer was cut and the reader must be told.
+    """
+
+    items: list[ReviewEntry]
+    total: int

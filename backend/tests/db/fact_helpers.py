@@ -353,3 +353,64 @@ def write_medication(
         },
         **options,
     )
+
+
+# --- procedures and events (M8) ------------------------------------------------------------------
+
+PROC_TEXT = (
+    "Appendectomy was performed on 2024-03-05. Admitted on 2024-03-04 and discharged on 2024-03-09."
+)
+PROC_QUOTE = "Appendectomy was performed"
+PROC_PHRASE = "2024-03-05"
+EVENT_QUOTE = "Admitted on 2024-03-04"
+EVENT_PHRASE = "2024-03-04"
+
+
+def write_procedure(
+    scene: Scene,
+    *,
+    procedure: dict[str, Any] | None = None,
+    quote: str = PROC_QUOTE,
+    proposal: str = "appendectomy",
+    phrase_quote: str | None = PROC_PHRASE,
+    temporal: dict[str, Any] | None = None,
+    **options: Any,
+) -> UUID:
+    return write_typed_fact(
+        scene,
+        fact_type="procedure",
+        content_table="fact_procedure",
+        content={"procedure_text": "Appendectomy", **(procedure or {})},
+        quote=quote,
+        proposal=proposal,
+        phrase_quote=phrase_quote,
+        temporal={
+            "start_date": date(2024, 3, 5),
+            "end_date": date(2024, 3, 5),
+            **(temporal or {}),
+        },
+        **options,
+    )
+
+
+def write_event(
+    scene: Scene,
+    *,
+    event: dict[str, Any] | None = None,
+    quote: str = EVENT_QUOTE,
+    proposal: str = "admission",
+    phrase_quote: str | None = EVENT_PHRASE,
+    temporal: dict[str, Any] | None = None,
+    **options: Any,
+) -> UUID:
+    return write_typed_fact(
+        scene,
+        fact_type="event",
+        content_table="fact_event",
+        content={"event_text": "Admitted", **(event or {})},
+        quote=quote,
+        proposal=proposal,
+        phrase_quote=phrase_quote,
+        temporal=temporal,
+        **options,
+    )

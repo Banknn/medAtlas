@@ -437,10 +437,10 @@ def test_a_review_item_names_the_prompt_and_nothing_else_about_it(app_client: Te
     queue = _review(app_client)
     assert queue["items"]
     for item in queue["items"]:
-        assert item["prompt"] == {"name": "extract_facts", "version": 1}
+        assert item["prompt"] == {"name": "extract_facts", "version": 2}
     fact = _condition_named(app_client, document, "hypertension")
     single = app_client.get(f"{API}/review/facts/{fact['id']}").json()
-    assert single["prompt"] == {"name": "extract_facts", "version": 1}
+    assert single["prompt"] == {"name": "extract_facts", "version": 2}
     # Distinct from how the fact says it was found: the model and provider are on its producer.
     assert single["fact"]["producer"]["model"] == "recorded-model-1"
     assert "model" not in single["prompt"]
@@ -520,7 +520,7 @@ def test_the_queue_pages_without_skipping_or_repeating_and_other_states_are_list
 
 @pytest.mark.parametrize(
     "params",
-    [{"state": "approved"}, {"fact_type": "procedure"}, {"limit": 0}, {"limit": 101}],
+    [{"state": "approved"}, {"fact_type": "allergy"}, {"limit": 0}, {"limit": 101}],
 )
 def test_a_review_request_with_a_value_we_do_not_have_is_refused(
     app_client: TestClient, params: dict[str, Any]

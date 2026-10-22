@@ -390,3 +390,145 @@ export function conceptEntry(
 ): Schemas["ConceptEntryResponse"] {
   return { concept: concept(), synonyms: ["T2DM", "type 2 diabetes"], ...overrides };
 }
+
+const COURSE_TEXT = "Appendectomy in 1989. Admitted: 2024-03-04.";
+
+/** A procedure as `extract_facts` v2 stores it: what a document says was done, never an order. */
+export function procedureFact(overrides: Partial<Schemas["ProcedureFactResponse"]> = {}) {
+  return {
+    id: "f-4",
+    subject_id: "s-1",
+    fact_type: "procedure" as const,
+    origin: "ai_extracted" as const,
+    verification_state: "unverified" as const,
+    certainty: "stated" as const,
+    polarity: "affirmed" as const,
+    experiencer: "subject" as const,
+    modality: "historical" as const,
+    procedure_text: "Appendectomy",
+    temporal: temporal({
+      phrase: "in 1989",
+      phrase_evidence_id: "e-time-4",
+      start: { value: "1989", precision: "year" },
+      end: { value: "1989", precision: "year" },
+      precision: "year",
+    }),
+    revision_number: 1,
+    created_at: "2026-10-22T09:05:00Z",
+    producer: {
+      run_id: "x-4",
+      component_name: "extract_facts",
+      component_version: "2",
+      provider: "replay",
+      model: "recorded-model-1",
+      finished_at: "2026-10-22T09:05:00Z",
+    },
+    evidence: [
+      factEvidence({
+        id: "e-4",
+        processing_run_id: "x-4",
+        quote: "Appendectomy in 1989",
+        segment_text: COURSE_TEXT,
+        start_offset: 0,
+        end_offset: 20,
+      }),
+      factEvidence({
+        id: "e-time-4",
+        role: "context",
+        processing_run_id: "x-4",
+        quote: "in 1989",
+        segment_text: COURSE_TEXT,
+        start_offset: 13,
+        end_offset: 20,
+      }),
+    ],
+    ...overrides,
+  } satisfies Schemas["ProcedureFactResponse"];
+}
+
+/** An event as `extract_facts` v2 stores it: an admission, a discharge, a visit, in the document's words. */
+export function eventFact(overrides: Partial<Schemas["EventFactResponse"]> = {}) {
+  return {
+    id: "f-5",
+    subject_id: "s-1",
+    fact_type: "event" as const,
+    origin: "ai_extracted" as const,
+    verification_state: "unverified" as const,
+    certainty: "stated" as const,
+    polarity: "affirmed" as const,
+    experiencer: "subject" as const,
+    modality: "actual" as const,
+    event_text: "Admitted",
+    temporal: temporal({ phrase_evidence_id: "e-time-5" }),
+    revision_number: 1,
+    created_at: "2026-10-22T09:05:01Z",
+    producer: {
+      run_id: "x-4",
+      component_name: "extract_facts",
+      component_version: "2",
+      provider: "replay",
+      model: "recorded-model-1",
+      finished_at: "2026-10-22T09:05:00Z",
+    },
+    evidence: [
+      factEvidence({
+        id: "e-5",
+        processing_run_id: "x-4",
+        quote: "Admitted: 2024-03-04",
+        segment_text: COURSE_TEXT,
+        start_offset: 22,
+        end_offset: 42,
+      }),
+      factEvidence({
+        id: "e-time-5",
+        role: "context",
+        processing_run_id: "x-4",
+        quote: "2024-03-04",
+        segment_text: COURSE_TEXT,
+        start_offset: 32,
+        end_offset: 42,
+      }),
+    ],
+    ...overrides,
+  } satisfies Schemas["EventFactResponse"];
+}
+
+type TimelineFact =
+  | ReturnType<typeof fact>
+  | ReturnType<typeof observationFact>
+  | ReturnType<typeof medicationFact>
+  | ReturnType<typeof procedureFact>
+  | ReturnType<typeof eventFact>;
+
+/** A fact on the timeline: where it sits, and the document it is in. */
+export function timelineItem(
+  timelineFact: TimelineFact,
+  placement: Schemas["TimelinePlacementResponse"] = { kind: "dated", undated_reason: null },
+  overrides: Partial<Schemas["TimelineDocumentResponse"]> = {},
+) {
+  return {
+    placement,
+    document: {
+      document_id: "d-1",
+      version_id: "v-1",
+      file_name: "discharge.txt",
+      document_type: "discharge_summary",
+      ...overrides,
+    },
+    fact: timelineFact,
+  } satisfies Schemas["TimelineItemResponse"];
+}
+
+/** The answer of the timeline endpoint. `total` defaults to the number of items. */
+export function timelineResponse(
+  items: ReturnType<typeof timelineItem>[],
+  overrides: Partial<Schemas["TimelineResponse"]> = {},
+) {
+  return {
+    subject_id: "s-1",
+    items,
+    total: items.length,
+    truncated: false,
+    ...overrides,
+  } satisfies Schemas["TimelineResponse"];
+}

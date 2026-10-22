@@ -75,7 +75,7 @@ def test_asking_for_an_extraction_queues_a_run_and_answers_202(app_client: TestC
     run = response.json()
     assert (run["stage"], run["status"], run["attempt"]) == ("extract", "queued", 1)
     assert run["document_version_id"] == document["latest_version"]["id"]
-    assert (run["component_name"], run["component_version"]) == ("extract_facts", "1")
+    assert (run["component_name"], run["component_version"]) == ("extract_facts", "2")
     assert (run["provider"], run["model"]) == ("replay", RECORDED_MODEL)
     assert run["parent_run_id"] == parse_run_id
     assert (

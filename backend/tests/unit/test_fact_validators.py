@@ -55,6 +55,8 @@ def _check(
     observations: tuple[dict[str, Any], ...] = (),
     medications: tuple[dict[str, Any], ...] = (),
     conditions: tuple[dict[str, Any], ...] = (),
+    procedures: tuple[dict[str, Any], ...] = (),
+    events: tuple[dict[str, Any], ...] = (),
     anchor: Anchor | None = None,
     seen: set[Seen] | None = None,
 ) -> tuple[ProposalValidator, list[Any]]:
@@ -64,6 +66,8 @@ def _check(
             "conditions": list(conditions),
             "observations": list(observations),
             "medications": list(medications),
+            "procedures": list(procedures),
+            "events": list(events),
         }
     )
     return validator, validator.check(reply)
@@ -221,6 +225,8 @@ def test_a_digit_is_not_found_inside_a_longer_decimal() -> None:
                     observation_proposal("p1", "Glucose 11.2 mmol/L", "Glucose", "2", unit="mmol/L")
                 ],
                 "medications": [],
+                "procedures": [],
+                "events": [],
             }
         )
     )
@@ -302,6 +308,8 @@ def test_a_dose_is_never_found_inside_a_larger_number() -> None:
                 "medications": [
                     medication_proposal("p1", "Metformin 5000 mg daily", "Metformin", dose="500 mg")
                 ],
+                "procedures": [],
+                "events": [],
             }
         )
     )
@@ -409,6 +417,8 @@ def test_code_never_records_a_time_as_more_certain_than_its_words() -> None:
                         )
                     ],
                     "medications": [],
+                    "procedures": [],
+                    "events": [],
                 }
             )
         )
@@ -463,6 +473,8 @@ def test_an_over_long_time_expression_is_rejected() -> None:
                     )
                 ],
                 "medications": [],
+                "procedures": [],
+                "events": [],
             }
         )
     )
@@ -490,6 +502,8 @@ def test_an_unsupported_time_is_kept_unresolved_and_not_guessed() -> None:
                     )
                 ],
                 "medications": [],
+                "procedures": [],
+                "events": [],
             }
         )
     )
@@ -527,6 +541,8 @@ def test_the_same_row_under_different_times_is_not_a_duplicate() -> None:
                     ),
                 ],
                 "medications": [],
+                "procedures": [],
+                "events": [],
             }
         )
     )

@@ -166,7 +166,7 @@ def test_each_item_names_the_prompt_the_producing_run_gave_the_model(queue_db: D
     for entry in entries:
         context = entry.context
         assert (context.prompt_name, context.prompt_version) == stored[entry.fact.id]
-        assert (context.prompt_name, context.prompt_version) == ("extract_facts", 1)
+        assert (context.prompt_name, context.prompt_version) == ("extract_facts", 2)
         # A prompt is not the model, the provider, or the pipeline's version: they stay apart.
         producer = entry.fact.producer
         assert context.prompt_name not in {producer.provider, producer.model}
@@ -212,7 +212,7 @@ def test_a_fact_read_by_id_in_any_state_carries_its_prompt_too(queue_db: Databas
     )
     again = fact_service.get_for_review(queue_db, entry.fact.id)
     assert again.fact.verification_state == "verified"
-    assert (again.context.prompt_name, again.context.prompt_version) == ("extract_facts", 1)
+    assert (again.context.prompt_name, again.context.prompt_version) == ("extract_facts", 2)
 
 
 def test_the_queue_can_be_limited_to_one_kind(queue_db: Database) -> None:
