@@ -2,7 +2,7 @@
 
 How AI behaviour is measured. Principles and the full metric list are in
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) section 10; the decisions behind this harness are in
-[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M8.
+[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M10.
 
 **What M4 measures, and what it does not.** M4 measures the *form* of a model's answers: whether they are valid
 JSON and whether they match the output schema, with retry. It has **no answer key**, so it cannot say whether the
@@ -350,6 +350,55 @@ hand-written replies. They do not measure any model**, and no live model has bee
 are put to a model: the key's checks fail loudly and say which case disagrees. A change to the prompt template is a new prompt version;
 the evaluation itself needs nothing re-keyed, but the demonstration recordings (`fixtures/ai/normalization-recordings.json`) are keyed
 by the rendered prompt and must be written again; `tests/db/test_demo_normalization.py` fails until they are.
+
+## Generated datasets (M10)
+
+`python -m medatlas synthetic dataset` writes the **answer key of a generated batch** as a golden file, and `eval extraction --golden-file` scores any golden file, so a generated key is scored by the code that
+scores the hand-written ones. The generator ([ADR-0023](adr/0023-synthetic-data-generator-and-evaluation-subjects.md), Accepted) makes the documents and the key **together**, deterministically from a seed;
+nothing here is a model, and nothing is a claim of clinical realism.
+
+**Files.** `backend/fixtures/evaluation/synthetic-seed1-6x4-noise0.json` (clean) and `synthetic-seed1-6x4-noise3.json` (the most noise): 6 invented subjects of 4 documents each, 24 notes, 209 and 321 expected items, all five
+kinds annotated, so every kind is scored. They are derived files, like the OpenAPI contract: `tests/unit/test_synthetic_dataset_files.py` fails if the generator no longer makes them (and prints the command that
+regenerates one). A change to what a seed produces is a **new generator version** (`GENERATOR_VERSION`), never an edit.
+
+```bash
+cd backend && uv run python -m medatlas synthetic dataset --seed 1 --subjects 6 --documents-per-subject 4 --noise 3 --output my-key.json   # a new file; no database needed
+make eval-synthetic                                                                                   # both committed datasets, with a perfect reader of the key
+cd backend && uv run python -m medatlas synthetic generate --seed 1 --subjects 6 --documents-per-subject 4 --noise 3 --purpose evaluation   # the same documents, in the database
+```
+
+**Why the key can be trusted to match the text.** A statement and its key entry are written in one call, with the exact words (the quote). The key reader (`golden_eval.read_golden_file`) then checks every entry
+against the real parser and the real resolver: each quote must occur **exactly once** in the document, each text it states must be in its own quote by the pipeline's rules, and each expected time must be what the
+resolver returns for its words and the recorded document date. The generator works the meaning of a written date out from the calendar on its own (`times.py`), not by calling the resolver, so the two are independent
+statements that the reader compares. The committed tests run the reader over 800 generated documents (40 seeds, every noise level), over the committed datasets, and over a grid of dates for every form; a one-off sweep of the final generator over 50,000 documents (seeds 0 to 2,499, five documents each, every noise level) found no key the reader refused (that script is not in the repository).
+
+**What a run of `--oracle` is.** `KeyOracle` is a provider that answers each request with exactly the items the key lists for the passage it was shown: **a perfect reader of the key, not a model.** Everything
+the pipeline does is real (selection, prompt, schema, evidence and domain checks, time resolution, scoring); only the answers come from the key. A perfect reader must score 1.000 on everything, so a score
+below 1.000 means a key entry the pipeline would reject, locate elsewhere, or read differently, and shows a disagreement between the key and the pipeline.
+
+**Baseline (`--oracle`, 2026-10-23, committed fixtures):** both datasets: 24 notes, no note without a usable reply, no retry, no rejection, quote-found rate 1.000, fabricated-citation rate 0.000. Noise 0: conditions 42,
+observations 78, medication statements 48, procedures 19, events 22, each expected, accepted, and matched. Noise 3: conditions 152, observations 77, medication statements 48, procedures 22, events 22, likewise.
+Precision, recall, F1, assertion accuracy, content accuracy, and time accuracy are 1.000 for every kind, as they must be. `tests/db/test_synthetic_end_to_end.py` asserts this at all four noise levels and also runs the
+generated documents through the real worker (parse, then extract), checks the facts against the key, and checks that the 21 integrity checks pass on what the stages wrote. **These numbers describe the key and
+the validation, resolution, and scoring code. They do not measure any model**, and the live evaluation has still never been run.
+
+**The noise operators** (the level says how often each runs; none is a claim of clinical realism):
+
+| Operator | What it does | Level 0 | 1 | 2 | 3 |
+|---|---|---|---|---|---|
+| abbreviation | a condition or a laboratory test is written by its short form ("HTN", "T2DM", "CRP"); the key holds the wording as written | never | 25% | 50% | 75% |
+| negation | findings written as absent ("Denies chest pain", "No evidence of pneumonia"): `polarity` negated | none | 1 per document | 2 | 3 |
+| hedging | a condition written as unsure ("Possible", "cannot be excluded"): `certainty` hedged | none | 1 | 1 | 2 |
+| family history | a relative's condition, present, past, or absent: `experiencer` family member | none | none | 1 | 2 |
+| unit variation | a quantity written in another unit (glucose in mg/dL, creatinine in mg/dL, weight in lb), converted by the generator; the key holds the number as written and nothing converts it back | never | 20% | 40% | 60% |
+| layout | Markdown or plain text, bullets, lines hard-wrapped at 36 columns (a quote can span two lines), extra blank lines, trailing spaces | none | 20% each | 50% | 80% |
+| date precision | the recorded document date is a month only, or missing, so a day-level relative time ("two weeks ago") cannot be placed and the key says `unresolved` | never | never | 20% month only | 20% month only, 10% none |
+| unplaceable time | "on admission", words that state a time the resolver cannot place | never | never | 15% | 30% |
+
+**Limits, stated plainly.** The documents are English, template-based, and short (a visit note, a laboratory report, a discharge summary, a referral letter; at most 5,000 characters, one extraction call each). Names,
+terms, units, doses, and facilities come from short invented lists, and the numbers from wide made-up ranges; the history of a subject is drawn so that its documents agree with each other and says nothing
+about care. A real record is longer, messier, and in other languages and layouts, and its distributions are not these. No injected order (adversarial) cases are generated: those stay hand-written
+(`forbidden_*` in the hand-authored golden files), and the generated keys have none. The generator is not a measure of how well any model reads real documents.
 
 ## Reviewer feedback export (M6)
 

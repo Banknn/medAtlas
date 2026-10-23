@@ -438,6 +438,9 @@ conditions M5a measured are held to M5a's own numbers through the new pipeline. 
 
 - **Synthetic golden datasets** with known ground truth, versioned and checked in as fixtures or
   generated from fixed seeds. Ground truth lives only in evaluation tables/fixtures.
+  **Implemented (M10):** a deterministic generator (`synthetic`, [ADR-0023](adr/0023-synthetic-data-generator-and-evaluation-subjects.md), Accepted) makes documents and their answer key together from a seed, in the golden-file
+  shape, so the existing scorer reads them; the key lives only in files (not in tables), and nothing a pipeline runs reads it. `make eval-synthetic` scores two committed datasets (clean and noisy) with
+  `KeyOracle`, **a perfect reader of the key, which is not a model**: it shows that the key and the pipeline's validation, resolution, and scoring agree, and it measures no model. The live evaluation has still never been run.
 - Case categories: typical documents; messy formatting; abbreviations; negation and hedging ("no
   evidence of", "cannot exclude"); family history vs subject history; temporal ambiguity; units and
   conflicting values; multi-document timelines; missing information; **adversarial** cases (§11).

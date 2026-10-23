@@ -4,7 +4,7 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M9 (Evidence & Provenance Explorer) is complete.** You can create
+Status: **M10 (Synthetic Medical Data) is complete.** You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
 into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations),
@@ -25,7 +25,8 @@ stand for no standard. By default the "model" is an offline replay of recorded s
 model (the Anthropic API) is optional and sends the document text (for matching, the words of facts) off this machine, so use it only with synthetic
 documents. Any fact opens **Where this fact came from**: its document and the hash of its bytes, the words that support it, every extraction and recorded model call that
 found it, and every decision and revision. **Data health** (and `make integrity`) checks that the evidence and provenance records are intact, and says what it does
-not look at. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+not look at. **Synthetic data** (and `make synthetic`) generates invented subjects and documents from a seed, deterministically, together with an answer key for evaluation; a batch made for
+evaluation is kept out of the usual lists. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -72,6 +73,7 @@ make db-start            # create and start the project-local PostgreSQL (127.0.
 make migrate             # apply database migrations
 make seed                # optional: load a small set of hand-authored synthetic documents
 make terminology         # optional: load the sample concepts and the unit subset, so terms can be matched
+make synthetic           # optional: generate a small batch of invented subjects and documents from a seed
 ```
 
 Then, in three terminals:
@@ -86,7 +88,7 @@ If you already have a development database from an earlier milestone, run `make 
 tables and new columns on the run and AI-call tables (migrations 0010 to 0012), M5b adds the document date and the
 observation, medication statement, and time tables (migrations 0013 and 0014), M6 adds the verification decisions and
 lets a fact's state follow them (migration 0015), M7 adds the coding systems, concepts, and mappings and lets a decision be about a
-mapping (migration 0016), M8 adds procedures and events (migration 0017), and the **System status** page reports
+mapping (migration 0016), M8 adds procedures and events (migration 0017), M10 lets a batch record the generator that made it and a subject be an evaluation subject (migration 0018), and the **System status** page reports
 the schema as out of date until you do. Existing versions have no document date (a version is immutable), and existing
 facts are not changed: each stays unverified until a person decides.
 
@@ -155,6 +157,8 @@ configured today (installing them there is a deferred decision; a skipped test h
 | `make terminology` | Load the sample concepts and the unit subset in `backend/fixtures/terminology/` (safe to repeat; run `make migrate` first) |
 | `make worker` | Run the worker that executes queued processing runs (parsing, extraction, matching terms); Ctrl-C finishes the current run and stops |
 | `make integrity` | Check that the evidence and provenance records are intact (21 checks, read-only; needs `make migrate`). Exit code 0: every check ran and found nothing; 1: a violation; 2: something could not be checked, for example a database that is not fully migrated |
+| `make synthetic` | Generate a small demo batch of invented subjects and documents (seed 1, 3 subjects of 4 documents; safe to repeat; needs `make migrate`). More: `cd backend && uv run python -m medatlas synthetic generate --help` |
+| `make eval-synthetic` | Run the two checked-in generated datasets (clean and noisy) through the pipeline with a perfect reader of their answer key: it shows the key and the pipeline agree, and measures no model (needs `make migrate`) |
 | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
 | `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, procedures, events, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make eval-mapping` | Score how well wordings are matched to concepts on the golden wordings over recorded replies (needs `make migrate`; it loads the terminology files first); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |

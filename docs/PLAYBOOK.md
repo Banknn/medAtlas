@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M9
+Last updated for milestone: M10
 
 <!--
 Maintainer notes (not shown to readers):
@@ -22,8 +22,9 @@ version into sections and paragraphs so you can read it in the app, can ask a mo
 conditions, measurements, medication statements, procedures, and events a version mentions, with the time each of
 the last four is said to apply, lets a person review what the model found: verify it, correct it,
 reject it, or reopen an earlier decision, can match the words of those facts to concepts of a coding system, which
-a person then verifies or rejects, shows a subject's facts along time in a **Timeline**, shows where any fact came from (**Where this fact came from**), and
-checks that the evidence records are intact (**Data health**).
+a person then verifies or rejects, shows a subject's facts along time in a **Timeline**, shows where any fact came from (**Where this fact came from**),
+checks that the evidence records are intact (**Data health**), and can generate invented subjects and documents from a seed, with a known answer key
+(**Synthetic data**).
 
 - The only medical information it extracts is a list of facts a model says a document mentions: conditions,
   observations (a measurement or finding with a value, such as a laboratory result), medication
@@ -67,6 +68,7 @@ What you can do today:
 - Review them beside the document: verify, correct, reject, or reopen ([Review facts](#review-facts)).
 - Match the words of the facts to concepts ([Match terms to concepts](#match-terms-to-concepts)), check each match against the
   document ([Review mappings](#review-mappings)), and look the concepts up ([Look up a concept](#look-up-a-concept)).
+- Generate batches of invented subjects and documents from a seed ([Generate synthetic data](#generate-synthetic-data)).
 
 ## Synthetic data only
 
@@ -84,9 +86,13 @@ What you can do today:
 [README](../README.md#first-run)). It adds three subjects (`SYN-0001` to `SYN-0003`) and six documents. One
 document is deliberately left **Unassigned**. Loading the set again changes nothing.
 
+*Generated data.* MedAtlas can also make invented subjects and documents itself ([Generate synthetic data](#generate-synthetic-data), or
+`make synthetic`). A generated subject is labelled like `GEN-7-0001`, and every generated document says in its first lines that it is synthetic
+test data and not a medical record.
+
 ## Getting around
 
-- *Navigation.* The menu has **Documents**, **Review**, **Terminology**, **Subjects**, **Data health**, and **System status**. On a wide screen it is on the
+- *Navigation.* The menu has **Documents**, **Review**, **Terminology**, **Subjects**, **Synthetic data**, **Data health**, and **System status**. On a wide screen it is on the
   left. On a phone, press **Menu**; the Escape key closes it. The app opens on **System status**. A **Skip to
   main content** link is available to keyboard users.
 - *Language.* Press **TH** or **EN** in the header (inside **Menu** on a phone). The interface is in Thai
@@ -163,6 +169,74 @@ fully set up).
 
 *Done when:* the banner says **All checks passed**, or you know which records are listed and which checks did not run.
 
+## Generate synthetic data
+
+*Start from:* **Synthetic data** in the menu.
+
+You will see **Synthetic data** with its introduction: **Generate invented subjects and documents, with a known answer key, for testing and evaluation. Nothing here is a real
+record, and the same settings always make the same data.** Below it are the batches, newest first. With none, the page says **No batches yet** (**Generate a batch to get
+subjects and documents to work with.**). A batch is one set of invented subjects and their documents. The hand-written sample set (`make seed`) is a batch too, shown as **Hand-written sample files**.
+
+### Generate a batch
+
+1. Press **Generate a batch** in the page header. The form opens and keyboard focus moves to its first field.
+2. Choose the settings:
+
+   | Field | What it means |
+   |---|---|
+   | **Seed** | A whole number from 0 up. **The same seed and settings always make the same data, down to the byte.** |
+   | **Subjects** | How many invented subjects: **1 to 25** |
+   | **Documents per subject** | How many documents each subject gets: **1 to 8** |
+   | **Noise level** | **0, clean**; **1, light**; **2, moderate**; **3, heavy**. **0 is clean. Higher levels add abbreviations, negated and unsure findings, family history, other units, and messier layout.** |
+   | **Use** | **Evaluation: kept out of the usual lists** (the default), or **Research: shown beside your own subjects** |
+
+3. Press **Generate** (it says **Generating…** while it works).
+
+You will see: **Made batch generated-template-v1-seed7-3x2-noise2-evaluation: 3 subjects and 6 documents.** The batch appears at the top of the list. The form stays open, so you can generate another.
+
+Asking again with the same settings makes nothing new: **Batch generated-template-v1-seed7-3x2-noise2-evaluation already exists in full, so nothing changed.** The same seed and numbers with the
+other **Use** is another batch.
+
+Restrictions:
+
+- **Enter a seed: a whole number from 0 up.** (the seed is empty, negative, or not a whole number)
+- **Enter a whole number from 1 to 25.** for **Subjects**, and **Enter a whole number from 1 to 8.** for **Documents per subject**.
+- One request makes at most 25 subjects of at most 8 documents. Whoever runs MedAtlas can make more from the command line (`python -m medatlas synthetic generate --help`; up to 1,000 subjects of up to 50 documents).
+- If the server cannot make a batch from the settings: **Those settings cannot be generated. Check the numbers and try again.**
+
+*Done when:* the batch is in the list and says **Complete**.
+
+### Read the list of batches
+
+Each batch shows its name (made from the settings), what it is used for (**Used for evaluation** or **Used for research (demo)**), its settings (**Seed 7, noise level 2, 2 documents per subject**),
+how much of it exists (**3 of 3 subjects, 6 of 6 documents**) with **Complete** or **Not finished: generate again with the same settings to finish it**, and when it was made. A batch can be unfinished if
+the server stopped while making it; generating again with the same settings finishes it and never makes a subject twice. Press **View its subjects** to see the subjects it made.
+
+### Evaluation subjects
+
+An **evaluation** batch makes subjects for measuring a pipeline against a known answer key, often in large numbers. So that they do not bury the work you do, they are kept out of the lists you work from:
+
+- **Subjects**, **Documents**, **Review**, and **Mapping review** show research subjects' records only. A batch made for **Research: shown beside your own subjects** appears in them as any subject does.
+- **View its subjects** opens **Subjects** with **Showing the subjects of batch generated-template-v1-seed7-3x2-noise2-evaluation.** and **Show all subjects** (which returns to the usual list). Each evaluation
+  subject is marked **Evaluation subject**.
+- An evaluation subject's page is like any subject's, with its documents, its **Timeline**, and a note: **This subject belongs to an evaluation batch. Its documents were generated with it and cannot be moved to another
+  subject, and no other document can be uploaded for it.** There is no **Upload document** button. A document of an evaluation subject cannot be reassigned, and a document cannot be assigned to one: **Documents are
+  attached to an evaluation subject only by the generator that made it.** And **a document of an evaluation subject never gets a new version**, not even bytes it already has: its page says **This document belongs to
+  an evaluation subject, so it cannot get a new version or be moved to another subject.** and offers no **New version** or **Subject assignment**; asked another way, MedAtlas answers **A document of an evaluation subject cannot get a new version.**
+  The answer key of the batch describes the bytes it was made with, which is why they never change.
+- A fact, its **Where this fact came from** page, a subject's **Timeline**, and **Data health** are not filtered: **Data health** checks every record, generated or not.
+
+What generated documents are, and are not:
+
+- They are invented, in English, from short lists of terms and templates: a visit note, a laboratory report, a discharge summary, and a referral letter, with the kinds of wording real notes use (abbreviations,
+  absent findings, unsure findings, a relative's condition, other units, messy layout). They are enough to exercise the workflows. They are **not** realistic records, say nothing about care, and no distribution in them
+  comes from real data.
+- Each batch has a known answer key (what each document states, in its own words), which MedAtlas never shows here and no pipeline can read. A developer scores it with `make eval-synthetic`.
+- **Extract facts** on a generated document does not work with the default offline model: it only has recorded answers for the sample documents, so the run fails with **The recorded sample answers have none for this
+  document, so nothing was extracted.** Extraction needs a real model to be configured (which sends the document's text off this machine, so use it only with synthetic documents).
+
+*Done when:* you can tell an evaluation batch from the subjects you work with, and find its subjects from the batch.
+
 ## Subjects
 
 A subject is a synthetic person that documents can belong to. A subject holds only a label and, optionally, a
@@ -210,7 +284,8 @@ Restrictions:
 
 You will see a list, newest first, with **Label**, **Recorded sex**, **Birth date (as recorded)**, and
 **Created**. A value that was not entered shows **Not recorded**. With no subjects, the page says **No subjects
-yet**. Press **Load more** for further subjects. Press a label to open that subject.
+yet**. Press **Load more** for further subjects. Press a label to open that subject. The list holds research subjects only: the subjects of an
+evaluation batch are kept out of it ([Evaluation subjects](#evaluation-subjects)), and **View its subjects** on **Synthetic data** lists one batch's subjects, marked **Evaluation subject**.
 
 ### View a subject
 
@@ -225,7 +300,7 @@ You will see:
   column. If there are none, the page says **No documents yet**.
 - A **Timeline** button, which opens the subject's [timeline](#read-a-subjects-timeline).
 - An **Upload document** button. A document uploaded here belongs to this subject from the start, and no
-  subject field is shown.
+  subject field is shown. An evaluation subject has none ([Evaluation subjects](#evaluation-subjects)) and shows a note instead.
 - **All subjects** returns to the list.
 
 If the subject does not exist, the page says **Subject not found**.
@@ -352,6 +427,9 @@ there is one), **Subject**, **Type**, **Versions** (for example **2 versions**),
 A document with no subject shows **Unassigned** in the **Subject** column. Press a file name to open the
 document, or a subject to open that subject.
 
+The list holds the documents of research subjects and those with no subject; the documents of an evaluation subject are listed on that subject's page
+([Evaluation subjects](#evaluation-subjects)).
+
 Above the list, choose **All**, **Unassigned**, or **Assigned** to filter by subject state. With nothing to
 show, the page says **No documents yet**, **No unassigned documents** (**Every document has a subject.**), or
 **No assigned documents**. Press **Load more** for further documents.
@@ -370,6 +448,9 @@ The page title is the file name of the latest version. You will see:
   buttons.
 - **Subject assignment**: the form to assign or reassign.
 - **Assignment history**: every assignment so far.
+
+A document of an evaluation subject has neither **New version** nor the **Subject assignment** form, and says why: **This document belongs to an evaluation subject, so it cannot get a new version or be moved to
+another subject.** ([Evaluation subjects](#evaluation-subjects)). It can still be read, downloaded, and listed.
 
 **All documents** returns to the list. If the document does not exist, the page says **Document not found**.
 
@@ -399,6 +480,8 @@ Restrictions:
 - Adding a version does not change the document's type, description, or subject. The page title follows the
   latest version's file name.
 - The same file rules apply as for an upload (file required, UTF-8 text or Markdown, not empty, size limit).
+- A document of an evaluation subject never gets a new version, not even bytes it already has: the page offers no **New version**, and a request made another way is refused with **A document of an evaluation subject
+  cannot get a new version.** ([Evaluation subjects](#evaluation-subjects)). A document of an ordinary subject, or with no subject, gets versions as described here.
 
 *Done when:* **Added version 2.** appears and the list has one more version.
 
@@ -717,6 +800,8 @@ nothing here is advice.** Nothing is decided by opening a fact, reading it, or m
 when you press a button (or its key) and, for a correction or a rejection, give a reason. MedAtlas never verifies, corrects,
 or rejects a fact by itself.
 
+The queue lists the facts of research subjects. The facts of an evaluation subject are not in it ([Evaluation subjects](#evaluation-subjects)); open one from its subject's page.
+
 You will see:
 
 - **Show**: **To review**, **Verified**, **Corrected**, and **Rejected**, and **Kind**: **All**, **Conditions**,
@@ -932,7 +1017,8 @@ What matching is not:
 
 The **Mapping review** page says: **Check each match of a wording to a concept against the words in the document. Verify only what the
 document supports; reject a match that does not fit. Nothing is verified for you.** Nothing is decided by opening a match or moving between
-them: a decision is made only when you press a button and, for a rejection, give a reason.
+them: a decision is made only when you press a button and, for a rejection, give a reason. The list holds the matches of research subjects' facts; those of an evaluation subject are
+not in it ([Evaluation subjects](#evaluation-subjects)).
 
 You will see:
 
@@ -1087,6 +1173,13 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **That subject no longer exists.** | The subject is gone | Choose another subject |
 | **That document no longer exists.** | The document is gone | Return to **Documents** |
 | **This document already has extracted facts, so its subject can no longer be changed.** | Reassigning a document that has facts | Upload the file again as a new document under the right subject |
+| **Documents are attached to an evaluation subject only by the generator that made it.** | Uploading for, assigning to, or moving a document from an evaluation subject | Use a research subject |
+| **A document of an evaluation subject cannot get a new version.** | A new version was requested for a document of an evaluation subject (the page does not offer it; this is the answer to a request made another way) | Use a research subject's document, or generate another batch |
+| **Enter a seed: a whole number from 0 up.** | **Generate** with a seed that is empty, negative, or not a whole number | Enter a whole number from 0 up |
+| **Enter a whole number from 1 to 25.** | **Generate** with **Subjects** outside 1 to 25 (**Documents per subject** says **1 to 8**) | Enter a number in range |
+| **Those settings cannot be generated. Check the numbers and try again.** | The server refused the settings | Check the numbers |
+| **The generator no longer makes the set this batch was made from, so the batch was not extended.** | A batch exists under the same settings but the generator has changed since | Choose another seed; ask whoever runs MedAtlas |
+| **That batch no longer exists.** | The batch is gone | Return to **Synthetic data** |
 | **Enter the document date, or choose “Not recorded”.** | **Upload** or **Add version** with a precision chosen and no date entered | Enter the date, or set **Precision** to **Not recorded** |
 | **The document date is not valid. Enter a real date that is not in the future.** | The date does not fit its precision, is not a real date, or is in the future | Use a year as four digits, a month, or a full date, not in the future |
 | **Parse this version first. Extraction reads the parsed text.** | Extracting a version that is not parsed | Parse it first |
@@ -1189,6 +1282,9 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
   bytes of a document, or whether an extraction is right, and says so on the page. It reads everything each time you ask, so it suits a small collection
   of documents. It reports and never repairs. A fact page shows the words in the document at the recorded position; a changed stored quote is found by **Data health**,
   not marked on the fact page.
+- *Synthetic data:* generated documents are English, template-based, and invented; they are not realistic records and no model has been measured on them. An evaluation subject's documents cannot be moved or given a new version,
+  and nothing can be added to its subject through the app (these rules are held by the application, and the database does not enforce them). **Extract facts** does not work on a generated document with the default offline model (it has recorded answers for the sample documents only).
+  A request makes at most 25 subjects of at most 8 documents, and there is no limit on how many requests you make: there is no sign-in to say who may.
 - *No accounts:* there is no sign-in. MedAtlas runs on one computer for one person.
 - *Local storage:* uploaded files are kept on the computer that runs MedAtlas, with the database.
 - *Languages:* the interface is available in Thai and English. Documents are never translated. The file
@@ -1286,6 +1382,13 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Evidence | หลักฐาน |
 | How it was found | วิธีที่พบ |
 | Review history | ประวัติการตรวจสอบ |
+| Synthetic data | ข้อมูลสังเคราะห์ |
+| Generate a batch | สร้างชุดข้อมูล |
+| Batch | ชุดข้อมูล |
+| Seed | ค่า seed |
+| Noise level | ระดับสัญญาณรบกวน |
+| Evaluation subject | บุคคลสำหรับการประเมินผล |
+| Complete | ครบถ้วน |
 
 A subject is a synthetic person. In Thai the interface calls a subject “บุคคล” (person). A document is
 assigned when a person has linked it to a subject.

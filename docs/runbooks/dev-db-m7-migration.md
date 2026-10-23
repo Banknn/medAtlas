@@ -14,6 +14,11 @@ same rehearsal on a restored copy that 0015 and 0016 had.
 
 **Note added 2026-10-22, after M9 (the rest of this runbook was not re-run).** M9 added `make integrity` (`python -m medatlas integrity check`), a read-only check of the evidence and provenance records that exits 2 and says `schema_out_of_date` while any migration is unapplied, as the development database is now. After a migration the owner approves, it is a further read-only check beside section 6 (exit 0: every check ran and found nothing). It was **not** run against `medatlas` and is not part of the authorized steps; this note changes no step.
 
+**Note added 2026-10-23, after M10 (the rest of this runbook was not re-run).** The repository now also has migration `0018_synthetic_generator.sql` (M10, ADR-0023, Accepted), so `make migrate` applies **four**
+migrations to a database at `0014` (`0015` to `0018`), and the counts above are older still. `0018` changes two tables that already exist, `synthetic_batch` (new columns, a new check, an immutability trigger) and `subject` (the
+`evaluation` purpose, a check, a composite foreign key, an index), and rewrites no row: every batch and subject that exists keeps its values and is for research. It has been applied from empty, and (by `tests/db/test_synthetic_generator_upgrade.py`) to a scratch database at `0017` holding a batch, subjects, and
+documents, which came through unchanged; it has **not** been applied to a copy of the populated development database, and the runbook still has **not been executed and is not authorized**.
+
 **What was verified, and how.** On 2026-10-21, after the last edit of this document, a throwaway script (not in the repository) took the code
 blocks out of this very file and ran them in order against **scratch databases only**, on the project-local cluster (127.0.0.1:54329), and
 compared what they printed with the "Expected" blocks written here. That includes `scripts/db.sh backup` and `scripts/db.sh restore-check` (section

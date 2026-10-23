@@ -7,7 +7,7 @@ milestones, which may refine this document (and must update it when they do).
 Related: [`PROJECT.md`](PROJECT.md) (concepts), [`ARCHITECTURE.md`](ARCHITECTURE.md) (modules),
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) (AI processing). Rules: [`/AGENTS.md`](../AGENTS.md).
 
-Entities are introduced by the milestone that needs them. **Implemented so far (M9; M9 added no entity and no migration):** `app_user`,
+Entities are introduced by the milestone that needs them. **Implemented so far (M10; M9 added no entity and no migration, and M10 added no table: it extended `synthetic_batch` and the purposes of `subject`, migration 0018):** `app_user`,
 `synthetic_batch`, `subject`, `document`, `document_subject_assignment`, `document_version` (M2),
 `processing_run` and `segment` (M3), `prompt_version`, `ai_invocation`, `ai_invocation_payload`,
 `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (M4), `ai_invocation_rejection`, `fact`, `fact_revision`,
@@ -16,7 +16,7 @@ Entities are introduced by the milestone that needs them. **Implemented so far (
 changes it made to `fact` and `fact_revision`, and `terminology_system`, `concept`, `concept_term`, and `concept_mapping` (M7) with the
 second target it gave `verification_decision` and the stage it gave `processing_run`, and `fact_procedure` and `fact_event` (M8) with the
 two kinds of fact they hold. Where building an entity refined this
-model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, **(M6)**, **(M7)**, or **(M8)** note. Everything else here is
+model, the section carries an **Implemented (M2)**, **(M3)**, **(M4)**, **(M5a)**, **(M5b)**, **(M6)**, **(M7)**, **(M8)**, or **(M10)** note. Everything else here is
 still design only.
 
 ---
@@ -164,6 +164,14 @@ are facts.
 plus its precision, and a check refuses a date that claims more precision than it has (a year-only date must be
 January 1st). `synthetic_batch_id` is set for subjects loaded from fixtures. Soft-archiving is not implemented:
 nothing deletes or archives subjects yet.
+
+**Implemented (M10).** `purpose` now accepts `evaluation` (migration 0018, [ADR-0023](adr/0023-synthetic-data-generator-and-evaluation-subjects.md), Accepted). A subject that belongs to a batch has the
+batch's purpose (a composite foreign key on the batch and its purpose), and an **evaluation subject belongs to a batch** (a check): the generator makes them, and nothing else does. "Isolated from research
+views" means this and nothing wider: `GET /subjects`, `GET /documents`, `GET /review/facts`, and `GET /review/mappings` list **research subjects' records unless asked** (`purpose`: `research`, `evaluation`, or
+`all`); one subject, document, fact, or mapping read by its id, a subject's timeline and documents, a batch's subjects, a fact's provenance, and the integrity report are never filtered. A document cannot be
+uploaded for, assigned to, or moved from an evaluation subject except by the generator that made it (`409 evaluation_subject`), and **a document of an evaluation subject never gets another version, not even bytes
+it already has** (`409 evaluation_document_immutable`). These rules are held by the services, not by the database, and no integrity check looks for a breach (ADR-0023). Generated subjects are labelled `GEN-<seed>-<number>`; the display label is a
+pseudonym like any other and carries no real name.
 
 ### 3.2 `document`
 
@@ -944,6 +952,14 @@ never in `fact`. A pipeline under test cannot read its own answer key.
 **Implemented (M2).** Only `label` (unique) and `source` (`hand_authored`) exist, for the checked-in fixtures
 loaded by `make seed`. The generator, seed, parameters, and ground-truth flag arrive with M10.
 
+**Implemented (M10).** A batch is `hand_authored` or `generated` (migration 0018). A generated batch records `generator` and `generator_version` (`template`, 1), the `seed`, its parameters
+(`subject_count`, `documents_per_subject`, `noise_level`, explicit columns, not JSONB), its `purpose` (`research` or `evaluation`), and `dataset_hash`, the SHA-256 of the answer key it was made with. **The roadmap's
+"ground-truth flag" is `purpose = 'evaluation'`**: the subjects of a ground-truth batch are evaluation subjects. The database checks that a batch is either hand-authored (none of those columns, and for
+research) or generated (all of them, in range), refuses a second batch of the same generator, version, seed, and parameters, and never updates or deletes a batch. **The answer key is not stored** (ADR-0023,
+D1): it is a golden file, a pure function of the generator, its version, the seed, and the parameters, written by `python -m medatlas synthetic dataset`, and the batch holds only its hash. No table holds
+expected output and none that a pipeline reads can point to one; a test inspects the schema. The tables the rule above names ("evaluation tables") are not built, and their design (an expected-output
+representation, label provenance, immutable versions) stays with M17 (ADR-0018).
+
 ### 3.18 Evaluation entities
 
 `eval_dataset` (name, version, description, synthetic batch), `eval_case` (input reference: a document
@@ -953,6 +969,9 @@ metrics, diffs, links to produced facts or interpretations).
 
 Evaluation runs write production-shaped output into an **isolated evaluation namespace** (separate
 subjects flagged for evaluation) so evaluation never contaminates real research data views.
+
+**Implemented (M10).** The namespace is the `evaluation` purpose of `subject` (3.1). The answer keys of generated datasets are golden files (`backend/fixtures/evaluation/synthetic-*.json`), read by the golden
+evaluation and by nothing a pipeline runs; they are not in `eval_case` (which still has no expected output). Two committed datasets exist (seed 1, 6 subjects of 4 documents, noise levels 0 and 3).
 
 **Implemented (M4).** Built as `eval_dataset`, `eval_case`, `eval_run`, and `eval_result` (migration `0009_evaluation`),
 smaller than described above:
@@ -1012,7 +1031,7 @@ role changes). Introduced with authentication; not required earlier.
 4. **Default views are conservative.** Default queries and UI exclude `rejected` facts and clearly mark
    `unverified`, `hedged`, and `inferred` ones. *(M6: the facts of a version leave out rejected facts unless
    `include_rejected` is set; the review lists and a read by id show them. M7: the mappings of a version leave out rejected mappings
-   and those of rejected facts the same way.)*
+   and those of rejected facts the same way. M10: the subject, document, and review lists leave out evaluation subjects' records unless asked, 3.1.)*
 5. **State combinations** are constrained. For example `rejected` cannot also be the current revision
    of a `verified` fact; `human_entered` facts start `unverified` and are verified only by a user other
    than `entered_by` (3.6).
@@ -1070,6 +1089,8 @@ Processing run:    queued ─▶ running ─▶ succeeded | failed | cancelled
   (4) Whether a call recorded for a run was given the segment the run's evidence cites (`completeness.evidence_call`) is not enforced. The call and its record are committed during the stage's prepare phase and the facts and
   evidence are written afterwards, so a check at evidence insertion is technically feasible; it is not proposed, because `ai_invocation.input_ids` is opaque to the `ai` module (reading it as segment ids would encode an
   extraction-specific convention in the database) and a trigger would couple fact persistence to the `ai` module's table. `evidence_call` stays detection.
+- **Expected output in evaluation tables (M17).** M10 stored the answer keys of generated data as files (3.17); the tables the roadmap names for them, with an expected-output representation, label provenance, and
+  immutable dataset versions, are still to design (ADR-0018 listed the questions), together with a loader for the files and for reviewer feedback.
 - Knowledge graph representation: begins as relational edges derived from facts and evidence; a
   dedicated store requires an ADR.
 - Retention and deletion policy for derived chunks and embeddings (rebuildable; raw model I/O is decided
