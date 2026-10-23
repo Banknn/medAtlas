@@ -40,6 +40,11 @@ const problemKeys = {
   facts_required: "errors.problem.facts_required",
   mapping_not_found: "errors.problem.mapping_not_found",
   schema_out_of_date: "errors.problem.schema_out_of_date",
+  evaluation_subject: "errors.problem.evaluation_subject",
+  evaluation_document_immutable: "errors.problem.evaluation_document_immutable",
+  generation_failed: "errors.problem.generation_failed",
+  dataset_changed: "errors.problem.dataset_changed",
+  batch_not_found: "errors.problem.batch_not_found",
 } as const;
 
 function isKnownCode(code: string): code is keyof typeof problemKeys {

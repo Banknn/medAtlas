@@ -43,13 +43,14 @@ def insert(
     recorded_sex: str | None,
     birth_date: PartialDate | None,
     synthetic_batch_id: UUID | None,
+    purpose: str,
 ) -> Subject:
     row = conn.execute(
         f"""
         INSERT INTO subject
             (display_label, is_synthetic, recorded_sex, birth_date, birth_date_precision,
-             synthetic_batch_id)
-        VALUES (%s, true, %s, %s, %s, %s)
+             synthetic_batch_id, purpose)
+        VALUES (%s, true, %s, %s, %s, %s, %s)
         RETURNING {_COLUMNS}
         """,  # noqa: S608  (constant column list, no user input)
         (
@@ -58,6 +59,7 @@ def insert(
             birth_date.start if birth_date else None,
             birth_date.precision if birth_date else None,
             synthetic_batch_id,
+            purpose,
         ),
     ).fetchone()
     assert row is not None  # noqa: S101  (the statement always yields a row)
@@ -72,28 +74,53 @@ def get(conn: Connection, subject_id: UUID) -> Subject | None:
     return _to_subject(row) if row else None
 
 
-def list_page(conn: Connection, limit: int, after: PageCursor | None) -> list[Subject]:
-    """Newest first. Fetches `limit + 1` rows so the caller can tell whether another page exists."""
-    if after is None:
-        rows = conn.execute(
-            f"""
-            SELECT {_COLUMNS} FROM subject
-            ORDER BY created_at DESC, id DESC
-            LIMIT %s
-            """,  # noqa: S608  (constant column list, no user input)
-            (limit + 1,),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            f"""
-            SELECT {_COLUMNS} FROM subject
-            WHERE (created_at, id) < (%s, %s)
-            ORDER BY created_at DESC, id DESC
-            LIMIT %s
-            """,  # noqa: S608  (constant column list, no user input)
-            (after.created_at, after.id, limit + 1),
-        ).fetchall()
+def list_page(
+    conn: Connection,
+    limit: int,
+    after: PageCursor | None,
+    *,
+    purpose: str = "research",
+    synthetic_batch_id: UUID | None = None,
+) -> list[Subject]:
+    """Newest first. Fetches `limit + 1` rows so the caller can tell whether another page exists.
+
+    `purpose` is `research`, `evaluation`, or `all`; a batch narrows the list to its own subjects.
+    """
+    conditions: list[str] = []
+    params: list[Any] = []
+    if purpose != "all":
+        conditions.append("purpose = %s")
+        params.append(purpose)
+    if synthetic_batch_id is not None:
+        conditions.append("synthetic_batch_id = %s")
+        params.append(synthetic_batch_id)
+    if after is not None:
+        conditions.append("(created_at, id) < (%s, %s)")
+        params.extend([after.created_at, after.id])
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+    params.append(limit + 1)
+    rows = conn.execute(
+        f"SELECT {_COLUMNS} FROM subject{where} ORDER BY created_at DESC, id DESC LIMIT %s",  # noqa: S608  (constant text, values are bound parameters)
+        params,
+    ).fetchall()
     return [_to_subject(row) for row in rows]
+
+
+def exists_in_batch(conn: Connection, synthetic_batch_id: UUID, display_label: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 AS found FROM subject WHERE synthetic_batch_id = %s AND display_label = %s",
+        (synthetic_batch_id, display_label),
+    ).fetchone()
+    return row is not None
+
+
+def labels_for_batch(conn: Connection, synthetic_batch_id: UUID) -> dict[str, UUID]:
+    """The subjects of a batch by their display label, so a load that stopped can be resumed."""
+    rows = conn.execute(
+        "SELECT id, display_label FROM subject WHERE synthetic_batch_id = %s",
+        (synthetic_batch_id,),
+    ).fetchall()
+    return {row["display_label"]: row["id"] for row in rows}
 
 
 def display_labels(conn: Connection, subject_ids: Sequence[UUID]) -> dict[UUID, str]:

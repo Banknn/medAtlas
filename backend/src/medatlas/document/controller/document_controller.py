@@ -40,6 +40,7 @@ from medatlas.platform.db import Database
 from medatlas.platform.deps import get_database, get_settings
 from medatlas.platform.errors import problem_responses
 from medatlas.platform.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+from medatlas.platform.purpose import PURPOSE_FILTER_HELP, SubjectPurposeFilter
 from medatlas.processing.type.run import ProcessingRunResponse
 from medatlas.subject.type.partial_date import Precision
 from medatlas.subject.type.subject import PartialDateModel
@@ -146,7 +147,7 @@ def _content_disposition(filename: str) -> str:
     summary="Upload a document (its first version); the subject is optional",
     status_code=201,
     response_model=DocumentResponse,
-    responses={**UPLOAD_ERRORS},
+    responses={**UPLOAD_ERRORS, **problem_responses(409)},
 )
 def upload_document(
     file: Annotated[UploadFile, File(description="The original file (UTF-8 text or Markdown)")],
@@ -181,17 +182,27 @@ def upload_document(
     "",
     operation_id="listDocuments",
     summary="List documents, newest first",
+    description=(
+        "The documents of research subjects, and those with no subject, unless `purpose` says "
+        "otherwise. Naming a subject lists that subject's documents, whatever its purpose."
+    ),
     response_model=DocumentPageResponse,
 )
 def list_documents(
     db: Annotated[Database, Depends(get_database)],
     subject_id: UUID | None = None,
     subject_state: SubjectState | None = None,
+    purpose: Annotated[SubjectPurposeFilter, Query(description=PURPOSE_FILTER_HELP)] = "research",
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
     cursor: str | None = None,
 ) -> DocumentPageResponse:
     page = document_service.list_documents(
-        db, limit=limit, cursor=cursor, subject_id=subject_id, subject_state=subject_state
+        db,
+        limit=limit,
+        cursor=cursor,
+        subject_id=subject_id,
+        subject_state=subject_state,
+        purpose=purpose,
     )
     return DocumentPageResponse(
         items=[_document_response(document) for document in page.items],
@@ -219,12 +230,15 @@ def get_document(
     description=(
         "Returns 201 with the new version. If the document already has these exact bytes, "
         "nothing is stored and the existing version is returned with 200, with the document date "
-        "it already has (a version is immutable, so a date sent now is not applied)."
+        "it already has (a version is immutable, so a date sent now is not applied). A document "
+        "of an evaluation subject never gets another version, whatever the bytes: `409` "
+        "`evaluation_document_immutable`."
     ),
     status_code=201,
     response_model=DocumentVersionResponse,
     responses={
         **UPLOAD_ERRORS,
+        **problem_responses(409),
         200: {"model": DocumentVersionResponse, "description": "These bytes were already stored"},
     },
 )

@@ -4,11 +4,11 @@ import { createSubject, getSubject, listSubjects } from "./api";
 // Query keys start with the resource name, so invalidating ["subjects"] refreshes everything about
 // subjects, including the pickers other modules build from the same API.
 
-export function useSubjects() {
+export function useSubjects(batchId?: string) {
   return useInfiniteQuery({
-    queryKey: ["subjects", "list"],
+    queryKey: ["subjects", "list", batchId ?? null],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => listSubjects(pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listSubjects(pageParam, batchId, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
 }

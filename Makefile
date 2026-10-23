@@ -65,6 +65,15 @@ eval-extraction: ## Score condition extraction on the golden notes over recorded
 eval-mapping: ## Score term matching on the golden wordings over recorded replies (needs migrate)
 	cd backend && uv run python -m medatlas eval mapping
 
+.PHONY: synthetic
+synthetic: ## Generate a small demo batch of invented subjects and documents (safe to repeat; needs migrate)
+	cd backend && uv run python -m medatlas synthetic generate --seed 1 --subjects 3 --documents-per-subject 4 --noise 1 --purpose research
+
+.PHONY: eval-synthetic
+eval-synthetic: ## Run the generated datasets through the pipeline with a perfect reader of their key (needs migrate)
+	cd backend && uv run python -m medatlas eval extraction --oracle --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise0.json
+	cd backend && uv run python -m medatlas eval extraction --oracle --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
+
 .PHONY: integrity
 integrity: ## Check the evidence and provenance records (needs migrate; exit 0 clean, 1 violations, 2 not run)
 	cd backend && uv run python -m medatlas integrity check

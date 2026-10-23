@@ -9,6 +9,7 @@ from medatlas.platform.db import Database
 from medatlas.platform.deps import get_database
 from medatlas.platform.errors import problem_responses
 from medatlas.platform.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+from medatlas.platform.purpose import PURPOSE_FILTER_HELP, SubjectPurposeFilter
 from medatlas.subject.service import subject_service
 from medatlas.subject.type.subject import (
     CreateSubjectRequest,
@@ -27,7 +28,7 @@ def to_response(subject: Subject) -> SubjectResponse:
         id=subject.id,
         display_label=subject.display_label,
         is_synthetic=subject.is_synthetic,
-        purpose="research",
+        purpose="evaluation" if subject.purpose == "evaluation" else "research",
         recorded_sex=subject.recorded_sex,
         birth_date=(
             PartialDateModel(value=birth_date.to_text(), precision=birth_date.precision)
@@ -63,14 +64,24 @@ def create_subject(
     "",
     operation_id="listSubjects",
     summary="List subjects, newest first",
+    description=(
+        "Research subjects unless `purpose` says otherwise. Naming a generated batch lists that "
+        "batch's subjects, whatever their purpose."
+    ),
     response_model=SubjectPageResponse,
 )
 def list_subjects(
     db: Annotated[Database, Depends(get_database)],
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
     cursor: str | None = None,
+    purpose: Annotated[SubjectPurposeFilter, Query(description=PURPOSE_FILTER_HELP)] = "research",
+    synthetic_batch_id: Annotated[
+        UUID | None, Query(description="Only the subjects of this generated batch")
+    ] = None,
 ) -> SubjectPageResponse:
-    page = subject_service.list_subjects(db, limit, cursor)
+    page = subject_service.list_subjects(
+        db, limit, cursor, purpose=purpose, synthetic_batch_id=synthetic_batch_id
+    )
     return SubjectPageResponse(
         items=[to_response(subject) for subject in page.items], next_cursor=page.next_cursor
     )

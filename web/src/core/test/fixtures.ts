@@ -27,6 +27,27 @@ export function subject(overrides: Partial<Schemas["SubjectResponse"]> = {}) {
   } satisfies Schemas["SubjectResponse"];
 }
 
+export function syntheticBatch(overrides: Partial<Schemas["SyntheticBatchResponse"]> = {}) {
+  return {
+    id: "b-1",
+    label: "generated-template-v1-seed1-3x4-noise1-evaluation",
+    source: "generated" as const,
+    purpose: "evaluation" as const,
+    created_at: "2026-10-23T09:00:00Z",
+    generator: "template",
+    generator_version: 1,
+    seed: 1,
+    subject_count: 3,
+    documents_per_subject: 4,
+    noise_level: 1,
+    dataset_hash: "a".repeat(64),
+    subjects: 3,
+    documents: 12,
+    complete: true,
+    ...overrides,
+  } satisfies Schemas["SyntheticBatchResponse"];
+}
+
 export function version(overrides: Partial<Schemas["DocumentVersionResponse"]> = {}) {
   return {
     id: "v-1",

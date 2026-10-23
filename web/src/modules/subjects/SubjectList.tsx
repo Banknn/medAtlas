@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/Button";
 import { PeopleIcon } from "@/components/icons";
 import { RecordCell, RecordList, RecordRow } from "@/components/RecordList";
+import { StatusIndicator } from "@/components/StatusIndicator";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
@@ -10,10 +11,13 @@ import { formatDateTimeShort, formatPartialDate } from "@/core/format";
 import { useSubjects } from "./hooks";
 import styles from "./SubjectList.module.css";
 
-/** Subjects, newest first, with "load more" paging. Handles loading, error, and empty states. */
-export function SubjectList() {
+/**
+ * Subjects, newest first, with "load more" paging. Handles loading, error, and empty states.
+ * The research subjects, or with a batch the subjects that batch made, whatever their purpose.
+ */
+export function SubjectList({ batchId }: { batchId?: string }) {
   const { t } = useTranslation();
-  const subjects = useSubjects();
+  const subjects = useSubjects(batchId);
 
   if (subjects.isPending) return <LoadingState label={t("subjects.loading")} />;
   if (subjects.isError) {
@@ -52,6 +56,11 @@ export function SubjectList() {
               <span className={styles.name}>
                 <PeopleIcon className={styles.glyph} />
                 <Link to={`/subjects/${subject.id}`}>{subject.display_label}</Link>
+                {subject.purpose === "evaluation" ? (
+                  <StatusIndicator tone="neutral">
+                    {t("subjects.purpose.evaluation")}
+                  </StatusIndicator>
+                ) : null}
               </span>
             }
           >

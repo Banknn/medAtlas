@@ -109,6 +109,15 @@ def lock(conn: Connection, document_id: UUID) -> DocumentLock | None:
     )
 
 
+def batch_of(conn: Connection, document_id: UUID) -> UUID | None:
+    """The synthetic batch a document came from, if any."""
+    row = conn.execute(
+        "SELECT synthetic_batch_id FROM document WHERE id = %s", (document_id,)
+    ).fetchone()
+    batch_id: UUID | None = row["synthetic_batch_id"] if row else None
+    return batch_id
+
+
 def set_subject(conn: Connection, document_id: UUID, subject_id: UUID) -> None:
     conn.execute(
         "UPDATE document SET subject_id = %s, subject_state = 'assigned' WHERE id = %s",
@@ -123,10 +132,25 @@ def list_page(
     after: PageCursor | None,
     subject_id: UUID | None,
     subject_state: str | None,
+    purpose: str = "all",
 ) -> list[Document]:
-    """Newest first, optionally filtered. Fetches `limit + 1` rows to detect a next page."""
+    """Newest first, optionally filtered. Fetches `limit + 1` rows to detect a next page.
+
+    `purpose` keeps out the documents of subjects with the other purpose (`research`, `evaluation`,
+    or `all`); a document with no subject is a research document. A read-only look at `subject`,
+    named here as ARCHITECTURE section 3.3 asks.
+    """
     conditions: list[str] = []
     params: list[Any] = []
+    if purpose == "research":
+        conditions.append(
+            "(d.subject_id IS NULL OR d.subject_id IN"
+            " (SELECT s.id FROM subject AS s WHERE s.purpose = 'research'))"
+        )
+    elif purpose == "evaluation":
+        conditions.append(
+            "d.subject_id IN (SELECT s.id FROM subject AS s WHERE s.purpose = 'evaluation')"
+        )
     if subject_id is not None:
         conditions.append("d.subject_id = %s")
         params.append(subject_id)

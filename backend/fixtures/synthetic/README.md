@@ -45,3 +45,10 @@ ranges, and a document whose subject is not stated.
   the same validation as a real upload (type, size, UTF-8).
 - Changing the manifest `label` creates a new batch the next time it is loaded; existing batches are
   never modified.
+
+## Generated data (M10)
+
+The six documents above are written by hand. Since M10 a generator can also make invented subjects and documents from a seed, deterministically, together with an answer key (`make synthetic`, `python -m medatlas
+synthetic generate`, or the **Synthetic data** page). Nothing is checked in under this directory for it: the key is a pure function of the generator, its version, the seed, and the parameters, and two
+generated datasets are checked in under `../evaluation/` (see `docs/EVALUATION.md` and ADR-0023). Generated subjects are labelled `GEN-<seed>-<number>`, and every generated document says in its first lines that
+it is synthetic.

@@ -24,6 +24,7 @@ from medatlas.document.service import parse_service
 from medatlas.evaluation.service import dataset_service, eval_service, smoke_task
 from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
 from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
+from medatlas.extraction.service.oracle_model import KeyOracle
 from medatlas.extraction.type.golden import GoldenFileError
 from medatlas.extraction.type.mapping_golden import MappingGoldenError
 from medatlas.platform import migrations
@@ -42,7 +43,13 @@ from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
 from medatlas.provenance.service import integrity_service
 from medatlas.provenance.type.integrity import DEFAULT_LIMIT, IntegrityReport
-from medatlas.synthetic.service import fixture_service
+from medatlas.synthetic.service import batch_service, fixture_service
+from medatlas.synthetic.type.generator import (
+    MAX_DOCUMENTS_PER_SUBJECT,
+    MAX_SUBJECTS,
+    NOISE_LEVELS,
+    GenerationParameters,
+)
 from medatlas.terminology.service import loader as terminology_loader
 from medatlas.terminology.type.terminology import TerminologyChangedError, TerminologyFileError
 from medatlas.verification.service import feedback_service
@@ -54,6 +61,42 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("migrate", help="apply pending database migrations")
     commands.add_parser("seed", help="load the hand-authored synthetic fixtures (development)")
     commands.add_parser("worker", help="run the worker that executes queued processing runs")
+    synthetic = commands.add_parser(
+        "synthetic",
+        help="generate synthetic subjects and documents with an answer key (development)",
+    )
+    synthetic_commands = synthetic.add_subparsers(dest="subcommand", required=True)
+    for name, text in (
+        ("generate", "make a batch of synthetic subjects and documents in the database"),
+        ("dataset", "write the answer key of a batch to a new JSON file (no database needed)"),
+    ):
+        sub = synthetic_commands.add_parser(name, help=text)
+        sub.add_argument("--seed", type=_non_negative_int, required=True)
+        sub.add_argument(
+            "--subjects", type=_positive_int, required=True, help=f"1 to {MAX_SUBJECTS}"
+        )
+        sub.add_argument(
+            "--documents-per-subject",
+            type=_positive_int,
+            default=4,
+            help=f"1 to {MAX_DOCUMENTS_PER_SUBJECT} (default 4)",
+        )
+        sub.add_argument(
+            "--noise",
+            type=int,
+            choices=NOISE_LEVELS,
+            default=1,
+            help="0 is clean; 3 has the most abbreviations, negation, and layout noise (default 1)",
+        )
+        if name == "generate":
+            sub.add_argument(
+                "--purpose",
+                choices=("research", "evaluation"),
+                default="research",
+                help="evaluation subjects are kept out of the usual lists (default research)",
+            )
+        else:
+            sub.add_argument("--output", type=Path, required=True)
     terminology = commands.add_parser(
         "terminology", help="load coding systems and their concepts (development)"
     )
@@ -107,6 +150,14 @@ def main(argv: list[str] | None = None) -> int:
         default=golden_eval.RECORDINGS_FILE,
         help="answers for the replay provider (ignored when MEDATLAS_AI_PROVIDER=anthropic)",
     )
+    eval_extraction.add_argument(
+        "--oracle",
+        action="store_true",
+        help=(
+            "answer from the key itself, a perfect reader: it tests that the key and the pipeline "
+            "agree, and measures no model"
+        ),
+    )
     eval_mapping = eval_commands.add_parser(
         "mapping",
         help="score normalization on the golden wordings (recorded replies, or a provider)",
@@ -145,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.command == "synthetic" and args.subcommand == "dataset":
+        # Pure: it needs no database and no configuration.
+        return _synthetic(None, args)
+
     try:
         settings = Settings.from_env()
     except ConfigError as error:
@@ -164,6 +219,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "terminology":
         return _terminology_load(settings, args)
+
+    if args.command == "synthetic":
+        return _synthetic(settings, args)
 
     if args.command in {"ai", "eval", "review", "integrity"}:
         # The same safe JSON logging as the worker: identifiers and codes, never exception messages.
@@ -195,6 +253,13 @@ def main(argv: list[str] | None = None) -> int:
         access_log=False,
     )
     return 0
+
+
+def _positive_int(raw: str) -> int:
+    value = int(raw)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be one or more")
+    return value
 
 
 def _non_negative_int(raw: str) -> int:
@@ -352,6 +417,82 @@ def _review_export(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _synthetic(settings: Settings | None, args: argparse.Namespace) -> int:
+    """Generate a batch into the database, or write a batch's answer key to a new file.
+
+    Output is labels, counts, and hashes, never a document's words.
+    """
+    parameters = GenerationParameters(
+        seed=args.seed,
+        subjects=args.subjects,
+        documents_per_subject=args.documents_per_subject,
+        noise_level=args.noise,
+        purpose=getattr(args, "purpose", "research"),
+    )
+    try:
+        if args.subcommand == "dataset":
+            return _synthetic_dataset(parameters, args.output)
+        assert settings is not None  # noqa: S101  (only the dataset command runs without them)
+        db = _open_database(settings)
+        try:
+            result = batch_service.generate_batch(
+                db,
+                BlobStore(settings.storage_dir),
+                get_actor(),
+                parameters,
+                max_bytes=settings.max_upload_bytes,
+            )
+            summary = batch_service.get_batch(db, result.batch.id)
+        finally:
+            db.close()
+    except AppError as error:
+        print(f"error: {error.code}: {error.title}", file=sys.stderr)
+        return 1
+    state = "made" if result.loaded else "already complete; nothing changed"
+    print(
+        f"batch {result.batch.label!r} ({parameters.purpose}): {state}; this call made "
+        f"{result.subjects} subject(s) and {result.documents} document(s)"
+    )
+    print(
+        f"  now {summary.subjects} subject(s) and {summary.documents} document(s)"
+        f"{'' if summary.complete else ' (INCOMPLETE: run the same command again)'}; "
+        f"answer key hash {result.batch.dataset_hash}"
+    )
+    return 0 if summary.complete else 1
+
+
+def _synthetic_dataset(parameters: GenerationParameters, output: Path) -> int:
+    """Write the answer key of a batch as a golden file, and read it back with the strict reader."""
+    generated = batch_service.make_set(parameters)
+    try:
+        with output.open("x", encoding="utf-8") as handle:  # never overwrites a file
+            handle.write(generated.dataset_json())
+    except FileExistsError:
+        print("error: that file already exists; this never overwrites one", file=sys.stderr)
+        return 1
+    try:
+        golden_eval.read_golden_file(output)
+    except GoldenFileError as error:
+        print(
+            f"error: the file written does not read back as a golden file: {error}", file=sys.stderr
+        )
+        return 1
+    items = sum(
+        len(d.golden.expected)
+        + len(d.golden.expected_observations)
+        + len(d.golden.expected_medications)
+        + len(d.golden.expected_procedures)
+        + len(d.golden.expected_events)
+        for d in generated.documents
+    )
+    print(
+        f"wrote {generated.dataset.name} v{generated.dataset.version} to {output}: "
+        f"{len(generated.documents)} document(s), {items} expected item(s); "
+        f"answer key hash {generated.dataset_hash}"
+    )
+    return 0
+
+
 def _terminology_load(settings: Settings, args: argparse.Namespace) -> int:
     """Load coding systems from files. A system version that is already loaded is left alone."""
     files = args.files or list(terminology_loader.DEFAULT_FILES)
@@ -413,8 +554,13 @@ def _eval_extraction(settings: Settings, args: argparse.Namespace) -> int:
     """Score extraction on the golden notes and print the report (counts, never note text)."""
     try:
         golden = golden_eval.read_golden_file(args.golden_file)
-        if settings.ai_provider == "replay":
-            provider: Provider = ReplayProvider.from_file(args.recordings_file)
+        if args.oracle:
+            if settings.ai_provider != "replay":
+                print("error: --oracle cannot be used with a live provider", file=sys.stderr)
+                return 1
+            provider: Provider = KeyOracle(golden)
+        elif settings.ai_provider == "replay":
+            provider = ReplayProvider.from_file(args.recordings_file)
         else:
             provider, _ = _build_provider(settings)
     except (GoldenFileError, RecordingFileError, AnthropicConfigError) as error:
@@ -429,7 +575,12 @@ def _eval_extraction(settings: Settings, args: argparse.Namespace) -> int:
     finally:
         db.close()
     print("\n".join(golden_eval.format_report(report)))
-    if isinstance(provider, ReplayProvider):
+    if isinstance(provider, KeyOracle):
+        print(
+            "note: the provider read the answer key itself, so these scores show that the key and "
+            "the pipeline agree, and measure no model"
+        )
+    elif isinstance(provider, ReplayProvider):
         print(
             "note: these scores describe the pipeline on hand-authored answers, "
             "not the quality of any model"

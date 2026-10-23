@@ -292,3 +292,39 @@ def test_provenance_writes_nothing() -> None:
     assert not violations, violations
     migrations = PACKAGE.parents[1] / "migrations"
     assert not [p.name for p in migrations.glob("*.sql") if "provenance" in p.name.lower()]
+
+
+def test_synthetic_calls_subject_and_document_and_names_the_golden_types() -> None:
+    """The generator is a client like any other (ARCHITECTURE section 3.2): it makes subjects and
+    documents through their services. The answer key it writes has the shape of the golden file, so
+    it takes the *types* of that file from `extraction` and nothing else from it (ADR-0023)."""
+    imported = _modules_imported_by("synthetic")
+    assert set(imported) <= {"subject", "document", "extraction", "platform"}
+    assert imported.get("extraction", set()) <= {
+        "synthetic/type/generator.py",
+        "synthetic/service/documents.py",
+        "synthetic/service/generator.py",
+        "synthetic/service/times.py",
+    }
+    for path in sorted((PACKAGE / "synthetic").rglob("*.py")):
+        for name in _imports(path):
+            if name.startswith("medatlas.extraction"):
+                assert name.startswith("medatlas.extraction.type"), f"{path.name} imports {name}"
+
+
+def test_no_module_depends_on_synthetic() -> None:
+    """Nothing that stores, reads, or checks data knows where invented data came from; the entry
+    points (`app`, `__main__`) wire the generator in."""
+    violations = []
+    for module_dir in sorted(
+        p for p in PACKAGE.iterdir() if p.is_dir() and p.name not in {"synthetic", "__pycache__"}
+    ):
+        if "synthetic" in _modules_imported_by(module_dir.name):
+            violations.append(module_dir.name)
+    assert not violations, violations
+
+
+def test_the_pipeline_does_not_import_the_generator_or_its_answer_key_reader() -> None:
+    """`extraction` produces facts; it must not reach into synthetic data or evaluation."""
+    assert "synthetic" not in _modules_imported_by("extraction")
+    assert "evaluation" not in _modules_imported_by("extraction")

@@ -16,7 +16,8 @@
     "documents": "Documents",
     "review": "Review",
     "terminology": "Terminology",
-    "dataHealth": "Data health"
+    "dataHealth": "Data health",
+    "synthetic": "Synthetic data"
   },
   "common": {
     "loadMore": "Load more",
@@ -65,7 +66,12 @@
       "facts_required": "This version has no facts to match yet. Extract it first.",
       "mapping_not_found": "That mapping no longer exists.",
       "invalid_date_range": "The date range ends before it starts.",
-      "schema_out_of_date": "The database schema is not up to date, so the checks were not run."
+      "schema_out_of_date": "The database schema is not up to date, so the checks were not run.",
+      "evaluation_subject": "Documents are attached to an evaluation subject only by the generator that made it.",
+      "generation_failed": "Those settings cannot be generated. Check the numbers and try again.",
+      "dataset_changed": "The generator no longer makes the set this batch was made from, so the batch was not extended.",
+      "batch_not_found": "That batch no longer exists.",
+      "evaluation_document_immutable": "A document of an evaluation subject cannot get a new version."
     }
   },
   "status": {
@@ -146,7 +152,78 @@
       "demographicsNote": "As recorded. These are not clinical facts.",
       "documents": "Documents",
       "upload": "Upload a document for this subject",
-      "timeline": "Timeline"
+      "timeline": "Timeline",
+      "evaluationNote": "This subject belongs to an evaluation batch. Its documents were generated with it and cannot be moved to another subject, and no other document can be uploaded for it."
+    },
+    "purpose": {
+      "evaluation": "Evaluation subject"
+    },
+    "batch": {
+      "showing": "Showing the subjects of batch {{label}}.",
+      "showAll": "Show all subjects"
+    }
+  },
+  "synthetic": {
+    "title": "Synthetic data",
+    "intro": "Generate invented subjects and documents, with a known answer key, for testing and evaluation. Nothing here is a real record, and the same settings always make the same data.",
+    "loading": "Loading batches…",
+    "loadError": {
+      "title": "Batches could not be loaded",
+      "message": "The list of batches could not be loaded. Try again."
+    },
+    "empty": {
+      "title": "No batches yet",
+      "description": "Generate a batch to get subjects and documents to work with."
+    },
+    "caption": "Synthetic batches, newest first",
+    "columns": {
+      "batch": "Batch",
+      "settings": "Settings",
+      "made": "Made",
+      "created": "Created"
+    },
+    "purpose": {
+      "evaluation": "Used for evaluation",
+      "research": "Used for research (demo)"
+    },
+    "source": {
+      "hand_authored": "Hand-written sample files"
+    },
+    "settings": "Seed {{seed}}, noise level {{noise}}, {{documents}} documents per subject",
+    "counts": {
+      "of": "{{subjects}} of {{expectedSubjects}} subjects, {{documents}} of {{expectedDocuments}} documents",
+      "plain": "{{subjects}} subjects, {{documents}} documents"
+    },
+    "complete": "Complete",
+    "incomplete": "Not finished: generate again with the same settings to finish it",
+    "viewSubjects": "View its subjects",
+    "create": {
+      "action": "Generate a batch",
+      "heading": "Generate a batch of synthetic subjects and documents",
+      "seed": "Seed",
+      "seedHint": "The same seed and settings always make the same data, down to the byte.",
+      "seedInvalid": "Enter a seed: a whole number from 0 up.",
+      "subjects": "Subjects",
+      "documents": "Documents per subject",
+      "rangeHint": "{{min}} to {{max}}",
+      "rangeError": "Enter a whole number from {{min}} to {{max}}.",
+      "noise": "Noise level",
+      "noiseHint": "0 is clean. Higher levels add abbreviations, negated and unsure findings, family history, other units, and messier layout.",
+      "noiseOption": {
+        "0": "0, clean",
+        "1": "1, light",
+        "2": "2, moderate",
+        "3": "3, heavy"
+      },
+      "purpose": "Use",
+      "purposeOption": {
+        "evaluation": "Evaluation: kept out of the usual lists",
+        "research": "Research: shown beside your own subjects"
+      },
+      "submit": "Generate",
+      "submitting": "Generating…",
+      "created": "Made batch {{label}}: {{subjects}} subjects and {{documents}} documents.",
+      "existing": "Batch {{label}} already exists in full, so nothing changed."
     }
   },
   "documents": {
@@ -231,7 +308,8 @@
       "downloadLabel": "Download {{name}}, version {{number}}",
       "read": "Read",
       "readLabel": "Read {{name}}, version {{number}}",
-      "documentDateNone": "Not recorded"
+      "documentDateNone": "Not recorded",
+      "evaluationFrozen": "This document belongs to an evaluation subject, so it cannot get a new version or be moved to another subject."
     },
     "assignment": {
       "heading": "Subject assignment",

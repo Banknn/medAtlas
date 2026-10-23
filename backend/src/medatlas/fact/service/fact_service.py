@@ -513,6 +513,7 @@ def list_for_review(
     *,
     state: VerificationState,
     fact_type: FactType | None,
+    purpose: str = "research",
     limit: int,
     cursor: str | None,
 ) -> ReviewPage:
@@ -525,7 +526,7 @@ def list_for_review(
     after = _decode_review_cursor(cursor) if cursor else None
     with db.transaction() as conn:
         rows = fact_repo.list_for_review(
-            conn, state=state, fact_type=fact_type, limit=limit + 1, after=after
+            conn, state=state, fact_type=fact_type, purpose=purpose, limit=limit + 1, after=after
         )
         page_rows = rows[:limit]
         evidence_by_fact: dict[UUID, list[FactEvidence]] = defaultdict(list)

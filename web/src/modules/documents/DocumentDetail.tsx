@@ -13,7 +13,7 @@ import { AddVersionForm } from "./AddVersionForm";
 import { AssignmentHistory } from "./AssignmentHistory";
 import { AssignmentPanel } from "./AssignmentPanel";
 import styles from "./DocumentDetail.module.css";
-import { useDocument } from "./hooks";
+import { useDocument, useSubjectPurpose } from "./hooks";
 import { SubjectStateIndicator } from "./SubjectStateIndicator";
 import { VersionList } from "./VersionList";
 
@@ -25,6 +25,7 @@ import { VersionList } from "./VersionList";
 export function DocumentDetail({ documentId }: { documentId: string }) {
   const { t } = useTranslation();
   const document = useDocument(documentId);
+  const purpose = useSubjectPurpose(document.data?.subject_id);
   const addVersion = useDisclosure();
   const back = { to: "/documents", label: t("documents.detail.all") };
 
@@ -57,6 +58,12 @@ export function DocumentDetail({ documentId }: { documentId: string }) {
   }
 
   const data = document.data;
+  // A document of an evaluation subject is frozen: its batch's answer key describes these bytes and
+  // this subject, so it gets no new version and no other subject (ADR-0023, D2). The controls are
+  // shown until the subject is known to be an evaluation subject, and not unmounted while it loads
+  // (an assignment just made would lose its confirmation); the server refuses either way.
+  const frozen = purpose.data === "evaluation";
+  const canChange = !frozen;
   return (
     <>
       <PageHeader title={data.latest_version.original_filename} back={back} />
@@ -66,14 +73,21 @@ export function DocumentDetail({ documentId }: { documentId: string }) {
           <section aria-labelledby="versions-heading" className={styles.section}>
             <div className={styles.sectionHead}>
               <h2 id="versions-heading">{t("documents.detail.versionsHeading")}</h2>
-              <Button icon={<PlusIcon />} {...addVersion.buttonProps}>
-                {t("upload.addVersion.action")}
-              </Button>
+              {canChange ? (
+                <Button icon={<PlusIcon />} {...addVersion.buttonProps}>
+                  {t("upload.addVersion.action")}
+                </Button>
+              ) : null}
             </div>
             <p className={styles.note}>{t("documents.detail.versionsNote")}</p>
-            <div {...addVersion.panelProps} className={styles.panel}>
-              <AddVersionForm documentId={documentId} />
-            </div>
+            {frozen ? (
+              <p className={styles.note}>{t("documents.detail.evaluationFrozen")}</p>
+            ) : null}
+            {canChange ? (
+              <div {...addVersion.panelProps} className={styles.panel}>
+                <AddVersionForm documentId={documentId} />
+              </div>
+            ) : null}
             <VersionList documentId={documentId} />
           </section>
 
@@ -128,7 +142,7 @@ export function DocumentDetail({ documentId }: { documentId: string }) {
             </dl>
           </section>
 
-          <AssignmentPanel document={data} />
+          {canChange ? <AssignmentPanel document={data} /> : null}
         </aside>
       </div>
     </>

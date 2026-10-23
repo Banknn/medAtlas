@@ -1,0 +1,138 @@
+"""The synthetic data generator: parameters in, subjects, documents, and an answer key out.
+
+Pure and deterministic. It has no clock, no database, no network, and no files: the same
+`GenerationParameters` and `GENERATOR_VERSION` give the same set, byte for byte (ADR-0023). Loading
+a set into the database is `batch_service`; scoring a pipeline against its key is the evaluation's.
+
+Every name, number, and date is invented (`vocabulary.py`). The documents say they are synthetic in
+their first lines. Nothing here says what a person should do, and nothing is a claim of clinical
+validity: the history of a subject is a made-up record, drawn so that its documents agree with each
+other.
+"""
+
+from datetime import date
+
+from medatlas.extraction.type.golden import GoldenFile
+from medatlas.subject.type.partial_date import Precision
+from medatlas.synthetic.service import history as history_service
+from medatlas.synthetic.service.documents import NOISE, RENDERERS, Context
+from medatlas.synthetic.service.rng import Rng
+from medatlas.synthetic.service.times import DocDate
+from medatlas.synthetic.service.vocabulary import FACILITIES, SEXES
+from medatlas.synthetic.type.generator import (
+    GENERATOR,
+    GENERATOR_VERSION,
+    GeneratedDocument,
+    GeneratedSet,
+    GeneratedSubject,
+    GenerationParameters,
+)
+
+_DOCUMENT_TYPE = {
+    "visit": "note",
+    "lab": "lab_report",
+    "discharge": "discharge_summary",
+    "referral": "letter",
+}
+_FILE_STEM = {
+    "visit": "visit-note",
+    "lab": "lab-report",
+    "discharge": "discharge-summary",
+    "referral": "referral-letter",
+}
+_KIND_LABEL = {
+    "visit": "outpatient visit note",
+    "lab": "laboratory report",
+    "discharge": "discharge summary",
+    "referral": "referral letter",
+}
+
+
+def _subject(rng: Rng, seed: int, index: int) -> GeneratedSubject:
+    year = rng.between(1938, 2006)
+    precisions: tuple[Precision, ...] = ("year", "month", "day")
+    precision = rng.choice(precisions)
+    month, day = rng.between(1, 12), rng.between(1, 28)
+    text = {
+        "year": f"{year}",
+        "month": f"{year}-{month:02d}",
+        "day": f"{year}-{month:02d}-{day:02d}",
+    }
+    return GeneratedSubject(
+        index=index,
+        display_label=f"GEN-{seed}-{index:04d}",
+        recorded_sex=rng.choice(SEXES),  # type: ignore[arg-type]
+        birth_date_text=text[precision],
+        birth_date_precision=precision,
+    )
+
+
+def _recorded(rng: Rng, day: date, month_only: int, no_date: int) -> DocDate | None:
+    """The date a person records for the document: usually the day, sometimes less, or none."""
+    if rng.chance(no_date):
+        return None
+    if rng.chance(month_only):
+        return DocDate(day.replace(day=1), "month")
+    return DocDate(day, "day")
+
+
+def generate(parameters: GenerationParameters) -> GeneratedSet:
+    """Make the set the parameters name. Raises `GenerationError` for parameters out of range."""
+    parameters.validate()
+    noise = NOISE[parameters.noise_level]
+    subjects: list[GeneratedSubject] = []
+    documents: list[GeneratedDocument] = []
+    for index in range(1, parameters.subjects + 1):
+        rng = Rng(parameters.seed, "subject", str(index))
+        subject = _subject(rng, parameters.seed, index)
+        subjects.append(subject)
+        count = parameters.documents_per_subject
+        dates = history_service.document_dates(rng, count)
+        kinds = history_service.document_kinds(rng, count, has_admission=rng.chance(60))
+        history = history_service.build(rng, dates, kinds)
+        facility = rng.choice(FACILITIES)
+        for number, (day, kind) in enumerate(zip(dates, kinds, strict=True), start=1):
+            doc_rng = rng.child("document", str(number))
+            context = Context(
+                rng=doc_rng,
+                noise=noise,
+                history=history,
+                day=day,
+                recorded=_recorded(doc_rng, day, noise.month_only_date, noise.no_date),
+                facility=facility,
+            )
+            key = f"syn-{index:04d}-{number:02d}-{kind}"
+            purpose = (
+                f"Generated {_KIND_LABEL[kind]} (subject {index}, document {number}), "
+                f"noise level {parameters.noise_level}"
+            )
+            golden = RENDERERS[kind](context, key, purpose)
+            extension = "md" if golden.media_type == "text/markdown" else "txt"
+            documents.append(
+                GeneratedDocument(
+                    subject_index=index,
+                    document_type=_DOCUMENT_TYPE[kind],
+                    file_name=f"{_FILE_STEM[kind]}-{index:04d}-{number:02d}.{extension}",
+                    source_description=f"Synthetic {_KIND_LABEL[kind]}, {facility}",
+                    golden=golden,
+                )
+            )
+    dataset = GoldenFile(
+        synthetic=True,
+        name=parameters.dataset_name,
+        version=GENERATOR_VERSION,
+        description=(
+            f"Generated by the {GENERATOR} generator, version {GENERATOR_VERSION} (seed "
+            f"{parameters.seed}, {parameters.subjects} subjects, "
+            f"{parameters.documents_per_subject} documents each, "
+            f"noise level {parameters.noise_level}). Every name, number, and date "
+            "is invented; the answer key lists what each document states, in its own words."
+        ),
+        documents=[document.golden for document in documents],
+    )
+    return GeneratedSet(
+        parameters=parameters,
+        subjects=tuple(subjects),
+        documents=tuple(documents),
+        dataset=dataset,
+    )

@@ -163,6 +163,17 @@ export async function listSubjectOptions(signal?: AbortSignal) {
   return { subjects: page.items, truncated: page.next_cursor !== null };
 }
 
+/** What a subject is for (`research` or `evaluation`): an evaluation subject's documents are frozen. */
+export async function getSubjectPurpose(subjectId: string, signal?: AbortSignal) {
+  const subject = unwrap(
+    await api.GET("/api/v1/subjects/{subject_id}", {
+      params: { path: { subject_id: subjectId } },
+      signal,
+    }),
+  );
+  return subject.purpose;
+}
+
 export async function getVersion(documentId: string, versionId: string, signal?: AbortSignal) {
   return unwrap(
     await api.GET("/api/v1/documents/{document_id}/versions/{version_id}", {

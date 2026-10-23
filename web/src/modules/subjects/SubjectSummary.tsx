@@ -36,6 +36,9 @@ export function SubjectSummary({ subjectId }: { subjectId: string }) {
   return (
     <section aria-labelledby="demographics" className={styles.summary}>
       <SyntheticMarker>{t("subjects.detail.synthetic")}</SyntheticMarker>
+      {data.purpose === "evaluation" ? (
+        <p className={styles.note}>{t("subjects.detail.evaluationNote")}</p>
+      ) : null}
       <h2 id="demographics">{t("subjects.detail.demographics")}</h2>
       <p className={styles.note}>{t("subjects.detail.demographicsNote")}</p>
       <dl className={styles.facts}>

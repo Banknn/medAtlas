@@ -787,10 +787,14 @@ def list_for_review(
     *,
     state: str,
     fact_type: str | None,
+    purpose: str,
     limit: int,
     after: tuple[int, Any, UUID] | None,
 ) -> list[dict[str, Any]]:
     """Facts in one state, with the document each is from and why it may need a closer look.
+
+    `purpose` is the purpose of the subject the facts are about (`research`, `evaluation`) or
+    `all`: evaluation subjects are kept out of the usual queue (ADR-0023, D2).
 
     The `unverified` queue puts facts with a reason first (priority 0) and the rest after (priority
     1); within a group, and for every other state, facts keep the order they were extracted in. The
@@ -805,6 +809,7 @@ def list_for_review(
                 {_REVIEW_SELECT}
                 WHERE f.verification_state = %(state)s
                   AND (%(fact_type)s::text IS NULL OR f.fact_type = %(fact_type)s::text)
+                  AND (%(purpose)s::text = 'all' OR s.purpose = %(purpose)s::text)
             ) AS q
             CROSS JOIN LATERAL (
                 SELECT CASE WHEN q.verification_state = 'unverified'
@@ -821,6 +826,7 @@ def list_for_review(
             {
                 "state": state,
                 "fact_type": fact_type,
+                "purpose": purpose,
                 "limit": limit,
                 "has_after": after is not None,
                 "priority": position[0],

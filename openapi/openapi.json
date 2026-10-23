@@ -599,6 +599,55 @@
         "title": "CreateSubjectRequest",
         "type": "object"
       },
+      "CreateSyntheticBatchRequest": {
+        "description": "What a person asks the generator for. The same request always makes the same batch.",
+        "properties": {
+          "documents_per_subject": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Documents Per Subject",
+            "type": "integer"
+          },
+          "noise_level": {
+            "description": "0 is clean; 3 has the most abbreviations, negation, and layout noise",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Noise Level",
+            "type": "integer"
+          },
+          "purpose": {
+            "description": "`evaluation` makes subjects kept out of the usual lists; `research` makes demo subjects",
+            "enum": [
+              "research",
+              "evaluation"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "seed": {
+            "description": "Same seed, same set, byte for byte",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "subjects": {
+            "maximum": 25.0,
+            "minimum": 1.0,
+            "title": "Subjects",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seed",
+          "subjects",
+          "documents_per_subject",
+          "noise_level",
+          "purpose"
+        ],
+        "title": "CreateSyntheticBatchRequest",
+        "type": "object"
+      },
       "DecisionRequest": {
         "additionalProperties": false,
         "description": "A reviewer's decision about one fact.",
@@ -4159,7 +4208,10 @@
             "type": "boolean"
           },
           "purpose": {
-            "const": "research",
+            "enum": [
+              "research",
+              "evaluation"
+            ],
             "title": "Purpose",
             "type": "string"
           },
@@ -4204,6 +4256,179 @@
           "created_at"
         ],
         "title": "SubjectResponse",
+        "type": "object"
+      },
+      "SyntheticBatchPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SyntheticBatchResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "SyntheticBatchPageResponse",
+        "type": "object"
+      },
+      "SyntheticBatchResponse": {
+        "properties": {
+          "complete": {
+            "description": "False when a load stopped before every subject was made",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Hash"
+          },
+          "documents": {
+            "description": "Documents that exist for this batch",
+            "title": "Documents",
+            "type": "integer"
+          },
+          "documents_per_subject": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documents Per Subject"
+          },
+          "generator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator"
+          },
+          "generator_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Version"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "noise_level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Level"
+          },
+          "purpose": {
+            "enum": [
+              "research",
+              "evaluation"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "source": {
+            "enum": [
+              "hand_authored",
+              "generated"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "subject_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Count"
+          },
+          "subjects": {
+            "description": "Subjects that exist for this batch",
+            "title": "Subjects",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "source",
+          "purpose",
+          "created_at",
+          "generator",
+          "generator_version",
+          "seed",
+          "subject_count",
+          "documents_per_subject",
+          "noise_level",
+          "dataset_hash",
+          "subjects",
+          "documents",
+          "complete"
+        ],
+        "title": "SyntheticBatchResponse",
         "type": "object"
       },
       "SystemRefResponse": {
@@ -4600,6 +4825,7 @@
   "paths": {
     "/api/v1/documents": {
       "get": {
+        "description": "The documents of research subjects, and those with no subject, unless `purpose` says otherwise. Naming a subject lists that subject's documents, whatever its purpose.",
         "operationId": "listDocuments",
         "parameters": [
           {
@@ -4637,6 +4863,23 @@
                 }
               ],
               "title": "Subject State"
+            }
+          },
+          {
+            "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "default": "research",
+              "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+              "enum": [
+                "research",
+                "evaluation",
+                "all"
+              ],
+              "title": "Purpose",
+              "type": "string"
             }
           },
           {
@@ -4727,6 +4970,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {
@@ -5006,7 +5259,7 @@
         ]
       },
       "post": {
-        "description": "Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200, with the document date it already has (a version is immutable, so a date sent now is not applied).",
+        "description": "Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200, with the document date it already has (a version is immutable, so a date sent now is not applied). A document of an evaluation subject never gets another version, whatever the bytes: `409` `evaluation_document_immutable`.",
         "operationId": "uploadDocumentVersion",
         "parameters": [
           {
@@ -5060,6 +5313,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {
@@ -6614,6 +6877,23 @@
             }
           },
           {
+            "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "default": "research",
+              "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+              "enum": [
+                "research",
+                "evaluation",
+                "all"
+              ],
+              "title": "Purpose",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -6771,6 +7051,23 @@
             }
           },
           {
+            "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "default": "research",
+              "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+              "enum": [
+                "research",
+                "evaluation",
+                "all"
+              ],
+              "title": "Purpose",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -6883,6 +7180,7 @@
     },
     "/api/v1/subjects": {
       "get": {
+        "description": "Research subjects unless `purpose` says otherwise. Naming a generated batch lists that batch's subjects, whatever their purpose.",
         "operationId": "listSubjects",
         "parameters": [
           {
@@ -6911,6 +7209,42 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "default": "research",
+              "description": "Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`.",
+              "enum": [
+                "research",
+                "evaluation",
+                "all"
+              ],
+              "title": "Purpose",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the subjects of this generated batch",
+            "in": "query",
+            "name": "synthetic_batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the subjects of this generated batch",
+              "title": "Synthetic Batch Id"
             }
           }
         ],
@@ -7190,6 +7524,201 @@
         "summary": "A subject's facts in the order of the time each says it happened",
         "tags": [
           "timeline"
+        ]
+      }
+    },
+    "/api/v1/synthetic/batches": {
+      "get": {
+        "description": "Every batch, hand-authored or generated, with how much of it exists.",
+        "operationId": "listSyntheticBatches",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyntheticBatchPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "List synthetic batches, newest first",
+        "tags": [
+          "synthetic"
+        ]
+      },
+      "post": {
+        "description": "Makes up to 25 invented subjects with invented documents, deterministically: the same seed and settings always make the same batch, so asking again adds nothing (`200`) unless an earlier request stopped part-way, in which case it finishes the batch. A new batch answers `201`. Subjects of an `evaluation` batch are kept out of the usual lists. The documents say they are synthetic; none is a real record.",
+        "operationId": "createSyntheticBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSyntheticBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyntheticBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Generate a batch of synthetic subjects and documents",
+        "tags": [
+          "synthetic"
+        ]
+      }
+    },
+    "/api/v1/synthetic/batches/{batch_id}": {
+      "get": {
+        "operationId": "getSyntheticBatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyntheticBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get one synthetic batch",
+        "tags": [
+          "synthetic"
         ]
       }
     },

@@ -50,7 +50,7 @@ class SubjectResponse(BaseModel):
     id: UUID
     display_label: str
     is_synthetic: bool
-    purpose: Literal["research"]
+    purpose: Literal["research", "evaluation"]
     recorded_sex: RecordedSex | None
     birth_date: PartialDateModel | None
     synthetic_batch_id: UUID | None

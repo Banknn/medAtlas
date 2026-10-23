@@ -25,21 +25,46 @@ def create_subject(
     birth_date_text: str | None = None,
     birth_date_precision: Precision | None = None,
     synthetic_batch_id: UUID | None = None,
+    purpose: str = "research",
 ) -> Subject:
     """Create a synthetic subject. Subjects are never created any other way."""
+    with db.transaction() as conn:
+        return create_subject_in(
+            conn,
+            display_label=display_label,
+            recorded_sex=recorded_sex,
+            birth_date_text=birth_date_text,
+            birth_date_precision=birth_date_precision,
+            synthetic_batch_id=synthetic_batch_id,
+            purpose=purpose,
+        )
+
+
+def create_subject_in(
+    conn: Connection,
+    *,
+    display_label: str,
+    recorded_sex: str | None = None,
+    birth_date_text: str | None = None,
+    birth_date_precision: Precision | None = None,
+    synthetic_batch_id: UUID | None = None,
+    purpose: str = "research",
+) -> Subject:
+    """The same, inside a transaction another module's service opened (the generator makes a
+    subject and its documents in one)."""
     if (birth_date_text is None) != (birth_date_precision is None):
         raise AppError(
             "invalid_birth_date", "Birth date needs a value and a precision", status_code=422
         )
     birth_date = _parse_birth_date(birth_date_text, birth_date_precision)
-    with db.transaction() as conn:
-        return subject_repo.insert(
-            conn,
-            display_label=display_label,
-            recorded_sex=recorded_sex,
-            birth_date=birth_date,
-            synthetic_batch_id=synthetic_batch_id,
-        )
+    return subject_repo.insert(
+        conn,
+        display_label=display_label,
+        recorded_sex=recorded_sex,
+        birth_date=birth_date,
+        synthetic_batch_id=synthetic_batch_id,
+        purpose=purpose,
+    )
 
 
 def _parse_birth_date(text: str | None, precision: Precision | None) -> PartialDate | None:
@@ -64,10 +89,23 @@ def get_subject(db: Database, subject_id: UUID) -> Subject:
     return subject
 
 
-def list_subjects(db: Database, limit: int, cursor: str | None) -> Page[Subject]:
+def list_subjects(
+    db: Database,
+    limit: int,
+    cursor: str | None,
+    *,
+    purpose: str = "research",
+    synthetic_batch_id: UUID | None = None,
+) -> Page[Subject]:
+    """A page of subjects. Research subjects only unless asked (ADR-0023, D2); naming a batch
+    lists that batch's subjects whatever their purpose."""
     after = decode_cursor(cursor) if cursor else None
+    if synthetic_batch_id is not None:
+        purpose = "all"
     with db.transaction() as conn:
-        rows = subject_repo.list_page(conn, limit, after)
+        rows = subject_repo.list_page(
+            conn, limit, after, purpose=purpose, synthetic_batch_id=synthetic_batch_id
+        )
     return build_page(rows, limit, lambda s: PageCursor(created_at=s.created_at, id=s.id))
 
 
@@ -77,6 +115,33 @@ def ensure_exists(conn: Connection, subject_id: UUID) -> Subject:
     if subject is None:
         raise AppError("subject_not_found", "Subject not found", status_code=422)
     return subject
+
+
+def ensure_assignable(
+    conn: Connection, subject_id: UUID, *, synthetic_batch_id: UUID | None
+) -> Subject:
+    """A subject a document may be attached to by a person or an upload.
+
+    An evaluation subject belongs to the batch that made it: only a document of that batch may be
+    attached to it, so the answer key of the batch stays true of what is stored (ADR-0023, D2).
+    """
+    subject = ensure_exists(conn, subject_id)
+    if subject.purpose == "evaluation" and subject.synthetic_batch_id != synthetic_batch_id:
+        raise AppError(
+            "evaluation_subject",
+            "Documents are attached to an evaluation subject only by the generator that made it",
+            status_code=409,
+        )
+    return subject
+
+
+def labels_for_batch(conn: Connection, synthetic_batch_id: UUID) -> dict[str, UUID]:
+    """The subjects a batch has made so far, by display label (a stopped load resumes from this)."""
+    return subject_repo.labels_for_batch(conn, synthetic_batch_id)
+
+
+def exists_in_batch(conn: Connection, synthetic_batch_id: UUID, display_label: str) -> bool:
+    return subject_repo.exists_in_batch(conn, synthetic_batch_id, display_label)
 
 
 def display_labels(conn: Connection, subject_ids: Sequence[UUID]) -> dict[UUID, str]:

@@ -3,6 +3,7 @@ import {
   createAssignment,
   type DocumentFilters,
   getDocument,
+  getSubjectPurpose,
   getVersion,
   listAssignments,
   listDocuments,
@@ -50,6 +51,15 @@ export function useAssignments(documentId: string) {
   return useQuery({
     queryKey: ["documents", documentId, "assignments"],
     queryFn: ({ signal }) => listAssignments(documentId, signal),
+  });
+}
+
+/** The purpose of the subject a document belongs to (none for an unassigned document). */
+export function useSubjectPurpose(subjectId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["subjects", subjectId, "purpose"],
+    queryFn: ({ signal }) => getSubjectPurpose(subjectId ?? "", signal),
+    enabled: Boolean(subjectId),
   });
 }
 

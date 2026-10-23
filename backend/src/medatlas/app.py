@@ -19,6 +19,7 @@ from medatlas.platform.request_context import RequestContextMiddleware
 from medatlas.processing.controller import processing_controller
 from medatlas.provenance.controller import integrity_controller, provenance_controller
 from medatlas.subject.controller import subject_controller
+from medatlas.synthetic.controller import synthetic_controller
 from medatlas.terminology.controller import terminology_controller
 from medatlas.timeline.controller import timeline_controller
 from medatlas.verification.controller import mapping_controller, verification_controller
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health_controller.router, prefix=API_PREFIX)
     app.include_router(subject_controller.router, prefix=API_PREFIX)
+    app.include_router(synthetic_controller.router, prefix=API_PREFIX)
     app.include_router(document_controller.router, prefix=API_PREFIX)
     app.include_router(extraction_controller.router, prefix=API_PREFIX)
     app.include_router(normalization_controller.router, prefix=API_PREFIX)

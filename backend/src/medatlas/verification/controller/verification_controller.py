@@ -23,6 +23,7 @@ from medatlas.platform.actor import Actor, get_actor
 from medatlas.platform.db import Database
 from medatlas.platform.deps import get_database
 from medatlas.platform.errors import problem_responses
+from medatlas.platform.purpose import PURPOSE_FILTER_HELP, SubjectPurposeFilter
 from medatlas.verification.service import verification_service
 from medatlas.verification.type.verification import (
     Decision,
@@ -173,11 +174,12 @@ def list_facts_for_review(
     db: Annotated[Database, Depends(get_database)],
     state: Annotated[VerificationState, Query(description="The state to list")] = "unverified",
     fact_type: Annotated[FactType | None, Query(description="Only facts of this type")] = None,
+    purpose: Annotated[SubjectPurposeFilter, Query(description=PURPOSE_FILTER_HELP)] = "research",
     limit: Annotated[int, Query(ge=1, le=MAX_REVIEW_PAGE_SIZE)] = DEFAULT_REVIEW_PAGE_SIZE,
     cursor: str | None = None,
 ) -> ReviewPageResponse:
     page = fact_service.list_for_review(
-        db, state=state, fact_type=fact_type, limit=limit, cursor=cursor
+        db, state=state, fact_type=fact_type, purpose=purpose, limit=limit, cursor=cursor
     )
     response.headers["Cache-Control"] = "private, no-store"
     return ReviewPageResponse(

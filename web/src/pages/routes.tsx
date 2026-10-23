@@ -13,6 +13,7 @@ import { StatusPage } from "./StatusPage";
 import { SubjectDetailPage } from "./SubjectDetailPage";
 import { SubjectsPage } from "./SubjectsPage";
 import { SubjectTimelinePage } from "./SubjectTimelinePage";
+import { SyntheticDataPage } from "./SyntheticDataPage";
 import { TerminologyPage } from "./TerminologyPage";
 
 /** The route table: which page renders at which URL. Pages compose modules and components. */
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
       { path: "terminology", element: <TerminologyPage /> },
       { path: "terminology/review", element: <MappingReviewPage /> },
       { path: "facts/:factId/provenance", element: <FactProvenancePage /> },
+      { path: "synthetic", element: <SyntheticDataPage /> },
       { path: "data-health", element: <DataHealthPage /> },
       { path: "subjects", element: <SubjectsPage /> },
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },

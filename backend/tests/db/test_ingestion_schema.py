@@ -34,10 +34,13 @@ def test_a_subject_needs_a_label_of_reasonable_length(conn: Connection, label: s
         new_subject(conn, label)
 
 
-def test_only_the_research_purpose_exists_so_far(conn: Connection) -> None:
+def test_a_subject_has_a_known_purpose(conn: Connection) -> None:
+    """`evaluation` arrived with M10 (migration 0018); its rules: test_synthetic_batch_schema."""
     assert new_subject(conn, purpose="research")
     with pytest.raises(errors.CheckViolation):
-        new_subject(conn, purpose="evaluation")
+        new_subject(conn, purpose="production")
+    with pytest.raises(errors.CheckViolation):
+        new_subject(conn, purpose="evaluation")  # an evaluation subject belongs to a batch
 
 
 def test_recorded_sex_is_limited_to_the_known_values(conn: Connection) -> None:
@@ -95,7 +98,7 @@ def test_a_synthetic_batch_has_a_unique_label_and_a_known_source(conn: Connectio
             "INSERT INTO synthetic_batch (label, source) VALUES ('set-1', 'hand_authored')"
         )
     with pytest.raises(errors.CheckViolation):
-        conn.execute("INSERT INTO synthetic_batch (label, source) VALUES ('set-2', 'generated')")
+        conn.execute("INSERT INTO synthetic_batch (label, source) VALUES ('set-2', 'imported')")
 
 
 # --- document -----------------------------------------------------------------------------------

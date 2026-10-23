@@ -18,6 +18,7 @@ from medatlas.platform.actor import Actor, get_actor
 from medatlas.platform.db import Database
 from medatlas.platform.deps import get_database
 from medatlas.platform.errors import problem_responses
+from medatlas.platform.purpose import PURPOSE_FILTER_HELP, SubjectPurposeFilter
 from medatlas.terminology.controller.terminology_controller import mapping_response
 from medatlas.terminology.service import mapping_service
 from medatlas.terminology.type.terminology import MappingReviewEntry, MappingState
@@ -155,10 +156,13 @@ def list_mappings_for_review(
     field: Annotated[
         MappableField | None, Query(description="Only mappings of this wording")
     ] = None,
+    purpose: Annotated[SubjectPurposeFilter, Query(description=PURPOSE_FILTER_HELP)] = "research",
     limit: Annotated[int, Query(ge=1, le=MAX_REVIEW_PAGE_SIZE)] = DEFAULT_REVIEW_PAGE_SIZE,
     cursor: str | None = None,
 ) -> MappingReviewPageResponse:
-    page = mapping_service.list_for_review(db, state=state, field=field, limit=limit, cursor=cursor)
+    page = mapping_service.list_for_review(
+        db, state=state, field=field, purpose=purpose, limit=limit, cursor=cursor
+    )
     response.headers["Cache-Control"] = "private, no-store"
     return MappingReviewPageResponse(
         items=[MappingReviewItemResponse.model_validate(_item_parts(e)) for e in page.items],

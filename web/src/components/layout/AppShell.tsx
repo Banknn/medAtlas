@@ -4,6 +4,7 @@ import { NavLink, Outlet } from "react-router";
 import {
   BookIcon,
   DocumentIcon,
+  LayersIcon,
   MenuIcon,
   PeopleIcon,
   PulseIcon,
@@ -81,6 +82,7 @@ export function AppShell() {
               {link("/review", t("nav.review"), <ReviewIcon />)}
               {link("/terminology", t("nav.terminology"), <BookIcon />)}
               {link("/subjects", t("nav.subjects"), <PeopleIcon />)}
+              {link("/synthetic", t("nav.synthetic"), <LayersIcon />)}
               {link("/data-health", t("nav.dataHealth"), <ShieldIcon />)}
               {link("/", t("nav.status"), <PulseIcon />, true)}
             </ul>

@@ -5,8 +5,21 @@ import type { components } from "@/core/api/schema";
 export type Subject = components["schemas"]["SubjectResponse"];
 export type NewSubject = components["schemas"]["CreateSubjectRequest"];
 
-export async function listSubjects(cursor: string | undefined, signal?: AbortSignal) {
-  return unwrap(await api.GET("/api/v1/subjects", { params: { query: { cursor } }, signal }));
+/**
+ * Research subjects, newest first. With a batch it lists that batch's subjects, whatever their
+ * purpose: the way to reach the evaluation subjects a batch made.
+ */
+export async function listSubjects(
+  cursor: string | undefined,
+  batchId?: string,
+  signal?: AbortSignal,
+) {
+  return unwrap(
+    await api.GET("/api/v1/subjects", {
+      params: { query: { cursor, synthetic_batch_id: batchId } },
+      signal,
+    }),
+  );
 }
 
 export async function getSubject(subjectId: string, signal?: AbortSignal) {

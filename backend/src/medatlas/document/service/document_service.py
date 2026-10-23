@@ -71,11 +71,21 @@ def list_documents(
     cursor: str | None,
     subject_id: UUID | None,
     subject_state: str | None,
+    purpose: str = "research",
 ) -> Page[Document]:
+    """A page of documents. Those of evaluation subjects are left out unless asked (ADR-0023, D2);
+    naming a subject lists that subject's documents whatever its purpose."""
     after = decode_cursor(cursor) if cursor else None
+    if subject_id is not None:
+        purpose = "all"
     with db.transaction() as conn:
         rows = document_repo.list_page(
-            conn, limit=limit, after=after, subject_id=subject_id, subject_state=subject_state
+            conn,
+            limit=limit,
+            after=after,
+            subject_id=subject_id,
+            subject_state=subject_state,
+            purpose=purpose,
         )
         documents = _with_subject_labels(conn, rows)
     return build_page(documents, limit, lambda d: PageCursor(created_at=d.created_at, id=d.id))

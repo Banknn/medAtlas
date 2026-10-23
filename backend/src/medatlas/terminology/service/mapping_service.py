@@ -262,6 +262,7 @@ def list_for_review(
     *,
     state: MappingState,
     field: str | None,
+    purpose: str = "research",
     limit: int,
     cursor: str | None,
 ) -> MappingReviewPage:
@@ -271,7 +272,7 @@ def list_for_review(
     after = _decode_review_cursor(cursor) if cursor else None
     with db.transaction() as conn:
         rows = terminology_repo.list_for_review(
-            conn, state=state, field=field, limit=limit + 1, after=after
+            conn, state=state, field=field, purpose=purpose, limit=limit + 1, after=after
         )
     page_rows = rows[:limit]
     next_cursor = _encode_review_cursor(page_rows[-1]) if len(rows) > limit and page_rows else None

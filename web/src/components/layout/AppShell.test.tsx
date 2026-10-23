@@ -53,6 +53,10 @@ describe("AppShell", () => {
       "href",
       "/terminology",
     );
+    expect(within(nav).getByRole("link", { name: "Synthetic data" })).toHaveAttribute(
+      "href",
+      "/synthetic",
+    );
     expect(within(nav).getByRole("link", { name: "Data health" })).toHaveAttribute(
       "href",
       "/data-health",
@@ -131,6 +135,10 @@ describe("AppShell", () => {
       );
       expect(within(nav).getByRole("link", { name: "บุคคล" })).toBeInTheDocument();
       expect(within(nav).getByRole("link", { name: "ศัพท์และรหัส" })).toBeInTheDocument();
+      expect(within(nav).getByRole("link", { name: "ข้อมูลสังเคราะห์" })).toHaveAttribute(
+        "href",
+        "/synthetic",
+      );
       expect(within(nav).getByRole("link", { name: "สถานะระบบ" })).toBeInTheDocument();
       expect(screen.getByRole("banner")).toHaveTextContent("ข้อมูลสังเคราะห์เท่านั้น");
       expect(screen.getByRole("contentinfo")).toHaveTextContent("ไม่ใช่เครื่องมือทางคลินิก");

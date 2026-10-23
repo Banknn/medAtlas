@@ -32,6 +32,8 @@ function serve(
     assignments?: Assignment[];
     subjects?: ReturnType<typeof subject>[];
     moreSubjects?: boolean;
+    /** What the document's subject is for; a subject read by id answers with it. */
+    purpose?: "research" | "evaluation";
   } = {},
 ) {
   const state = {
@@ -47,6 +49,15 @@ function serve(
     http.get(apiPath("/api/v1/subjects"), () =>
       HttpResponse.json(
         page(options.subjects ?? [alice, bob], options.moreSubjects ? "more" : null),
+      ),
+    ),
+    http.get(apiPath("/api/v1/subjects/:subjectId"), ({ params }) =>
+      HttpResponse.json(
+        subject({
+          id: String(params.subjectId),
+          purpose: options.purpose ?? "research",
+          ...(options.purpose === "evaluation" ? { synthetic_batch_id: "b-1" } : {}),
+        }),
       ),
     ),
   );
@@ -384,5 +395,32 @@ describe("DocumentDetail: assignment history", () => {
     expect(
       await screen.findByText("The history could not be loaded. Try again."),
     ).toBeInTheDocument();
+  });
+
+  describe("a document of an evaluation subject", () => {
+    it("offers no new version and no change of subject, and says why", async () => {
+      serve({ document: assignedTo(alice), purpose: "evaluation" });
+      renderWithProviders(<DocumentDetail documentId="d-1" />);
+      expect(await screen.findByText(/belongs to an evaluation subject/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "New version" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Add a new version" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Subject assignment" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reassign document" })).not.toBeInTheDocument();
+      // what can be read still can be: the versions and the history
+      expect(await screen.findByRole("heading", { name: "Versions" })).toBeInTheDocument();
+    });
+
+    it("keeps the controls of a document of an ordinary subject", async () => {
+      serve({ document: assignedTo(alice), purpose: "research" });
+      renderWithProviders(<DocumentDetail documentId="d-1" />);
+      expect(await screen.findByRole("button", { name: "New version" })).toBeInTheDocument();
+      expect(screen.queryByText(/belongs to an evaluation subject/)).not.toBeInTheDocument();
+    });
+
+    it("keeps the controls of a document that has no subject", async () => {
+      serve();
+      renderWithProviders(<DocumentDetail documentId="d-1" />);
+      expect(await screen.findByRole("button", { name: "New version" })).toBeInTheDocument();
+    });
   });
 });

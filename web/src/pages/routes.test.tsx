@@ -12,6 +12,7 @@ import {
   page,
   provenance,
   subject,
+  syntheticBatch,
   version,
 } from "@/core/test/fixtures";
 import { API_ORIGIN, server } from "@/core/test/server";
@@ -204,6 +205,78 @@ describe("routes", () => {
     await userEvent.click(screen.getByRole("button", { name: "Upload document" }));
     expect(screen.getByRole("heading", { name: "Upload a document" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Subject (optional)")).not.toBeInTheDocument();
+  });
+
+  it("renders the synthetic data page with its batches and a generator behind its action", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/synthetic/batches"), () =>
+        HttpResponse.json(page([syntheticBatch({ label: "generated-seed1" })])),
+      ),
+    );
+    renderAt("/synthetic");
+    expect(screen.getByRole("heading", { level: 1, name: "Synthetic data" })).toBeInTheDocument();
+    // The synthetic-only marker and the research-use notice are on this page like every other.
+    expect(screen.getAllByText("Synthetic data only")).not.toHaveLength(0);
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("uses synthetic data only");
+    expect(await screen.findByText("generated-seed1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", {
+        name: "Generate a batch of synthetic subjects and documents",
+      }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Generate a batch" }));
+    expect(
+      screen.getByRole("heading", { name: "Generate a batch of synthetic subjects and documents" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the subjects of one batch, says so, and offers all subjects again", async () => {
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(apiPath("/api/v1/subjects"), ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("synthetic_batch_id"));
+        return HttpResponse.json(
+          page([subject({ display_label: "GEN-1-0001", purpose: "evaluation" })]),
+        );
+      }),
+      http.get(apiPath("/api/v1/synthetic/batches/b-1"), () =>
+        HttpResponse.json(syntheticBatch({ id: "b-1", label: "generated-seed1" })),
+      ),
+    );
+    renderAt("/subjects?batch=b-1");
+    expect(await screen.findByRole("link", { name: "GEN-1-0001" })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Showing the subjects of batch generated-seed1/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Show all subjects" })).toHaveAttribute(
+      "href",
+      "/subjects",
+    );
+    expect(asked).toContain("b-1");
+  });
+
+  it("offers an evaluation subject no upload, and says why", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/subjects/s-5"), () =>
+        HttpResponse.json(
+          subject({
+            id: "s-5",
+            display_label: "GEN-1-0001",
+            purpose: "evaluation",
+            synthetic_batch_id: "b-1",
+          }),
+        ),
+      ),
+      http.get(apiPath("/api/v1/documents"), () => HttpResponse.json(page([document()]))),
+    );
+    renderAt("/subjects/s-5");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "GEN-1-0001" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/belongs to an evaluation batch/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload document" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Upload a document" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Timeline" })).toBeInTheDocument();
   });
 
   it("offers no documents or upload for a subject that does not exist", async () => {

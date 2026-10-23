@@ -1,0 +1,15 @@
+.name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.label {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.more {
+  margin-top: var(--space-4);
+}

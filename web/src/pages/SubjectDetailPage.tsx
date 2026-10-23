@@ -15,6 +15,8 @@ export function SubjectDetailPage() {
   const { subjectId = "" } = useParams();
   const subject = useSubject(subjectId);
   const upload = useDisclosure();
+  // An evaluation subject keeps the documents its batch made; nothing else is attached to it.
+  const canUpload = subject.isSuccess && subject.data.purpose !== "evaluation";
   return (
     <>
       <PageHeader
@@ -27,9 +29,11 @@ export function SubjectDetailPage() {
                 <PulseIcon />
                 {t("subjects.detail.timeline")}
               </Link>
-              <Button variant="primary" icon={<UploadIcon />} {...upload.buttonProps}>
-                {t("upload.action")}
-              </Button>
+              {canUpload ? (
+                <Button variant="primary" icon={<UploadIcon />} {...upload.buttonProps}>
+                  {t("upload.action")}
+                </Button>
+              ) : null}
             </>
           ) : undefined
         }
@@ -38,9 +42,11 @@ export function SubjectDetailPage() {
         <SubjectSummary subjectId={subjectId} />
         {subject.isSuccess ? (
           <>
-            <div {...upload.panelProps} className={styles.panel}>
-              <UploadDocumentForm subjectId={subjectId} />
-            </div>
+            {canUpload ? (
+              <div {...upload.panelProps} className={styles.panel}>
+                <UploadDocumentForm subjectId={subjectId} />
+              </div>
+            ) : null}
             <section aria-labelledby="subject-documents" className={styles.section}>
               <h2 id="subject-documents">{t("subjects.detail.documents")}</h2>
               <DocumentList filters={{ subjectId }} showSubject={false} />

@@ -90,4 +90,43 @@ describe("SubjectList", () => {
     expect(cursors).toEqual([null, "next-page"]);
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
+
+  it("marks an evaluation subject, which only a batch's own list shows", async () => {
+    server.use(
+      http.get(ENDPOINT, () =>
+        HttpResponse.json(
+          page([
+            subject({
+              id: "s-2",
+              display_label: "GEN-1-0001",
+              purpose: "evaluation",
+              synthetic_batch_id: "b-1",
+            }),
+            subject({ id: "s-1", display_label: "SYN-0001" }),
+          ]),
+        ),
+      ),
+    );
+    renderWithProviders(<SubjectList batchId="b-1" />);
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("GEN-1-0001");
+    expect(rows[0]).toHaveTextContent("Evaluation subject");
+    expect(rows[1]).not.toHaveTextContent("Evaluation subject");
+  });
+
+  it("asks only for the batch's subjects when given a batch, and for none by default", async () => {
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(ENDPOINT, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("synthetic_batch_id"));
+        return HttpResponse.json(page([subject()]));
+      }),
+    );
+    const first = renderWithProviders(<SubjectList />);
+    await screen.findByRole("link", { name: "SYN-0001" });
+    first.unmount();
+    renderWithProviders(<SubjectList batchId="b-7" />);
+    await screen.findByRole("link", { name: "SYN-0001" });
+    expect(asked).toEqual([null, "b-7"]);
+  });
 });

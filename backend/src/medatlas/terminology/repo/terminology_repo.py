@@ -303,6 +303,7 @@ _REVIEW_SELECT = f"""
     SELECT mapping_row.*,
            v.id AS version_id, v.document_id, v.original_filename AS file_name,
            d.document_type, subject.display_label AS subject_label,
+           subject.purpose AS subject_purpose,
            pv.name AS prompt_name, pv.version AS prompt_version
     FROM ({_MAPPING_SELECT}) AS mapping_row
     JOIN document_version AS v ON v.id = mapping_row.document_version_id
@@ -397,10 +398,14 @@ def list_for_review(
     *,
     state: str,
     field: str | None,
+    purpose: str,
     limit: int,
     after: tuple[int, Any, UUID] | None,
 ) -> list[dict[str, Any]]:
     """Mappings in one state with the document each is from.
+
+    `purpose` is the purpose of the subject the facts are about (`research`, `evaluation`) or
+    `all`: evaluation subjects are kept out of the usual queue (ADR-0023, D2).
 
     The `unverified` queue puts what a model suggested first (priority 0), then what a synonym
     matched (1), then what matched a concept's own display text (2): the order follows how much
@@ -420,6 +425,7 @@ def list_for_review(
                 FROM ({_REVIEW_SELECT}) AS review_row
                 WHERE review_row.verification_state = %(state)s
                   AND (%(field)s::text IS NULL OR review_row.field = %(field)s::text)
+                  AND (%(purpose)s::text = 'all' OR review_row.subject_purpose = %(purpose)s::text)
             ) AS q
             WHERE %(has_after)s = false
                OR (q.priority, q.created_at, q.id)
@@ -430,6 +436,7 @@ def list_for_review(
             {
                 "state": state,
                 "field": field,
+                "purpose": purpose,
                 "limit": limit,
                 "has_after": after is not None,
                 "priority": after[0] if after else None,

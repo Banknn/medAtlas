@@ -60,6 +60,15 @@ def create_assignment(
                     "subject_unchanged", "The document already has this subject", status_code=409
                 )
             previous_subject_id = state.subject_id
+            # A document of a generated evaluation batch stays with the subject that batch made.
+            if previous_subject_id is not None:
+                previous = subject_service.ensure_exists(conn, previous_subject_id)
+                if previous.purpose == "evaluation":
+                    raise AppError(
+                        "evaluation_subject",
+                        "A document of an evaluation subject cannot be moved to another subject",
+                        status_code=409,
+                    )
             # Reassignment is allowed only while no subject-attributed derived data exists for the
             # document (no facts, chunks, embeddings, interpretations, or evidence links; DATA-MODEL
             # 3.2a). Facts exist since M5a; every later milestone that introduces another kind of
@@ -73,7 +82,9 @@ def create_assignment(
                     status_code=409,
                 )
 
-        subject_service.ensure_exists(conn, subject_id)
+        subject_service.ensure_assignable(
+            conn, subject_id, synthetic_batch_id=document_repo.batch_of(conn, document_id)
+        )
         assignment = assignment_repo.insert(
             conn,
             document_id=document_id,

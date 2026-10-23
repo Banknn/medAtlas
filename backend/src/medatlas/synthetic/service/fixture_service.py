@@ -65,7 +65,7 @@ def load_fixture_set(
     with db.transaction() as conn:
         existing = synthetic_batch_repo.get_by_label(conn, manifest.label)
         if existing is not None:
-            return LoadResult(batch=existing, loaded=False, subjects=0, documents=0)
+            return LoadResult(batch=existing.batch, loaded=False, subjects=0, documents=0)
         batch = synthetic_batch_repo.insert(conn, label=manifest.label, source="hand_authored")
 
     subject_ids: dict[str, UUID] = {}

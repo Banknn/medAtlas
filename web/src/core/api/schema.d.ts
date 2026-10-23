@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List documents, newest first */
+        /**
+         * List documents, newest first
+         * @description The documents of research subjects, and those with no subject, unless `purpose` says otherwise. Naming a subject lists that subject's documents, whatever its purpose.
+         */
         get: operations["listDocuments"];
         put?: never;
         /** Upload a document (its first version); the subject is optional */
@@ -72,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Add new bytes to a document as its next version
-         * @description Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200, with the document date it already has (a version is immutable, so a date sent now is not applied).
+         * @description Returns 201 with the new version. If the document already has these exact bytes, nothing is stored and the existing version is returned with 200, with the document date it already has (a version is immutable, so a date sent now is not applied). A document of an evaluation subject never gets another version, whatever the bytes: `409` `evaluation_document_immutable`.
          */
         post: operations["uploadDocumentVersion"];
         delete?: never;
@@ -533,7 +536,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List subjects, newest first */
+        /**
+         * List subjects, newest first
+         * @description Research subjects unless `purpose` says otherwise. Naming a generated batch lists that batch's subjects, whatever their purpose.
+         */
         get: operations["listSubjects"];
         put?: never;
         /** Create a synthetic subject */
@@ -573,6 +579,47 @@ export interface paths {
          * @description Every fact of the subject that matches the filters, dated facts first in time order and then the facts with no place on the line, each saying why (`not_stated`: the document gives no time; `unresolved`: it gives words that could not be placed; `not_read`: this kind of fact, a condition, is not read for a time). A dated fact carries the precision of its date: a year is a whole year, never a made-up day. Facts a reviewer rejected are left out unless `verification_state` names `rejected`. A date range keeps the dated facts whose stated period overlaps it (a period with no stated end is treated as continuing after its start, because the document does not say it ended) and does not apply to undated facts. The order says when documents state things happened. It says nothing about cause, and nothing about care.
          */
         get: operations["getSubjectTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/synthetic/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List synthetic batches, newest first
+         * @description Every batch, hand-authored or generated, with how much of it exists.
+         */
+        get: operations["listSyntheticBatches"];
+        put?: never;
+        /**
+         * Generate a batch of synthetic subjects and documents
+         * @description Makes up to 25 invented subjects with invented documents, deterministically: the same seed and settings always make the same batch, so asking again adds nothing (`200`) unless an earlier request stopped part-way, in which case it finishes the batch. A new batch answers `201`. Subjects of an `evaluation` batch are kept out of the usual lists. The documents say they are synthetic; none is a real record.
+         */
+        post: operations["createSyntheticBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/synthetic/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one synthetic batch */
+        get: operations["getSyntheticBatch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -873,6 +920,32 @@ export interface components {
             display_label: string;
             /** Recorded Sex */
             recorded_sex?: ("female" | "male" | "other" | "unknown") | null;
+        };
+        /**
+         * CreateSyntheticBatchRequest
+         * @description What a person asks the generator for. The same request always makes the same batch.
+         */
+        CreateSyntheticBatchRequest: {
+            /** Documents Per Subject */
+            documents_per_subject: number;
+            /**
+             * Noise Level
+             * @description 0 is clean; 3 has the most abbreviations, negation, and layout noise
+             */
+            noise_level: number;
+            /**
+             * Purpose
+             * @description `evaluation` makes subjects kept out of the usual lists; `research` makes demo subjects
+             * @enum {string}
+             */
+            purpose: "research" | "evaluation";
+            /**
+             * Seed
+             * @description Same seed, same set, byte for byte
+             */
+            seed: number;
+            /** Subjects */
+            subjects: number;
         };
         /**
          * DecisionRequest
@@ -2278,13 +2351,74 @@ export interface components {
             is_synthetic: boolean;
             /**
              * Purpose
-             * @constant
+             * @enum {string}
              */
-            purpose: "research";
+            purpose: "research" | "evaluation";
             /** Recorded Sex */
             recorded_sex: ("female" | "male" | "other" | "unknown") | null;
             /** Synthetic Batch Id */
             synthetic_batch_id: string | null;
+        };
+        /** SyntheticBatchPageResponse */
+        SyntheticBatchPageResponse: {
+            /** Items */
+            items: components["schemas"]["SyntheticBatchResponse"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** SyntheticBatchResponse */
+        SyntheticBatchResponse: {
+            /**
+             * Complete
+             * @description False when a load stopped before every subject was made
+             */
+            complete: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dataset Hash */
+            dataset_hash: string | null;
+            /**
+             * Documents
+             * @description Documents that exist for this batch
+             */
+            documents: number;
+            /** Documents Per Subject */
+            documents_per_subject: number | null;
+            /** Generator */
+            generator: string | null;
+            /** Generator Version */
+            generator_version: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Noise Level */
+            noise_level: number | null;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "research" | "evaluation";
+            /** Seed */
+            seed: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "hand_authored" | "generated";
+            /** Subject Count */
+            subject_count: number | null;
+            /**
+             * Subjects
+             * @description Subjects that exist for this batch
+             */
+            subjects: number;
         };
         /** SystemRefResponse */
         SystemRefResponse: {
@@ -2460,6 +2594,8 @@ export interface operations {
             query?: {
                 subject_id?: string | null;
                 subject_state?: ("unassigned" | "assigned") | null;
+                /** @description Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`. */
+                purpose?: "research" | "evaluation" | "all";
                 limit?: number;
                 cursor?: string | null;
             };
@@ -2513,6 +2649,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2766,6 +2911,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3703,6 +3857,8 @@ export interface operations {
                 state?: "unverified" | "verified" | "corrected" | "rejected";
                 /** @description Only facts of this type */
                 fact_type?: ("condition" | "observation" | "medication_statement" | "procedure" | "event") | null;
+                /** @description Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`. */
+                purpose?: "research" | "evaluation" | "all";
                 limit?: number;
                 cursor?: string | null;
             };
@@ -3779,6 +3935,8 @@ export interface operations {
                 state?: "unverified" | "verified" | "rejected";
                 /** @description Only mappings of this wording */
                 field?: ("condition_text" | "observation_name" | "observation_unit" | "medication_substance") | null;
+                /** @description Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`. */
+                purpose?: "research" | "evaluation" | "all";
                 limit?: number;
                 cursor?: string | null;
             };
@@ -3853,6 +4011,10 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                /** @description Whose records to list: `research` (the default), `evaluation` (the subjects made to measure a pipeline against), or `all`. */
+                purpose?: "research" | "evaluation" | "all";
+                /** @description Only the subjects of this generated batch */
+                synthetic_batch_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -3981,6 +4143,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSyntheticBatches: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticBatchPageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createSyntheticBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSyntheticBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticBatchResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSyntheticBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticBatchResponse"];
                 };
             };
             /** @description Not Found */
