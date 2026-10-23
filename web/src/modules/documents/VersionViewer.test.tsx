@@ -1,3 +1,4 @@
+import { defaultScheduler, notifyManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -610,6 +611,60 @@ describe("VersionViewer: opened from a search result", () => {
 
     expect(await screen.findByText("Review in a month.")).toBeInTheDocument();
     expect(fake.segmentRequests).toHaveLength(3);
+    expect(screen.queryByText("Found by your search")).not.toBeInTheDocument();
+  });
+
+  it.each([0, 5, 60, 200])(
+    "reads on to the segment whatever the screen is told, and when: %i ms after a change",
+    async (delay) => {
+      // React Query tells the screen about a change a moment after it happens. When a page comes back
+      // inside that moment, the screen never sees "loading the next page" at all, only the new page, so
+      // reading on has to follow the pages that have arrived, not a loading state that may never be seen.
+      notifyManager.setScheduler((callback) =>
+        delay === 0 ? queueMicrotask(callback) : void setTimeout(callback, delay),
+      );
+      try {
+        const fake = serve({ runs: [processingRun()], segments: { "r-1": OUTLINE }, pageSize: 2 });
+        renderViewer(`${ROUTE}?segment=${encodeURIComponent("s1/s1/p1")}`);
+
+        const target = (await screen.findByText("Review in a month.", {}, { timeout: 4000 }))
+          .parentElement as HTMLElement;
+        await waitFor(() => expect(target).toHaveFocus());
+        expect(within(target).getByText("Found by your search")).toBeInTheDocument();
+        // Each page was asked for once: the first, then after it 2, then after it 4.
+        expect(fake.segmentRequests.map((params) => params.get("cursor"))).toEqual([
+          null,
+          "2",
+          "4",
+        ]);
+      } finally {
+        notifyManager.setScheduler(defaultScheduler);
+      }
+    },
+  );
+
+  it("asks once for a page that cannot be loaded, and does not loop on it", async () => {
+    serve({ runs: [processingRun()], segments: { "r-1": OUTLINE }, pageSize: 2 });
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/segments`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        if (cursor !== null)
+          return HttpResponse.json(problem(500, "internal_error"), { status: 500 });
+        return HttpResponse.json({
+          parse_run: processingRun(),
+          items: OUTLINE.slice(0, 2),
+          next_cursor: "2",
+        });
+      }),
+    );
+    renderViewer(`${ROUTE}?segment=${encodeURIComponent("s1/s1/p1")}`);
+
+    await waitFor(() => expect(cursors).toEqual([null, "2"]));
+    // Time enough for a loop to show itself: a request a few milliseconds apart, without end.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(cursors).toEqual([null, "2"]);
     expect(screen.queryByText("Found by your search")).not.toBeInTheDocument();
   });
 

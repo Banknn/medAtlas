@@ -41,7 +41,10 @@ def search(
     A date range keeps a version whose recorded document date's period overlaps it, and never
     removes a version that has no document date: it is neither inside nor outside a range, and
     hiding it without saying so would be a silent loss (the same rule as the timeline's). The order
-    is by score, then by where the passage is, so the same data always gives the same order.
+    is by score, then by where the passage is, then by the hash of the document's bytes (the same on
+    every machine), and last by the chunk's id, so that no two passages tie: documents loaded
+    together share a `created_at`, and without a last key the database returns passages that tie in
+    whatever order its plan meets them, which is not the same data giving the same order.
     """
     return list(
         conn.execute(
@@ -74,7 +77,8 @@ def search(
               AND (v.document_date IS NULL
                    OR ((%(date_from)s::date IS NULL OR {_PERIOD_END} >= %(date_from)s::date)
                        AND (%(date_to)s::date IS NULL OR v.document_date <= %(date_to)s::date)))
-            ORDER BY score DESC, d.created_at, v.version_number, s.ordinal, c.start_offset
+            ORDER BY score DESC, d.created_at, v.version_number, s.ordinal, c.start_offset,
+                     v.content_hash, c.id
             LIMIT %(limit)s
             """,  # noqa: S608  (constant configuration and date expression, values are bound parameters)
             {

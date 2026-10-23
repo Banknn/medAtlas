@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/Button";
@@ -49,12 +49,20 @@ export function VersionViewer({
   const back = { to: `/documents/${documentId}`, label: t("viewer.back") };
   const focusPath = params.get(SEGMENT_PARAM) ?? undefined;
   const loaded = segments.data?.pages.flatMap((page) => page.items) ?? [];
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = segments;
+  const { hasNextPage, fetchNextPage } = segments;
   const missing = focusPath !== undefined && !loaded.some((segment) => segment.path === focusPath);
   // The passage a link names may be on a later page of the text: read on until it is on the page.
+  // Reading on follows the pages that have arrived and asks once for the next one after each, so it
+  // does not depend on seeing the screen's "loading the next page" state (a response can come back
+  // before that state is ever shown), and a page that fails to load is not asked for again in a loop:
+  // what the page then offers (Try again) is the person's to press.
+  const readOn = `${chosen ?? ""}|${state.latestSucceeded?.id ?? ""}|${focusPath ?? ""}|${segments.data?.pages.length ?? 0}`;
+  const askedFor = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (missing && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [missing, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (!missing || !hasNextPage || askedFor.current === readOn) return;
+    askedFor.current = readOn;
+    void fetchNextPage();
+  }, [missing, hasNextPage, readOn, fetchNextPage]);
 
   if (version.isPending) {
     return (
