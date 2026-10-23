@@ -725,3 +725,67 @@ export function integrityReport(
     ...overrides,
   };
 }
+
+// --- keyword search (M11) -----------------------------------------------------------------------
+
+/** The document version a search hit is in. */
+export function searchDocument(overrides: Partial<Schemas["SearchDocumentResponse"]> = {}) {
+  return {
+    document_id: "d-1",
+    version_id: "v-1",
+    version_number: 1,
+    file_name: "discharge-summary.txt",
+    document_type: "discharge_summary",
+    document_date: null,
+    ...overrides,
+  } satisfies Schemas["SearchDocumentResponse"];
+}
+
+/** A passage that contains the words searched for, with its matched words marked as ranges. */
+export function passageHit(overrides: Partial<Schemas["PassageHitResponse"]> = {}) {
+  return {
+    chunk_id: "c-1",
+    method: "keyword" as const,
+    score: 0.42,
+    text: "Admitted with chest pain on exertion.",
+    highlights: [{ start: 14, end: 24 }],
+    matched_terms: ["chest", "pain"],
+    segment_id: "seg-1",
+    segment_path: "s1/p2",
+    segment_ordinal: 2,
+    start_offset: 0,
+    end_offset: 37,
+    document: searchDocument(),
+    ...overrides,
+  } satisfies Schemas["PassageHitResponse"];
+}
+
+/** A fact that contains the words searched for; its own state and attributes come with it. */
+export function factHit(overrides: Partial<Schemas["FactHitResponse"]> = {}) {
+  return {
+    method: "keyword" as const,
+    score: 0.3,
+    fact: fact(),
+    matched_fields: [
+      { field: "condition_text" as const, text: "type 2 diabetes mellitus", highlights: [] },
+    ],
+    matched_terms: ["diabetes"],
+    document: searchDocument(),
+    ...overrides,
+  } satisfies Schemas["FactHitResponse"];
+}
+
+/** What a search answers with: the two lists, never merged. */
+export function searchResults(
+  passages: Schemas["PassageHitResponse"][] = [],
+  facts: Schemas["FactHitResponse"][] = [],
+  overrides: { passagesTotal?: number; factsTotal?: number } = {},
+) {
+  const passagesTotal = overrides.passagesTotal ?? passages.length;
+  const factsTotal = overrides.factsTotal ?? facts.length;
+  return {
+    subject_id: "s-1",
+    passages: { items: passages, total: passagesTotal, truncated: passagesTotal > passages.length },
+    facts: { items: facts, total: factsTotal, truncated: factsTotal > facts.length },
+  } satisfies Schemas["SearchResponse"];
+}

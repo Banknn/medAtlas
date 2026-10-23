@@ -51,6 +51,8 @@ from medatlas.extraction.type.golden import (
     GoldenFile,
     GoldenFileError,
     GoldenReport,
+    KeyedItem,
+    Kind,
     KindScore,
     KindTotals,
 )
@@ -262,6 +264,35 @@ def _read_key(document: GoldenDocument, segments: list[Segment]) -> _Key:
         )
         _check_time(event.item.time, document, anchor)
     return _Key(conditions, observations, medications, procedures, events)
+
+
+def keyed_items(document: GoldenDocument) -> list[KeyedItem]:
+    """Every statement the key of a note lists, with the words that name it and where its quote is.
+
+    The key is read as the evaluation reads it (the real parser, the quote found exactly once), so
+    an unsound key raises `GoldenFileError`. Only the kinds the note annotates have items.
+    """
+    key = _read_key(document, _segments_of(document))
+    items: list[KeyedItem] = []
+
+    def add(kind: Kind, wants: Sequence[_Want[Any]], words: Callable[[Any], str]) -> None:
+        for want in wants:
+            items.append(
+                KeyedItem(
+                    kind=kind,
+                    words=words(want.item),
+                    segment_path=want.segment.path,
+                    start=want.where.start,
+                    end=want.where.end,
+                )
+            )
+
+    add("conditions", key.conditions, lambda item: item.condition)
+    add("observations", key.observations, lambda item: item.name)
+    add("medications", key.medications, lambda item: item.substance)
+    add("procedures", key.procedures, lambda item: item.procedure)
+    add("events", key.events, lambda item: item.event)
+    return items
 
 
 # --- matching and scoring -----------------------------------------------------------------------

@@ -495,6 +495,22 @@ def _entry(row: dict[str, Any], evidence: list[FactEvidence]) -> ReviewEntry:
     )
 
 
+def entries_for_ids(conn: Connection, fact_ids: Sequence[UUID]) -> list[ReviewEntry]:
+    """These facts, in the order given, each exactly as the review and the timeline read it.
+
+    Another module that finds facts by its own means (search) asks here for them, so that a fact
+    it shows is assembled by this module and carries its state, certainty, assertion attributes,
+    producer, and evidence. An id with no fact is left out; the caller got its ids from facts.
+    """
+    if not fact_ids:
+        return []
+    rows = {row["id"]: row for row in fact_repo.list_by_ids(conn, fact_ids)}
+    evidence_by_fact: dict[UUID, list[FactEvidence]] = defaultdict(list)
+    for evidence in fact_repo.evidence_rows(conn, list(rows), version_id=None):
+        evidence_by_fact[evidence["fact_id"]].append(fact_repo.to_evidence(evidence))
+    return [_entry(rows[i], evidence_by_fact.get(i, [])) for i in fact_ids if i in rows]
+
+
 def get_for_review(db: Database, fact_id: UUID) -> ReviewEntry:
     """One fact in any state, with the document it is from and why it may need a closer look."""
     with db.transaction() as conn:

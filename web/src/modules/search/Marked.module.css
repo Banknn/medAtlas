@@ -1,0 +1,12 @@
+/* The words that matched. The marker-pen yellow is reserved for "synthetic data only", so a match is
+   marked in the accent ink, with an underline too so it does not rely on colour. */
+.mark {
+  padding-inline: 0.125rem;
+  border-radius: 0.125rem;
+  color: var(--color-text);
+  background: var(--color-accent-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}

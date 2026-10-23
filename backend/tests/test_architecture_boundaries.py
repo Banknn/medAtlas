@@ -328,3 +328,61 @@ def test_the_pipeline_does_not_import_the_generator_or_its_answer_key_reader() -
     """`extraction` produces facts; it must not reach into synthetic data or evaluation."""
     assert "synthetic" not in _modules_imported_by("extraction")
     assert "evaluation" not in _modules_imported_by("extraction")
+    assert "search" not in _modules_imported_by("extraction")
+
+
+def test_search_reads_documents_facts_and_subjects_and_depends_on_no_other() -> None:
+    """Search is chunks of documents and a read of facts (ADR-0024). It reads parses through
+    `document`, finds facts through `fact`, asks `subject` whether a subject exists, and queues and
+    runs its stage through `processing`. It knows nothing of answer keys: the retrieval evaluation
+    that reads one is in `evaluation`, which calls search.
+    """
+    assert set(_modules_imported_by("search")) <= {
+        "document",
+        "fact",
+        "subject",
+        "processing",
+        "platform",
+    }
+
+
+def test_the_retrieval_evaluation_reads_the_key_and_calls_search_and_nothing_more() -> None:
+    """The evaluation is the one place that reads an answer key (ADR-0023); it runs the pipeline
+    through `search`'s services and takes the key's shape and reader from `extraction`."""
+    assert set(_modules_imported_by("evaluation")) <= {
+        "ai",
+        "extraction",
+        "search",
+        "fact",
+        "platform",
+    }
+
+
+def test_no_module_but_evaluation_depends_on_search() -> None:
+    """Documents and facts do not know who finds them (ARCHITECTURE section 3.3), and `document`
+    asks `processing`, not `search`, whether a version has been chunked, so there is no cycle. The
+    evaluation runs search to measure it."""
+    violations = []
+    for module_dir in sorted(
+        p
+        for p in PACKAGE.iterdir()
+        if p.is_dir() and p.name not in {"search", "evaluation", "__pycache__"}
+    ):
+        if "search" in _modules_imported_by(module_dir.name):
+            violations.append(module_dir.name)
+    assert not violations, violations
+
+
+def test_search_writes_one_table_and_only_its_own() -> None:
+    """The module owns `text_chunk` (DATA-MODEL 3.16) and writes nothing else: it finds facts and
+    never changes one."""
+    writes = re.compile(
+        r"\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|ALTER\s+TABLE)\s+(\w+)",
+        re.IGNORECASE,
+    )
+    tables = {
+        match.group(2).lower()
+        for path in sorted((PACKAGE / "search").rglob("*.py"))
+        for match in writes.finditer(path.read_text())
+    }
+    assert tables <= {"text_chunk"}, tables

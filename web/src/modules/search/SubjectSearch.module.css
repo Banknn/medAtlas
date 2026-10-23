@@ -1,0 +1,21 @@
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.form {
+  max-inline-size: var(--reading-width);
+}
+
+/* The words and the button on one line where there is room, and stacked where there is not. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.row input {
+  flex: 1 1 16rem;
+  min-block-size: 2.5rem;
+}

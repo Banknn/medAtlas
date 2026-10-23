@@ -340,11 +340,14 @@ a status comes with its words, and a time's quote and date words are in the note
 
 - Chunks are produced deterministically from segments and keep a mapping to segment offsets, so every
   retrieved chunk resolves to `source_span`s.
+  **Built in M11** ([ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24): a chunk is a piece of one segment's text (at most 2,000 characters, cut at a line break, a sentence end, or a space), with its
+  offsets in characters, made by the deterministic `chunk` stage (no model) and enforced by the database to be exactly the segment's text at those offsets.
 - Embeddings come from the provider interface's `embed`. The model id and version are stored per vector;
   changing models creates a new embedding set and triggers re-evaluation. Embeddings are derived,
   rebuildable data and are as sensitive as the text they encode.
 - Vector storage and index technology is an ADR (default proposal: PostgreSQL with a vector extension,
   to keep one inspectable store).
+- **Not built (M12):** embeddings, vector storage, and everything in this section that depends on them. M11 builds the chunks and the keyword branch only.
 
 ### 8.2 Retrieval
 
@@ -362,6 +365,12 @@ results are explainable ("matched because: keyword X; semantic similarity 0.8").
 Facts used as evidence follow the default-view rule (DATA-MODEL §4.4): `rejected` facts are excluded,
 and `unverified`, `hedged`, and `inferred` facts are passed to the model with their state so the answer
 can say so.
+
+**Built in M11 (keyword retrieval only; no model is involved).** `GET /subjects/{id}/search` is the full-text branch above for one subject, with the filters (document type, fact state, date). It returns two lists
+that are never merged: **passages** (chunks, each with its segment, offsets, and version) and **facts** (matched on the current revision's typed words only, each with its state, certainty, and polarity), each hit with its
+`method` (`keyword`), its `score` (`ts_rank_cd`), the words that matched, and highlight ranges of the text. There is no query analysis, no rewrite, no fusion, and no reranker. The retrieval baseline (EVALUATION.md,
+*Retrieval baseline*) is measured on queries made from the M10 answer keys; M12's semantic and hybrid retrieval are to be compared on the same queries. The keyword branch searches the words of a fact, not its evidence quote:
+the quote is a passage and is found as one.
 
 ### 8.3 Grounded answering
 

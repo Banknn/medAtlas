@@ -45,6 +45,8 @@ const problemKeys = {
   generation_failed: "errors.problem.generation_failed",
   dataset_changed: "errors.problem.dataset_changed",
   batch_not_found: "errors.problem.batch_not_found",
+  invalid_query: "errors.problem.invalid_query",
+  document_has_chunks: "errors.problem.document_has_chunks",
 } as const;
 
 function isKnownCode(code: string): code is keyof typeof problemKeys {

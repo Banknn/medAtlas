@@ -92,16 +92,25 @@ def get_version_source(db: Database, version_id: UUID) -> VersionSource:
     )
 
 
-def read_parse_segments(db: Database, parse_run_id: UUID) -> list[Segment]:
-    """Every segment of one parse, in reading order. A parse is immutable, so this is stable."""
+def read_parse_segments_in(conn: Connection, parse_run_id: UUID) -> list[Segment]:
+    """Every segment of one parse, in reading order, inside a transaction the caller opened.
+
+    A stage that reads its input and writes its output in the worker's one transaction (the
+    `chunk` stage) uses this. A parse is immutable, so the answer is stable.
+    """
     segments: list[Segment] = []
     after = 0
+    while True:
+        page = segment_repo.list_page(
+            conn, parse_run_id=parse_run_id, after_ordinal=after, limit=_PAGE
+        )
+        segments.extend(page)
+        if len(page) < _PAGE:
+            return segments
+        after = page[-1].ordinal
+
+
+def read_parse_segments(db: Database, parse_run_id: UUID) -> list[Segment]:
+    """Every segment of one parse, in reading order. A parse is immutable, so this is stable."""
     with db.transaction() as conn:
-        while True:
-            page = segment_repo.list_page(
-                conn, parse_run_id=parse_run_id, after_ordinal=after, limit=_PAGE
-            )
-            segments.extend(page)
-            if len(page) < _PAGE:
-                return segments
-            after = page[-1].ordinal
+        return read_parse_segments_in(conn, parse_run_id)

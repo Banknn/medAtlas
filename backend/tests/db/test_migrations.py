@@ -66,6 +66,7 @@ def test_migrations_create_only_the_tables_the_milestones_so_far_need(
         "concept_mapping",  # M7
         "fact_procedure",  # M8
         "fact_event",  # M8
+        "text_chunk",  # M11
     }
     assert ledger == {"_yoyo_migration", "_yoyo_log", "_yoyo_version", "yoyo_lock"}
 

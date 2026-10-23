@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from medatlas.platform.db import Connection, Database
 
-RunStage = Literal["parse", "extract", "normalize"]
+RunStage = Literal["parse", "extract", "normalize", "chunk"]
 RunStatus = Literal["queued", "running", "succeeded", "failed"]
 # The whole stored error. A closed set, so no document text can end up in a run record.
 RunErrorCode = Literal[

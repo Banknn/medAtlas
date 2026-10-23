@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M10
+Last updated for milestone: M11
 
 <!--
 Maintainer notes (not shown to readers):
@@ -23,8 +23,8 @@ conditions, measurements, medication statements, procedures, and events a versio
 the last four is said to apply, lets a person review what the model found: verify it, correct it,
 reject it, or reopen an earlier decision, can match the words of those facts to concepts of a coding system, which
 a person then verifies or rejects, shows a subject's facts along time in a **Timeline**, shows where any fact came from (**Where this fact came from**),
-checks that the evidence records are intact (**Data health**), and can generate invented subjects and documents from a seed, with a known answer key
-(**Synthetic data**).
+checks that the evidence records are intact (**Data health**), can generate invented subjects and documents from a seed, with a known answer key
+(**Synthetic data**), and can find the words of one subject's documents and facts (**Search**).
 
 - The only medical information it extracts is a list of facts a model says a document mentions: conditions,
   observations (a measurement or finding with a value, such as a laboratory result), medication
@@ -69,6 +69,7 @@ What you can do today:
 - Match the words of the facts to concepts ([Match terms to concepts](#match-terms-to-concepts)), check each match against the
   document ([Review mappings](#review-mappings)), and look the concepts up ([Look up a concept](#look-up-a-concept)).
 - Generate batches of invented subjects and documents from a seed ([Generate synthetic data](#generate-synthetic-data)).
+- Prepare a parsed version for search ([Prepare a version for search](#prepare-a-version-for-search)) and search a subject's documents and facts for words ([Search a subject](#search-a-subject)).
 
 ## Synthetic data only
 
@@ -219,12 +220,12 @@ An **evaluation** batch makes subjects for measuring a pipeline against a known 
 - **Subjects**, **Documents**, **Review**, and **Mapping review** show research subjects' records only. A batch made for **Research: shown beside your own subjects** appears in them as any subject does.
 - **View its subjects** opens **Subjects** with **Showing the subjects of batch generated-template-v1-seed7-3x2-noise2-evaluation.** and **Show all subjects** (which returns to the usual list). Each evaluation
   subject is marked **Evaluation subject**.
-- An evaluation subject's page is like any subject's, with its documents, its **Timeline**, and a note: **This subject belongs to an evaluation batch. Its documents were generated with it and cannot be moved to another
+- An evaluation subject's page is like any subject's, with its documents, its **Timeline**, its **Search**, and a note: **This subject belongs to an evaluation batch. Its documents were generated with it and cannot be moved to another
   subject, and no other document can be uploaded for it.** There is no **Upload document** button. A document of an evaluation subject cannot be reassigned, and a document cannot be assigned to one: **Documents are
   attached to an evaluation subject only by the generator that made it.** And **a document of an evaluation subject never gets a new version**, not even bytes it already has: its page says **This document belongs to
   an evaluation subject, so it cannot get a new version or be moved to another subject.** and offers no **New version** or **Subject assignment**; asked another way, MedAtlas answers **A document of an evaluation subject cannot get a new version.**
   The answer key of the batch describes the bytes it was made with, which is why they never change.
-- A fact, its **Where this fact came from** page, a subject's **Timeline**, and **Data health** are not filtered: **Data health** checks every record, generated or not.
+- A fact, its **Where this fact came from** page, a subject's **Timeline**, a subject's [**Search**](#search-a-subject), and **Data health** are not filtered: **Data health** checks every record, generated or not, and a search of an evaluation subject works like any other once you open the subject (it is always of that one subject).
 
 What generated documents are, and are not:
 
@@ -299,6 +300,7 @@ You will see:
 - **Documents** assigned to this subject, in the same list as the **Documents** page but without a subject
   column. If there are none, the page says **No documents yet**.
 - A **Timeline** button, which opens the subject's [timeline](#read-a-subjects-timeline).
+- A **Search** button, which opens a [search](#search-a-subject) of this subject's documents and facts.
 - An **Upload document** button. A document uploaded here belongs to this subject from the start, and no
   subject field is shown. An evaluation subject has none ([Evaluation subjects](#evaluation-subjects)) and shows a note instead.
 - **All subjects** returns to the list.
@@ -359,6 +361,42 @@ fact that sits where it does only because the document says so can be wrong: **V
 document, not that it is true. A time cannot be corrected (see [Review facts](#review-facts)); if a date is wrong, reject the fact.
 
 *Done when:* the facts you wanted are listed in order, each with its date or the reason it has none.
+
+### Search a subject
+
+*Start from:* **Search** on a subject's page, or **Search this subject** on a version you have prepared ([Prepare a version for search](#prepare-a-version-for-search)). **Back to SYN-0001** returns to the subject.
+
+**Search** finds words. It says: **Find the words of this subject’s documents and facts. A match means the words are there. It does not say that the thing is present or true, and each fact shows what its document says about it. Nothing here is advice.** A search is always inside the one subject you opened: there is no search across subjects and no search in the menu. A subject of an evaluation batch can be searched the same way once you open it ([Evaluation subjects](#evaluation-subjects)).
+
+You will see, from the top:
+
+- **Words to look for**, with the hint **Whole words, in any case, all present. Put words in quotes to keep them together, write “or” between words to allow either, and put a minus before a word to leave it out. There is no stemming and no synonym: HTN does not find hypertension.** Type some words and press **Search** (or the Enter key). A word counts only as a whole word: “pain” does not find “painful”, and a word you did not type is never added. At most 200 characters. The words are kept in the page's address, so you can bookmark a search or use the browser's back button. Before you search, the page says **Search this subject** and **Type some words above to look in this subject’s documents and facts.**
+- One row of filters, named **Narrow the search**. **Document types**: a box for each type of document; a checked type is searched, and at least one stays checked. **Facts**: **All except rejected** (the usual view), **Verified or corrected**, **Unverified**, **Rejected**, or **All**; it chooses which facts are listed, and passages are not affected by it. **From** and **To** keep the passages of versions whose document date overlaps those days, and the facts whose stated period does, and the page says so: **Keeps the passages of versions whose document date overlaps these days, and the facts whose stated period does. A period with no stated end is treated as continuing after its start, because the document does not say it ended. A version or a fact with no date is not removed.** **Clear filters** puts everything back. If the end date is before the start date, **The end date is before the start date, so the dates are not applied.**
+- A count, such as **1 passage · 1 fact**, and then two lists that are never merged:
+  - **In the documents**: pieces of the documents' own text, exactly as written, with the words that matched marked. Each says which file (**From discharge-summary.txt**), which version (**Version 1**), where in it (**Location p5**, the label of the part, as on the version page), and the version's document date when one was recorded (**Document date Mar 9, 2024**). **Open in the document** opens the version at that passage, which is marked **Found by your search** ([Read a version](#read-a-version)). **Why it matched** opens to **Found by keyword: whole words, no stemming.**, a **Score**, and the **Words matched**. The score only orders the passages of this one list; it is not a probability and not a measure of importance.
+  - **Facts**: what a model found in the documents, each with its state, shown as everywhere else (**Condition**, the words, what the document says about it such as **Affirmed · About the subject · Current** or **Negated**, **AI-extracted**, **Unverified**, the certainty), then **Matched in** and the part of the fact that matched (for example **Condition**, **What was measured**, **Medicine**), with the words marked, **Open the document**, **Review this fact**, and **Why it matched**. A fact is matched on its own current words only: not the words of its quote, its time, or a concept it was matched to, and not the words a reviewer corrected it from (those are in its history; see [See where a fact came from](#see-where-a-fact-came-from)). A fact that the document says is absent still matches the words of what it says is absent: read what it says about it.
+- If a list is cut, it says so: **Showing the first 20 of 57 passages. Narrow the search to see the rest.**
+
+What you see when there is nothing, or when something is wrong: **Searching…**; **The search could not be made. Try again.** with **Try again**; **Nothing found** with **No passage or fact has all of these words. Try fewer words, or check that the versions have been prepared for search.** (or, with filters on, **No passage or fact has all of these words with these filters. Change or clear the filters to see more.** and **Clear filters**); **Enter at least one word to look for. A phrase made only of exclusions or punctuation, or one over 200 characters, is not searched.**; and, in a list, **No passage has these words. Only versions that have been prepared for search are searched.** or **No fact has these words.** While a changed search loads, the previous results stay, dimmed, with **Updating the results…**.
+
+What search is not: it does not understand the words. It does not find a synonym or an abbreviation, a different ending, or a misspelling, and it does not say whether a finding is present, true, or relevant. It is not a diagnosis, a recommendation, or advice. A version's passages are searched only after it has been prepared; its facts are searched once extracted ([Current limitations](#current-limitations) lists what else it does not do).
+
+*Done when:* the passages and facts you wanted are listed, each with where it is and why it matched.
+
+### Prepare a version for search
+
+*Start from:* an open version ([Read a version](#read-a-version)), in the panel named **Search**, below **Terms matched to concepts** and above **Text**.
+
+Preparing splits the version's parsed text into passages that a search can find: **Preparing a version splits its parsed text into passages that a search can find. It changes nothing in the document and calls no model.** It runs in the background, in the same separate worker that parses, and it needs two things first: a parse (**Parse this version first. Search reads the parsed text.**) and a subject for the document (**Assign this document to a subject first. A search is always inside one subject.** with **Go to the document to assign a subject**). Until both exist, the button is off.
+
+1. Press **Prepare for search**. The status becomes **Waiting for the worker** (with **A background worker picks this up. If the status does not change, the worker may not be running.**), then **Preparing…**, then **Prepared for search**, with the time it finished. The page checks every few seconds and stops when it is done.
+2. Press **Search this subject** to search the subject.
+
+If it fails, the status is **Preparing failed** with a line that says why in words, and the button is **Try preparing again**; **Attempt 2** shows it is a retry. **Prepare again** repeats it for the same parse; nothing changes, and **This version is already prepared for search. Nothing changed.** says so.
+
+**Once a version is prepared, this document’s subject can no longer be changed.** The panel says so before you prepare. Reassigning a prepared document is refused with **This document has been prepared for search, so its subject can no longer be changed.** If a document was assigned wrongly after it was prepared, upload the file again as a new document under the right subject, as with extracted facts. Preparing a version never changes the document, its facts, or any decision.
+
+*Done when:* the panel says **Prepared for search** and a search of the subject finds words of the version.
 
 ## Documents
 
@@ -512,7 +550,8 @@ You will see:
 - **Parsing**: where the latest parse of this version stands, with the one button that fits
   (see [Parse a version](#parse-a-version)).
 - **Extraction** and **Facts found**, between the parsing status and the text
-  (see [Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found)).
+  (see [Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found)), and **Search**, the preparation of the version for search
+  (see [Prepare a version for search](#prepare-a-version-for-search)).
 - **Text**: the version's text as sections and paragraphs, once it has been parsed. A line such as **Parsed with
   markdown 1, finished Oct 13, 2026, 1:48:09 AM GMT+7.** says which parser produced it and when.
 - **Parse history**, on the right (below the text on a phone). See
@@ -528,6 +567,9 @@ How the text is shown:
 - The text is exactly what the file says. Markdown is not rendered, so `**bold**` appears as typed. Lines break
   where the file broke them, and nothing is added, corrected, or interpreted.
 - A long document is loaded in pages: press **Load more**.
+- When you arrive from **Open in the document** in a [search](#search-a-subject), the passage you were sent to is brought into view, ruled off
+  at its side, and labelled **Found by your search**. If it is far down a long document, the page loads the further pages until it reaches it. It marks the
+  passage's whole part, not the words, and if that part is not in the text shown, nothing is marked.
 
 What you see when there is no text yet:
 
@@ -1133,7 +1175,8 @@ Restrictions:
 - The panel states that reassigning is only possible while nothing has been derived from the document. Extracting
   facts derives something: once a document has any fact (a condition, an observation, or a medication statement),
   reassigning it is refused with **This document already has extracted facts, so its subject can no longer be
-  changed.** A rejected fact counts: rejecting a fact does not make the document free to reassign. Parsing alone does not stop
+  changed.** A rejected fact counts: rejecting a fact does not make the document free to reassign. Preparing a version for search stops it too: **This document has been
+  prepared for search, so its subject can no longer be changed.** ([Prepare a version for search](#prepare-a-version-for-search)). Parsing alone does not stop
   a reassignment. If a document was assigned wrongly after facts were extracted,
   upload the file again as a new document under the right subject.
 - If the document's current subject is the only subject that exists, there is nothing to choose, and the panel
@@ -1173,6 +1216,10 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **That subject no longer exists.** | The subject is gone | Choose another subject |
 | **That document no longer exists.** | The document is gone | Return to **Documents** |
 | **This document already has extracted facts, so its subject can no longer be changed.** | Reassigning a document that has facts | Upload the file again as a new document under the right subject |
+| **This document has been prepared for search, so its subject can no longer be changed.** | Reassigning a document of which a version has been prepared for search | Upload the file again as a new document under the right subject |
+| **Enter at least one word to look for. A phrase made only of exclusions or punctuation, or one over 200 characters, is not searched.** | Searching for words that contain no word to find | Type at least one word, without only a minus or punctuation |
+| **The search could not be made. Try again.** | The search failed | Press **Try again** |
+| **Parse this version first. Search reads the parsed text.** and **Assign this document to a subject first. A search is always inside one subject.** | Preparing a version that has no parse, or a document that has no subject | Parse the version, or assign the document |
 | **Documents are attached to an evaluation subject only by the generator that made it.** | Uploading for, assigning to, or moving a document from an evaluation subject | Use a research subject |
 | **A document of an evaluation subject cannot get a new version.** | A new version was requested for a document of an evaluation subject (the page does not offer it; this is the answer to a request made another way) | Use a research subject's document, or generate another batch |
 | **Enter a seed: a whole number from 0 up.** | **Generate** with a seed that is empty, negative, or not a whole number | Enter a whole number from 0 up |
@@ -1213,8 +1260,9 @@ Entries cannot be edited or deleted. The history does not show who made a change
 | **Something went wrong** with a line such as **The versions could not be loaded. Try again.**, **The history could not be loaded. Try again.**, or **The subjects could not be loaded. Try again.** | Part of a page (the versions, the history, or the subject list in an assignment form) failed to load | Press **Try again** |
 
 Messages about parsing are explained in [Parse a version](#parse-a-version), messages about extraction in
-[Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found), and messages about matching terms in
-[Match terms to concepts](#match-terms-to-concepts).
+[Extract facts](#extract-facts) and [Read the facts found](#read-the-facts-found), messages about matching terms in
+[Match terms to concepts](#match-terms-to-concepts), and messages about search in [Search a subject](#search-a-subject) and
+[Prepare a version for search](#prepare-a-version-for-search).
 
 Nothing you enter is lost when an upload or save fails; correct the problem and press the button again.
 
@@ -1223,7 +1271,7 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
 - *File types:* only UTF-8 text and Markdown. No PDFs, images, scans, or Word files.
 - *Five kinds of fact:* MedAtlas lists the conditions, measurements (observations), medication statements,
   procedures, and events a model says a document mentions, with the time of each kind but a condition. It does not
-  calculate doses, does not give a procedure a body site, an event kind, or a place, and does not search, summarise, or interpret documents. It can match
+  calculate doses, does not give a procedure a body site, an event kind, or a place, and does not summarise or interpret documents. It can match
   their words to concepts (see below), but only the sample codes and units that are loaded, and it never changes the
   fact's own words. Everything it lists starts unverified, and only a person can change that on the
   **Review** page. A condition has no time, so on the **Timeline** it is always under **Not placed in time**.
@@ -1250,7 +1298,7 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
   removed.
   To correct a subject's label or demographics, create a new subject and reassign documents to it.
 - *Lists:* newest first only. The only filter is **All** / **Unassigned** / **Assigned** on the
-  **Documents** page; there is no search or sorting, and subjects cannot be filtered.
+  **Documents** page; the lists have no search or sorting (the [**Search**](#search-a-subject) of a subject looks inside its documents and facts), and subjects cannot be filtered.
 - *Subject pickers* list only the 100 newest subjects. To put a document on an older subject, upload it
   from that subject's page.
 - *Review is by one local user:* there is no sign-in, no role, and no second reviewer. Every decision is recorded as made by
@@ -1285,6 +1333,11 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
 - *Synthetic data:* generated documents are English, template-based, and invented; they are not realistic records and no model has been measured on them. An evaluation subject's documents cannot be moved or given a new version,
   and nothing can be added to its subject through the app (these rules are held by the application, and the database does not enforce them). **Extract facts** does not work on a generated document with the default offline model (it has recorded answers for the sample documents only).
   A request makes at most 25 subjects of at most 8 documents, and there is no limit on how many requests you make: there is no sign-in to say who may.
+- *Search:* it finds whole words, exactly: no stemming, no synonym or abbreviation, no spelling correction, and no meaning (“HTN” does not find “hypertension”). Capital and small letters count the same only for the
+  letters of the Latin alphabet without marks, in the database as this project sets it up, so “CAFÉ” does not find “café”. Thai text is not cut into words: a Thai phrase is found only as the whole run of letters written between spaces
+  or punctuation, so a search for “ไข้” does not find “มีไข้”. Punctuation decides what a word is: “chest-pain” is found by “chest”, “pain”, and “chest-pain”, but “chest/pain” is one word and a date such as
+  “12-3-2024” is not read as a date. Only versions that have been prepared are searched for passages, and only the facts that exist: nothing is searched for you. A search lists the first 20 passages and the first 20 facts that match, and says when it has cut a list. A passage's link opens the latest parse of the version. A match is not an answer: it says nothing about whether a finding is present, true, or relevant, and what the
+  search page's scores mean is only the order of one list. The measured quality of search is for invented, English documents and for the exact words a key gives (see *Retrieval baseline* in `docs/EVALUATION.md`) and says nothing about real records.
 - *No accounts:* there is no sign-in. MedAtlas runs on one computer for one person.
 - *Local storage:* uploaded files are kept on the computer that runs MedAtlas, with the database.
 - *Languages:* the interface is available in Thai and English. Documents are never translated. The file
@@ -1338,6 +1391,13 @@ The interface is in Thai until you switch to **EN**. The main labels in both lan
 | Timeline | ไทม์ไลน์ |
 | Overview | ภาพรวม |
 | In order | ตามลำดับเวลา |
+| Search | ค้นหา |
+| Search this subject | ค้นหาในบุคคลนี้ |
+| In the documents | ในเอกสาร |
+| Why it matched | เหตุที่ตรง |
+| Prepare for search | เตรียมสำหรับการค้นหา |
+| Prepared for search | เตรียมสำหรับการค้นหาแล้ว |
+| Found by your search | พบจากการค้นหาของคุณ |
 | Not placed in time | ยังไม่มีตำแหน่งในเวลา |
 | Document date | วันที่ของเอกสาร |
 | When | เมื่อ |

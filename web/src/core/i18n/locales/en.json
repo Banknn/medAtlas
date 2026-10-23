@@ -71,7 +71,9 @@
       "generation_failed": "Those settings cannot be generated. Check the numbers and try again.",
       "dataset_changed": "The generator no longer makes the set this batch was made from, so the batch was not extended.",
       "batch_not_found": "That batch no longer exists.",
-      "evaluation_document_immutable": "A document of an evaluation subject cannot get a new version."
+      "evaluation_document_immutable": "A document of an evaluation subject cannot get a new version.",
+      "invalid_query": "Enter at least one word to look for. A phrase made only of exclusions or punctuation, or one over 200 characters, is not searched.",
+      "document_has_chunks": "This document has been prepared for search, so its subject can no longer be changed."
     }
   },
   "status": {
@@ -153,7 +155,8 @@
       "documents": "Documents",
       "upload": "Upload a document for this subject",
       "timeline": "Timeline",
-      "evaluationNote": "This subject belongs to an evaluation batch. Its documents were generated with it and cannot be moved to another subject, and no other document can be uploaded for it."
+      "evaluationNote": "This subject belongs to an evaluation batch. Its documents were generated with it and cannot be moved to another subject, and no other document can be uploaded for it.",
+      "search": "Search"
     },
     "purpose": {
       "evaluation": "Evaluation subject"
@@ -411,7 +414,8 @@
     "parseCaption": "Parsed with {{parser}}, finished {{when}}.",
     "earlierParse": "This is not the most recent successful parse.",
     "documentDate": "Document date as recorded: {{date}}. Times such as “two weeks ago” are worked out from it.",
-    "noDocumentDate": "No document date was recorded for this version, so times such as “two weeks ago” are kept as written and not worked out."
+    "noDocumentDate": "No document date was recorded for this version, so times such as “two weeks ago” are kept as written and not worked out.",
+    "foundHere": "Found by your search"
   },
   "processing": {
     "heading": "Parsing",
@@ -1377,5 +1381,126 @@
     },
     "listed": "Showing {{shown}} of {{total}}",
     "openFact": "See where this fact came from"
+  },
+  "search": {
+    "title": "Search",
+    "intro": "Find the words of this subject’s documents and facts. A match means the words are there. It does not say that the thing is present or true, and each fact shows what its document says about it. Nothing here is advice.",
+    "backToSubject": "Back to {{subject}}",
+    "form": {
+      "label": "Words to look for",
+      "placeholder": "For example: chest pain",
+      "hint": "Whole words, in any case, all present. Put words in quotes to keep them together, write “or” between words to allow either, and put a minus before a word to leave it out. There is no stemming and no synonym: HTN does not find hypertension.",
+      "submit": "Search",
+      "searching": "Searching…"
+    },
+    "filters": {
+      "label": "Narrow the search",
+      "documentTypes": "Document types",
+      "state": "Facts",
+      "choice": {
+        "notRejected": "All except rejected",
+        "confirmed": "Verified or corrected",
+        "unverified": "Unverified",
+        "rejected": "Rejected",
+        "all": "All"
+      },
+      "from": "From",
+      "to": "To",
+      "dateHint": "Keeps the passages of versions whose document date overlaps these days, and the facts whose stated period does. A period with no stated end is treated as continuing after its start, because the document does not say it ended. A version or a fact with no date is not removed.",
+      "rangeError": "The end date is before the start date, so the dates are not applied.",
+      "clear": "Clear filters"
+    },
+    "start": {
+      "title": "Search this subject",
+      "description": "Type some words above to look in this subject’s documents and facts."
+    },
+    "updating": "Updating the results…",
+    "loading": "Searching…",
+    "error": "The search could not be made. Try again.",
+    "empty": {
+      "title": "Nothing found",
+      "description": "No passage or fact has all of these words. Try fewer words, or check that the versions have been prepared for search.",
+      "filtered": "No passage or fact has all of these words with these filters. Change or clear the filters to see more."
+    },
+    "passages": {
+      "heading": "In the documents",
+      "intro": "Pieces of the documents’ own text, exactly as written, with the words that matched marked.",
+      "count_one": "{{count}} passage",
+      "count_other": "{{count}} passages",
+      "truncated": "Showing the first {{shown}} of {{total}} passages. Narrow the search to see the rest.",
+      "none": "No passage has these words. Only versions that have been prepared for search are searched."
+    },
+    "facts": {
+      "heading": "Facts",
+      "intro": "What a model found in the documents, each with its state. A fact is matched on its own words, not on the passage it came from.",
+      "count_one": "{{count}} fact",
+      "count_other": "{{count}} facts",
+      "truncated": "Showing the first {{shown}} of {{total}} facts. Narrow the search to see the rest.",
+      "none": "No fact has these words."
+    },
+    "hit": {
+      "from": "From {{file}}",
+      "version": "Version {{number}}",
+      "location": "Location {{path}}",
+      "documentDate": "Document date {{date}}",
+      "open": "Open in the document",
+      "why": "Why it matched",
+      "method": "Found by keyword: whole words, no stemming.",
+      "score": "Score {{score}}.",
+      "terms": "Words matched",
+      "matchedIn": "Matched in",
+      "fields": {
+        "condition_text": "Condition",
+        "name": "What was measured",
+        "value_text": "Value as written",
+        "unit": "Unit as written",
+        "reference_range": "Reference range as stated",
+        "flag": "Flag as stated",
+        "substance": "Medicine",
+        "dose": "Dose as stated",
+        "route": "Route as stated",
+        "frequency": "Frequency as stated",
+        "status_text": "Words that state its use",
+        "procedure_text": "Procedure",
+        "event_text": "Event"
+      }
+    },
+    "prepare": {
+      "heading": "Search",
+      "intro": "Preparing a version splits its parsed text into passages that a search can find. It changes nothing in the document and calls no model.",
+      "status": {
+        "none": "Not prepared for search yet",
+        "queued": "Waiting for the worker",
+        "running": "Preparing…",
+        "succeeded": "Prepared for search",
+        "failed": "Preparing failed"
+      },
+      "attempt": "Attempt {{number}}",
+      "queuedHint": "A background worker picks this up. If the status does not change, the worker may not be running.",
+      "finished": "Finished",
+      "start": "Prepare for search",
+      "again": "Prepare again",
+      "retry": "Try preparing again",
+      "starting": "Starting…",
+      "alreadyPrepared": "This version is already prepared for search. Nothing changed.",
+      "needsParse": "Parse this version first. Search reads the parsed text.",
+      "needsSubject": "Assign this document to a subject first. A search is always inside one subject.",
+      "assignLink": "Go to the document to assign a subject",
+      "searchLink": "Search this subject",
+      "lockNote": "Once a version is prepared, this document’s subject can no longer be changed.",
+      "loading": "Loading…",
+      "loadError": "The preparations could not be loaded. Try again.",
+      "error": {
+        "source_unavailable": "The document could not be read for search, or it no longer has a subject, so nothing was prepared.",
+        "component_unavailable": "The version of the preparing step this run was queued for is no longer available. Press Try preparing again.",
+        "worker_lost": "The worker stopped before it finished. Make sure the worker is running, then try again.",
+        "internal_error": "Something went wrong while preparing. Try again later.",
+        "limit_exceeded": "This version could not be prepared.",
+        "provider_unavailable": "This version could not be prepared.",
+        "no_recorded_response": "This version could not be prepared.",
+        "model_refused": "This version could not be prepared.",
+        "model_output_invalid": "This version could not be prepared."
+      }
+    }
   }
 }

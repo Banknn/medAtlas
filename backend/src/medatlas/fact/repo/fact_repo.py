@@ -782,6 +782,16 @@ def get_for_review(conn: Connection, fact_id: UUID) -> dict[str, Any] | None:
     return conn.execute(f"{_REVIEW_SELECT} WHERE f.id = %s", (fact_id,)).fetchone()
 
 
+def list_by_ids(conn: Connection, fact_ids: Sequence[UUID]) -> list[dict[str, Any]]:
+    """The facts with these ids, in any state, each with its document, in no particular order."""
+    return list(
+        conn.execute(
+            f"{_REVIEW_SELECT} WHERE f.id = ANY(%s)",
+            (list(fact_ids),),
+        ).fetchall()
+    )
+
+
 def list_for_review(
     conn: Connection,
     *,

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { segment } from "@/core/test/fixtures";
 import { SegmentList } from "./SegmentList";
 
@@ -63,5 +63,64 @@ describe("SegmentList", () => {
     );
     expect(screen.getByText("top").parentElement?.style.getPropertyValue("--depth")).toBe("0");
     expect(screen.getByText("nested").parentElement?.style.getPropertyValue("--depth")).toBe("1");
+  });
+
+  describe("a segment named by a link from a search", () => {
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+
+    const SEGMENTS = [
+      segment({ id: "1", ordinal: 1, path: "p1", text: "top" }),
+      segment({ id: "2", ordinal: 2, path: "s1/p2", parent_id: "x", text: "the one searched for" }),
+    ];
+
+    it("brings it into view, moves focus to it, and says why it is marked in words", () => {
+      render(<SegmentList segments={SEGMENTS} focusPath="s1/p2" />);
+      const target = screen.getByText("the one searched for").parentElement as HTMLElement;
+      expect(target).toHaveAttribute("data-focused", "true");
+      expect(target).toHaveAttribute("id", "segment-s1/p2");
+      expect(target).toHaveFocus();
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
+      expect(within(target).getByText("Found by your search")).toBeInTheDocument();
+      // Only that one segment is marked.
+      expect(screen.getAllByText("Found by your search")).toHaveLength(1);
+      expect(screen.getByText("top").parentElement).not.toHaveAttribute("data-focused");
+    });
+
+    it("keeps the label, the location, and the text as the three items of the segment's own grid", () => {
+      // The stylesheet places these items by class (the label above the text, the location level with
+      // it). An extra or a missing item would put the text in the narrow location column, which is
+      // how a passage once came out squeezed; jsdom computes no layout, so the browser check
+      // measures the width, and this keeps the structure the stylesheet relies on.
+      render(<SegmentList segments={SEGMENTS} focusPath="s1/p2" />);
+      const target = screen.getByText("the one searched for").parentElement as HTMLElement;
+      const [location, label, text, ...rest] = Array.from(target.children);
+      expect(rest).toEqual([]);
+      expect(location).toHaveAttribute("aria-hidden", "true");
+      expect(location).toHaveTextContent("s1/p2");
+      expect(label).toHaveTextContent("Found by your search");
+      expect(text).toHaveTextContent("the one searched for");
+      expect(text?.tagName).toBe("P");
+      // A segment that is not named has only its location and its text.
+      const other = screen.getByText("top").parentElement as HTMLElement;
+      expect(Array.from(other.children)).toHaveLength(2);
+    });
+
+    it("does nothing, and invents nothing, when the segment is not there", () => {
+      render(<SegmentList segments={SEGMENTS} focusPath="s9/p9" />);
+      expect(screen.queryByText("Found by your search")).not.toBeInTheDocument();
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it("moves to it once it appears among segments loaded later", () => {
+      const { rerender } = render(
+        <SegmentList segments={SEGMENTS.slice(0, 1)} focusPath="s1/p2" />,
+      );
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+      rerender(<SegmentList segments={SEGMENTS} focusPath="s1/p2" />);
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
+      expect(screen.getByText("the one searched for").parentElement).toHaveFocus();
+    });
   });
 });

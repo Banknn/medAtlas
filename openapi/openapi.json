@@ -1361,6 +1361,77 @@
         "title": "FactHistoryResponse",
         "type": "object"
       },
+      "FactHitResponse": {
+        "description": "A fact whose words contain the words searched for, exactly as the fact endpoints return it.\n\nA match says the fact's words contain the query's words. It says nothing about whether the\nfact is affirmed or absent: `fact` carries its state, certainty, and assertion attributes.",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/SearchDocumentResponse"
+          },
+          "fact": {
+            "discriminator": {
+              "mapping": {
+                "condition": "#/components/schemas/ConditionFactResponse",
+                "event": "#/components/schemas/EventFactResponse",
+                "medication_statement": "#/components/schemas/MedicationStatementFactResponse",
+                "observation": "#/components/schemas/ObservationFactResponse",
+                "procedure": "#/components/schemas/ProcedureFactResponse"
+              },
+              "propertyName": "fact_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConditionFactResponse"
+              },
+              {
+                "$ref": "#/components/schemas/ObservationFactResponse"
+              },
+              {
+                "$ref": "#/components/schemas/MedicationStatementFactResponse"
+              },
+              {
+                "$ref": "#/components/schemas/ProcedureFactResponse"
+              },
+              {
+                "$ref": "#/components/schemas/EventFactResponse"
+              }
+            ],
+            "title": "Fact"
+          },
+          "matched_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldMatchResponse"
+            },
+            "title": "Matched Fields",
+            "type": "array"
+          },
+          "matched_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Terms",
+            "type": "array"
+          },
+          "method": {
+            "const": "keyword",
+            "title": "Method",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "method",
+          "score",
+          "fact",
+          "matched_fields",
+          "matched_terms",
+          "document"
+        ],
+        "title": "FactHitResponse",
+        "type": "object"
+      },
       "FactPageResponse": {
         "properties": {
           "items": {
@@ -1532,6 +1603,32 @@
         "title": "FactProvenanceResponse",
         "type": "object"
       },
+      "FactResultsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FactHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "truncated"
+        ],
+        "title": "FactResultsResponse",
+        "type": "object"
+      },
       "FieldError": {
         "properties": {
           "code": {
@@ -1558,6 +1655,47 @@
           "code"
         ],
         "title": "FieldError",
+        "type": "object"
+      },
+      "FieldMatchResponse": {
+        "properties": {
+          "field": {
+            "enum": [
+              "condition_text",
+              "name",
+              "value_text",
+              "unit",
+              "reference_range",
+              "flag",
+              "substance",
+              "dose",
+              "route",
+              "frequency",
+              "status_text",
+              "procedure_text",
+              "event_text"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightResponse"
+            },
+            "title": "Highlights",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "text",
+          "highlights"
+        ],
+        "title": "FieldMatchResponse",
         "type": "object"
       },
       "HealthResponse": {
@@ -1595,6 +1733,24 @@
           "checks"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HighlightResponse": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "HighlightResponse",
         "type": "object"
       },
       "IntegrityCheckResponse": {
@@ -2918,6 +3074,109 @@
         "title": "PartialDateModel",
         "type": "object"
       },
+      "PassageHitResponse": {
+        "description": "A piece of a document's own text that contains the words searched for.\n\n`text` is exactly the segment's text at `start_offset` to `end_offset`; `highlights` are\nranges of `text`, in characters, never markup.",
+        "properties": {
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/SearchDocumentResponse"
+          },
+          "end_offset": {
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightResponse"
+            },
+            "title": "Highlights",
+            "type": "array"
+          },
+          "matched_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Terms",
+            "type": "array"
+          },
+          "method": {
+            "const": "keyword",
+            "title": "Method",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "segment_id": {
+            "format": "uuid",
+            "title": "Segment Id",
+            "type": "string"
+          },
+          "segment_ordinal": {
+            "title": "Segment Ordinal",
+            "type": "integer"
+          },
+          "segment_path": {
+            "title": "Segment Path",
+            "type": "string"
+          },
+          "start_offset": {
+            "title": "Start Offset",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "method",
+          "score",
+          "text",
+          "highlights",
+          "matched_terms",
+          "segment_id",
+          "segment_path",
+          "segment_ordinal",
+          "start_offset",
+          "end_offset",
+          "document"
+        ],
+        "title": "PassageHitResponse",
+        "type": "object"
+      },
+      "PassageResultsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PassageHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "truncated"
+        ],
+        "title": "PassageResultsResponse",
+        "type": "object"
+      },
       "Problem": {
         "description": "Error response body.",
         "properties": {
@@ -3335,7 +3594,8 @@
             "enum": [
               "parse",
               "extract",
-              "normalize"
+              "normalize",
+              "chunk"
             ],
             "title": "Stage",
             "type": "string"
@@ -3762,7 +4022,8 @@
             "enum": [
               "parse",
               "extract",
-              "normalize"
+              "normalize",
+              "chunk"
             ],
             "title": "Stage",
             "type": "string"
@@ -4062,6 +4323,75 @@
           "content"
         ],
         "title": "RevisionResponse",
+        "type": "object"
+      },
+      "SearchDocumentResponse": {
+        "properties": {
+          "document_date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartialDateModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "version_id",
+          "version_number",
+          "file_name",
+          "document_type",
+          "document_date"
+        ],
+        "title": "SearchDocumentResponse",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "description": "The two lists of a search. `total` is how many matched; `truncated` is true when fewer are\nlisted than matched, so the reader must narrow the search.",
+        "properties": {
+          "facts": {
+            "$ref": "#/components/schemas/FactResultsResponse"
+          },
+          "passages": {
+            "$ref": "#/components/schemas/PassageResultsResponse"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "passages",
+          "facts"
+        ],
+        "title": "SearchResponse",
         "type": "object"
       },
       "SegmentPageResponse": {
@@ -5434,6 +5764,90 @@
         ]
       }
     },
+    "/api/v1/documents/{document_id}/versions/{version_id}/chunk": {
+      "post": {
+        "description": "Queues the chunking of the version's latest parse and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). Chunking splits the parsed text into passages that a search can find; it calls no model and changes nothing about the document. If the same chunking (same parse, same chunker) is already queued, running, or done, that run is returned instead: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if the document has no subject (`subject_required`) or the version has not been parsed (`parse_required`).",
+        "operationId": "startDocumentVersionChunking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRunResponse"
+                }
+              }
+            },
+            "description": "Already chunked"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Prepare a parsed version for search (in the background)",
+        "tags": [
+          "search"
+        ]
+      }
+    },
     "/api/v1/documents/{document_id}/versions/{version_id}/content": {
       "get": {
         "description": "The bytes are verified against the hash recorded at ingestion before they are sent.",
@@ -6707,7 +7121,8 @@
                   "enum": [
                     "parse",
                     "extract",
-                    "normalize"
+                    "normalize",
+                    "chunk"
                   ],
                   "type": "string"
                 },
@@ -7365,6 +7780,180 @@
         "summary": "Get one subject",
         "tags": [
           "subjects"
+        ]
+      }
+    },
+    "/api/v1/subjects/{subject_id}/search": {
+      "get": {
+        "description": "Finds, inside the named subject only, the **passages** of its chunked documents and the **facts** of its documents whose words contain the words of `q` (a plain phrase: words must all be present, `or` between words allows either, a minus before a word excludes it, and quotes ask for the words next to each other). Matching is by whole words, lower-cased, with no stemming and no synonyms. The two lists are ranked separately and never merged. Each hit says it was found by `keyword`, gives a score, and says where: a passage is a place in a document version (its segment and offsets), and a fact is returned exactly as the fact endpoints return it, with its state, certainty, and whether it is affirmed or negated. The matched words are given as ranges of the text, never as markup. A fact is matched on the words of its current revision only (a condition, an observation's name, value, unit, range and flag, a medication statement's substance, dose, route, frequency and the words of its status, a procedure, an event), never on the evidence quote, a time, or a concept. Facts a reviewer rejected are left out unless `verification_state` names `rejected`. A date range keeps the passages of versions whose recorded document date overlaps it and the facts whose stated period overlaps it (a period with no stated end is treated as continuing after its start), and never removes a version with no document date or a fact with no date. Passages are found only in versions that have been prepared for search (`startDocumentVersionChunking`). Refused with 422 if `q` has no word to look for.",
+        "operationId": "searchSubject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The words to look for, as a plain phrase",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "The words to look for, as a plain phrase",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only documents of these types (repeat the parameter); all by default",
+            "in": "query",
+            "name": "document_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "discharge_summary",
+                      "lab_report",
+                      "note",
+                      "letter",
+                      "other"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only documents of these types (repeat the parameter); all by default",
+              "title": "Document Type"
+            }
+          },
+          {
+            "description": "Only facts in these states (repeat the parameter); everything but rejected by default",
+            "in": "query",
+            "name": "verification_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "unverified",
+                      "verified",
+                      "corrected",
+                      "rejected"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only facts in these states (repeat the parameter); everything but rejected by default",
+              "title": "Verification State"
+            }
+          },
+          {
+            "description": "Keep what is dated on or after this day",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep what is dated on or after this day",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Keep what is dated on or before this day",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep what is dated on or before this day",
+              "title": "Date To"
+            }
+          },
+          {
+            "description": "At most this many of each list",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "At most this many of each list",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Search one subject's documents and facts for words",
+        "tags": [
+          "search"
         ]
       }
     },

@@ -21,8 +21,9 @@ from medatlas.ai.type.prompt import PromptChangedError
 from medatlas.ai.type.provider import Provider
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import parse_service
-from medatlas.evaluation.service import dataset_service, eval_service, smoke_task
+from medatlas.evaluation.service import dataset_service, eval_service, retrieval_eval, smoke_task
 from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
+from medatlas.evaluation.type.retrieval import RetrievalEvalError
 from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
 from medatlas.extraction.service.oracle_model import KeyOracle
 from medatlas.extraction.type.golden import GoldenFileError
@@ -43,12 +44,15 @@ from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
 from medatlas.provenance.service import integrity_service
 from medatlas.provenance.type.integrity import DEFAULT_LIMIT, IntegrityReport
+from medatlas.search.service import chunk_service, preparation
+from medatlas.subject.service import subject_service
 from medatlas.synthetic.service import batch_service, fixture_service
 from medatlas.synthetic.type.generator import (
     MAX_DOCUMENTS_PER_SUBJECT,
     MAX_SUBJECTS,
     NOISE_LEVELS,
     GenerationParameters,
+    parameters_of_dataset,
 )
 from medatlas.terminology.service import loader as terminology_loader
 from medatlas.terminology.type.terminology import TerminologyChangedError, TerminologyFileError
@@ -163,6 +167,15 @@ def main(argv: list[str] | None = None) -> int:
         help="score normalization on the golden wordings (recorded replies, or a provider)",
     )
     eval_mapping.add_argument("--golden-file", type=Path, default=mapping_eval.GOLDEN_FILE)
+    eval_retrieval = eval_commands.add_parser(
+        "retrieval",
+        help=(
+            "score keyword search on the queries a generated dataset's answer key gives "
+            "(makes or finds the dataset's evaluation batch in the database, then parses and "
+            "chunks it)"
+        ),
+    )
+    eval_retrieval.add_argument("--golden-file", type=Path, required=True)
     review = commands.add_parser(
         "review", help="reviewer decisions as evaluation data (development)"
     )
@@ -241,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
             return _eval_extraction(settings, args)
         if args.subcommand == "mapping":
             return _eval_mapping(settings, args)
+        if args.subcommand == "retrieval":
+            return _eval_retrieval(settings, args)
         return _eval_run(settings, args)
 
     uvicorn.run(
@@ -590,6 +605,59 @@ def _eval_extraction(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
+    """Score keyword search on the queries an answer key gives, and print the report.
+
+    The dataset must be a generated one: its name says the parameters of the batch it is the key
+    of (`synthetic-seed1-6x4-noise0`). That batch is made as an evaluation batch, or found if it
+    exists, its documents are parsed and chunked here, and every query the key gives is run through
+    the real search over the batch's subjects. Output is counts and rates, never a query or a
+    document's words.
+    """
+    try:
+        golden = golden_eval.read_golden_file(args.golden_file)
+    except GoldenFileError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    parameters = parameters_of_dataset(golden.name, purpose="evaluation")
+    if parameters is None:
+        print(
+            "error: this dataset is not a generated one, so there is no batch it is the key of",
+            file=sys.stderr,
+        )
+        return 1
+    db = _open_database(settings)
+    try:
+        store = BlobStore(settings.storage_dir)
+        made = batch_service.generate_batch(
+            db, store, get_actor(), parameters, max_bytes=settings.max_upload_bytes
+        )
+        subject_ids = _subjects_of(db, made.batch.id)
+        preparation.prepare(db, store, subject_ids)
+        report = retrieval_eval.evaluate(db, subject_ids, golden)
+    except (AppError, RetrievalEvalError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+    print("\n".join(retrieval_eval.format_report(report)))
+    return 0
+
+
+def _subjects_of(db: Database, batch_id: UUID) -> list[UUID]:
+    """The subjects a batch made, whatever their purpose."""
+    found: list[UUID] = []
+    cursor: str | None = None
+    while True:
+        page = subject_service.list_subjects(
+            db, 100, cursor, purpose="all", synthetic_batch_id=batch_id
+        )
+        found.extend(subject.id for subject in page.items)
+        if page.next_cursor is None:
+            return found
+        cursor = page.next_cursor
+
+
 def _eval_mapping(settings: Settings, args: argparse.Namespace) -> int:
     """Score normalization on the golden wordings and print the report (counts, never wordings).
 
@@ -680,6 +748,7 @@ def _worker(settings: Settings) -> int:
         "parse": parse_service.stage_handler(BlobStore(settings.storage_dir)),
         "extract": extract_stage.make_stage(provider, model=model),
         "normalize": normalize_stage.make_stage(provider, model=model),
+        "chunk": chunk_service.stage_handler(),
     }
     stop = threading.Event()
 

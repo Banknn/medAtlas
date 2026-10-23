@@ -19,6 +19,14 @@ migrations to a database at `0014` (`0015` to `0018`), and the counts above are 
 `evaluation` purpose, a check, a composite foreign key, an index), and rewrites no row: every batch and subject that exists keeps its values and is for research. It has been applied from empty, and (by `tests/db/test_synthetic_generator_upgrade.py`) to a scratch database at `0017` holding a batch, subjects, and
 documents, which came through unchanged; it has **not** been applied to a copy of the populated development database, and the runbook still has **not been executed and is not authorized**.
 
+**Note added 2026-10-24, after M11 (the rest of this runbook was not re-run).** The repository now also has migration `0019_text_chunk.sql` (M11, ADR-0024, **Accepted**; the acceptance authorises no database operation), so `make migrate` applies **five**
+migrations to a database at `0014` (`0015` to `0019`), and the counts above are older still. `0019` adds one table (`text_chunk`) and five full-text indexes (on `fact_condition`, `fact_observation`,
+`fact_medication_statement`, `fact_procedure`, and `fact_event`), widens the check on the stage and on the parent run of `processing_run` to allow the stage `chunk`, and adds two uniqueness constraints
+(`processing_run (id, parent_run_id)` and `segment (id, parse_run_id)`); it rewrites no row. It has been applied from empty and, by `tests/db/test_text_chunk_upgrade.py`, to a scratch database at `0018` holding
+runs, segments, and facts of all five kinds with a decision and a correction (every old row identical afterwards, the old facts found by a search at once, the old parse chunkable); it has **not** been applied to a copy
+of the populated development database, which is still recorded at `0014`, and the runbook still has **not been executed and is not authorized**. Building five indexes on a large fact table takes a lock on that table
+for the time it takes (a short time at the sizes this project has had, and not measured on the development database).
+
 **What was verified, and how.** On 2026-10-21, after the last edit of this document, a throwaway script (not in the repository) took the code
 blocks out of this very file and ran them in order against **scratch databases only**, on the project-local cluster (127.0.0.1:54329), and
 compared what they printed with the "Expected" blocks written here. That includes `scripts/db.sh backup` and `scripts/db.sh restore-check` (section

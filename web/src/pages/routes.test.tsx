@@ -207,6 +207,52 @@ describe("routes", () => {
     expect(screen.queryByLabelText("Subject (optional)")).not.toBeInTheDocument();
   });
 
+  it("offers a search of a subject from its page, to evaluation subjects too", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/subjects/s-5"), () =>
+        HttpResponse.json(
+          subject({ id: "s-5", display_label: "GEN-1-0001", purpose: "evaluation" }),
+        ),
+      ),
+      http.get(apiPath("/api/v1/documents"), () => HttpResponse.json(page([]))),
+    );
+    renderAt("/subjects/s-5");
+    expect(await screen.findByRole("link", { name: "Search" })).toHaveAttribute(
+      "href",
+      "/subjects/s-5/search",
+    );
+  });
+
+  it("renders the search of one subject at /subjects/:id/search, with no search of its own in the menu", async () => {
+    server.use(http.get(apiPath("/api/v1/subjects/s-1"), () => HttpResponse.json(subject())));
+    renderAt("/subjects/s-1/search");
+    expect(await screen.findByRole("heading", { level: 1, name: "Search" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Back to SYN-0001" })).toHaveAttribute(
+      "href",
+      "/subjects/s-1",
+    );
+    expect(screen.getByLabelText("Words to look for")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Search this subject" })).toBeInTheDocument();
+    // A search is always inside one subject, so there is no menu item that searches everything.
+    for (const navigation of screen.getAllByRole("navigation")) {
+      expect(within(navigation).queryByRole("link", { name: /Search/ })).not.toBeInTheDocument();
+    }
+  });
+
+  it("says the subject does not exist, with no search form, at the search of a subject that does not", async () => {
+    server.use(
+      http.get(apiPath("/api/v1/subjects/s-9"), () =>
+        HttpResponse.json(
+          { type: "about:blank", title: "x", status: 404, code: "subject_not_found" },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderAt("/subjects/s-9/search");
+    expect(await screen.findByRole("heading", { name: "Subject not found" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Words to look for")).not.toBeInTheDocument();
+  });
+
   it("renders the synthetic data page with its batches and a generator behind its action", async () => {
     server.use(
       http.get(apiPath("/api/v1/synthetic/batches"), () =>

@@ -5,6 +5,7 @@ called inside a transaction opened by another module's service, so that a run is
 transaction as whatever made it necessary (docs/ARCHITECTURE.md section 3.3).
 """
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from medatlas.platform.db import Connection, Database
@@ -65,6 +66,15 @@ def latest_succeeded(
 ) -> ProcessingRun | None:
     """The run whose output is "current" for a version: the most recently finished success."""
     return run_repo.latest_succeeded(conn, stage=stage, document_version_id=document_version_id)
+
+
+def any_succeeded(conn: Connection, *, stage: str, document_version_ids: Sequence[UUID]) -> bool:
+    """Whether a run of `stage` has succeeded for any of these versions.
+
+    A module that must not depend on the module a stage belongs to (a document cannot depend on
+    search) asks here whether the stage has done its work for a document's versions.
+    """
+    return run_repo.any_succeeded(conn, stage=stage, document_version_ids=document_version_ids)
 
 
 def find_run_in_transaction(conn: Connection, run_id: UUID) -> ProcessingRun | None:

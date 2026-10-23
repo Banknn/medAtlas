@@ -2,7 +2,7 @@
 
 How AI behaviour is measured. Principles and the full metric list are in
 [`AI-ARCHITECTURE.md`](AI-ARCHITECTURE.md) section 10; the decisions behind this harness are in
-[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M10.
+[ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md). This page describes what exists after M11.
 
 **What M4 measures, and what it does not.** M4 measures the *form* of a model's answers: whether they are valid
 JSON and whether they match the output schema, with retry. It has **no answer key**, so it cannot say whether the
@@ -399,6 +399,32 @@ the validation, resolution, and scoring code. They do not measure any model**, a
 terms, units, doses, and facilities come from short invented lists, and the numbers from wide made-up ranges; the history of a subject is drawn so that its documents agree with each other and says nothing
 about care. A real record is longer, messier, and in other languages and layouts, and its distributions are not these. No injected order (adversarial) cases are generated: those stay hand-written
 (`forbidden_*` in the hand-authored golden files), and the generated keys have none. The generator is not a measure of how well any model reads real documents.
+
+## Retrieval baseline (M11)
+
+`python -m medatlas eval retrieval --golden-file <file>` (`make eval-retrieval` runs both committed datasets) measures **keyword search** ([ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24) on **queries made from an
+answer key**. M10 made answer keys and no labelled queries, so the queries are derived from the keys (the owner's decision of 2026-10-24, recorded as a refinement in the roadmap's change log): for every statement the key lists
+(a condition's text, an observation's name, a medication's substance, a procedure's or an event's text), the words the key gives it are a query, asked twice, as a **phrase** (`"chest pain"`) and as the **same words unquoted**.
+The places that should be found are the documents and segments where the key lists a statement with those same words (after the same normalisation the fact store uses); a passage counts there when it overlaps one of the key's
+quotes. The command makes the dataset's batch of evaluation subjects in the database if it is not there (idempotent, like `synthetic generate`), parses and chunks its documents in process, runs every query through the real
+search over the real index across the batch's subjects (an internal function that takes a set of subjects; the API searches one), and prints, for each mode and each kind of statement, **recall@1, @5, and @10** (the places found in
+the first *k* passages divided by the lesser of *k* and the number of places), **MRR** (1 over the rank of the first relevant passage, 0 for none), and the number of queries that found nothing. It calls no model and needs a migrated
+database (a scratch one, like the other evaluations that make data).
+
+**Baseline (2026-10-24, the committed fixtures; pinned by `tests/db/test_retrieval_eval.py`):**
+
+| Dataset | Queries | Passages | Mode | recall@1 | recall@5 | recall@10 | MRR | No hit |
+|---|---|---|---|---|---|---|---|---|
+| `synthetic-seed1-6x4-noise0` (24 documents) | 41 | 140 | phrase and words (identical) | 1.000 | 0.995 | 1.000 | 1.000 | 0 |
+| `synthetic-seed1-6x4-noise3` (24 documents) | 55 | 197 | phrase and words (identical) | 1.000 | 0.996 | 1.000 | 1.000 | 0 |
+
+By kind, every kind scores 1.000 at every cutoff but **observations** (recall@5 0.985 at noise 0 and 0.987 at noise 3). That is the measure's own conservatism, not a miss: a query for the name "Haemoglobin" is relevant to the
+places the key lists as "Haemoglobin" only, while search also (rightly) finds "Haemoglobin A1c", and those extra passages push a relevant place past rank 5 in some queries; recall@10 is 1.000.
+
+**What these numbers are, and are not.** The queries are the key's own words, so this is an **exact-keyword baseline over invented text**: it shows that the index finds the passage that contains the words and how the ranking orders
+the passages that contain them. It **cannot show recall lost to an abbreviation, a synonym, a misspelling, or a word in another language** (the key labels a statement by the words it was written with: the noise operators'
+abbreviations are in the key as written, so a query for "HTN" finds "HTN"), it measures **no model**, and it says **nothing about real clinical records**. The documents are English, template-based, and short. M12's semantic and hybrid
+retrieval are to be compared on these same queries. A pinned test fails if the numbers change, so a change to the chunker, the configuration, or the ranking shows up as a changed baseline.
 
 ## Reviewer feedback export (M6)
 

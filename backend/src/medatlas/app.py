@@ -18,6 +18,7 @@ from medatlas.platform.logging import configure_logging
 from medatlas.platform.request_context import RequestContextMiddleware
 from medatlas.processing.controller import processing_controller
 from medatlas.provenance.controller import integrity_controller, provenance_controller
+from medatlas.search.controller import search_controller
 from medatlas.subject.controller import subject_controller
 from medatlas.synthetic.controller import synthetic_controller
 from medatlas.terminology.controller import terminology_controller
@@ -61,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_controller.router, prefix=API_PREFIX)
     app.include_router(subject_controller.router, prefix=API_PREFIX)
     app.include_router(synthetic_controller.router, prefix=API_PREFIX)
+    app.include_router(search_controller.router, prefix=API_PREFIX)
     app.include_router(document_controller.router, prefix=API_PREFIX)
     app.include_router(extraction_controller.router, prefix=API_PREFIX)
     app.include_router(normalization_controller.router, prefix=API_PREFIX)

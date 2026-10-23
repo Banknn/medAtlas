@@ -426,3 +426,14 @@ def test_a_subject_can_have_a_long_history() -> None:
         for d in generated.documents
     )
     assert items > 500  # more than one timeline view holds (ADR-0021, D5)
+
+
+def test_a_datasets_name_says_the_parameters_it_was_made_with() -> None:
+    from medatlas.synthetic.type.generator import GenerationParameters, parameters_of_dataset
+
+    made = GenerationParameters(
+        seed=7, subjects=3, documents_per_subject=2, noise_level=2, purpose="evaluation"
+    )
+    assert parameters_of_dataset(made.dataset_name, purpose="evaluation") == made
+    for name in ("extraction-golden-v3", "synthetic-seed1-6x4", "synthetic-seedx-6x4-noise0", ""):
+        assert parameters_of_dataset(name, purpose="evaluation") is None

@@ -1,0 +1,47 @@
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.path {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* Written line breaks are kept: a list or a table in the source is still lines in the text. */
+.text {
+  max-inline-size: var(--reading-width);
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.links {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.why {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.why summary {
+  cursor: pointer;
+}
+
+.why p {
+  margin: var(--space-1) 0 0;
+}

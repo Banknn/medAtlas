@@ -39,6 +39,21 @@ Precision = Literal["year", "month", "day"]
 Basis = Literal["stated_date", "relative_to_document_date", "unresolved", "not_stated"]
 
 
+@dataclass(frozen=True)
+class KeyedItem:
+    """One statement a note's key lists: its kind, the words that name it, and where its quote is.
+
+    `start` and `end` are characters of the text of the segment at `segment_path`. Read by anything
+    that needs to know what a note states and where (the retrieval evaluation, M11).
+    """
+
+    kind: Kind
+    words: str
+    segment_path: str
+    start: int
+    end: int
+
+
 class GoldenFileError(Exception):
     """The golden file is missing, malformed, or contradicts itself. Carries no file content."""
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/Button";
@@ -16,6 +16,7 @@ import { SegmentList } from "./SegmentList";
 import styles from "./VersionViewer.module.css";
 
 const PARSE_PARAM = "parse";
+const SEGMENT_PARAM = "segment";
 
 /**
  * One version of a document, read as the sections and paragraphs a parse found in it. The main column
@@ -46,6 +47,14 @@ export function VersionViewer({
     enabled: runs.isSuccess && (chosen !== undefined || state.latestSucceeded !== undefined),
   });
   const back = { to: `/documents/${documentId}`, label: t("viewer.back") };
+  const focusPath = params.get(SEGMENT_PARAM) ?? undefined;
+  const loaded = segments.data?.pages.flatMap((page) => page.items) ?? [];
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = segments;
+  const missing = focusPath !== undefined && !loaded.some((segment) => segment.path === focusPath);
+  // The passage a link names may be on a later page of the text: read on until it is on the page.
+  useEffect(() => {
+    if (missing && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [missing, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   if (version.isPending) {
     return (
@@ -76,7 +85,7 @@ export function VersionViewer({
   }
 
   const shown = segments.data?.pages[0]?.parse_run;
-  const items = segments.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = loaded;
   const showParse = (runId: string) => setParams({ [PARSE_PARAM]: runId });
 
   return (
@@ -152,7 +161,7 @@ export function VersionViewer({
               />
             ) : (
               <>
-                <SegmentList segments={items} />
+                <SegmentList segments={items} focusPath={focusPath} />
                 {segments.hasNextPage ? (
                   <div>
                     <Button

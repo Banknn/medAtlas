@@ -11,6 +11,7 @@ import { NotFoundPage } from "./NotFoundPage";
 import { ReviewPage } from "./ReviewPage";
 import { StatusPage } from "./StatusPage";
 import { SubjectDetailPage } from "./SubjectDetailPage";
+import { SubjectSearchPage } from "./SubjectSearchPage";
 import { SubjectsPage } from "./SubjectsPage";
 import { SubjectTimelinePage } from "./SubjectTimelinePage";
 import { SyntheticDataPage } from "./SyntheticDataPage";
@@ -32,6 +33,7 @@ export const routes: RouteObject[] = [
       { path: "subjects", element: <SubjectsPage /> },
       { path: "subjects/:subjectId", element: <SubjectDetailPage /> },
       { path: "subjects/:subjectId/timeline", element: <SubjectTimelinePage /> },
+      { path: "subjects/:subjectId/search", element: <SubjectSearchPage /> },
       { path: "documents", element: <DocumentsPage /> },
       { path: "documents/:documentId", element: <DocumentDetailPage /> },
       { path: "documents/:documentId/versions/:versionId", element: <DocumentVersionPage /> },

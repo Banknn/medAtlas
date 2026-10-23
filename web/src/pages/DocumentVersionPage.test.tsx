@@ -56,7 +56,7 @@ function renderPage() {
 }
 
 describe("the version page", () => {
-  it("shows parsing, extraction, the facts found, their matched terms, and the text, in that order", async () => {
+  it("shows parsing, extraction, the facts found, their matched terms, the search preparation, and the text, in that order", async () => {
     serve({ parsed: true });
     renderPage();
 
@@ -77,6 +77,7 @@ describe("the version page", () => {
       "Facts found",
       "Matching terms to concepts",
       "Terms matched to concepts",
+      "Search",
       "Text",
     ];
     const order = screen
@@ -94,5 +95,15 @@ describe("the version page", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Extract facts" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Parse this version" })).toBeEnabled();
+  });
+
+  it("tells an unparsed version to be parsed before it is prepared for search", async () => {
+    serve({ parsed: false });
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "Search" });
+    expect(
+      await within(panel).findByText("Parse this version first. Search reads the parsed text."),
+    ).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Prepare for search" })).toBeDisabled();
   });
 });

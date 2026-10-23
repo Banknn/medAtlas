@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from medatlas.document.service import parse_service
 from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
+from medatlas.search.service import chunk_service
 
 API = "/api/v1"
 
@@ -81,12 +82,13 @@ def run_worker(
 ) -> int:
     """Run the worker over the app's own database until nothing is queued. Returns runs executed.
 
-    The worker does `parse` runs; give it an `extract` or a `normalize` stage (built with a
-    scripted model) to make it do extractions or normalizations too.
+    The worker does `parse` and `chunk` runs; give it an `extract` or a `normalize` stage (built
+    with a scripted model) to make it do extractions or normalizations too.
     """
     app: FastAPI = client.app  # type: ignore[assignment]
     handlers: dict[str, Stage[Any] | StageHandler] = {
-        "parse": parse_service.stage_handler(app.state.blob_store)
+        "parse": parse_service.stage_handler(app.state.blob_store),
+        "chunk": chunk_service.stage_handler(),
     }
     if extract is not None:
         handlers["extract"] = extract
@@ -132,3 +134,12 @@ def mappings(client: TestClient, document: dict[str, Any], **params: Any) -> htt
     return client.get(
         f"{API}/documents/{document['id']}/versions/{version_id}/mappings", params=params
     )
+
+
+def start_chunk(client: TestClient, document: dict[str, Any]) -> httpx2.Response:
+    version_id = document["latest_version"]["id"]
+    return client.post(f"{API}/documents/{document['id']}/versions/{version_id}/chunk")
+
+
+def search(client: TestClient, subject_id: str, q: str, **params: Any) -> httpx2.Response:
+    return client.get(f"{API}/subjects/{subject_id}/search", params={"q": q, **params})

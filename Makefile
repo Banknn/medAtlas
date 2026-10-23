@@ -74,6 +74,11 @@ eval-synthetic: ## Run the generated datasets through the pipeline with a perfec
 	cd backend && uv run python -m medatlas eval extraction --oracle --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise0.json
 	cd backend && uv run python -m medatlas eval extraction --oracle --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
 
+.PHONY: eval-retrieval
+eval-retrieval: ## Score keyword search on the queries the two checked-in generated datasets give (makes their evaluation batches, then parses and chunks them; needs migrate)
+	cd backend && uv run python -m medatlas eval retrieval --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise0.json
+	cd backend && uv run python -m medatlas eval retrieval --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
+
 .PHONY: integrity
 integrity: ## Check the evidence and provenance records (needs migrate; exit 0 clean, 1 violations, 2 not run)
 	cd backend && uv run python -m medatlas integrity check

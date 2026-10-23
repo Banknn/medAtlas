@@ -17,6 +17,18 @@
   padding-inline-start: calc(var(--depth, 0) * var(--space-5));
 }
 
+/* The passage a search link named: ruled off in the accent colour, and said in words. */
+.segment[data-focused="true"] {
+  border-inline-start: 3px solid var(--color-accent);
+  padding-block: var(--space-1);
+  outline-offset: 2px;
+}
+
+.found {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
 .path {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -47,5 +59,21 @@
   .path {
     padding-block-start: 0.2rem;
     text-align: end;
+  }
+
+  /* The label sits above the text, in its column; the location stays level with the text. */
+  .segment[data-focused="true"] > .found {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .segment[data-focused="true"] > .path {
+    grid-row: 2;
+  }
+
+  .segment[data-focused="true"] > .heading,
+  .segment[data-focused="true"] > .paragraph {
+    grid-column: 2;
+    grid-row: 2;
   }
 }

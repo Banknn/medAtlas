@@ -101,6 +101,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/versions/{version_id}/chunk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare a parsed version for search (in the background)
+         * @description Queues the chunking of the version's latest parse and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). Chunking splits the parsed text into passages that a search can find; it calls no model and changes nothing about the document. If the same chunking (same parse, same chunker) is already queued, running, or done, that run is returned instead: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if the document has no subject (`subject_required`) or the version has not been parsed (`parse_required`).
+         */
+        post: operations["startDocumentVersionChunking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/versions/{version_id}/content": {
         parameters: {
             query?: never;
@@ -559,6 +579,26 @@ export interface paths {
         };
         /** Get one subject */
         get: operations["getSubject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subjects/{subject_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search one subject's documents and facts for words
+         * @description Finds, inside the named subject only, the **passages** of its chunked documents and the **facts** of its documents whose words contain the words of `q` (a plain phrase: words must all be present, `or` between words allows either, a minus before a word excludes it, and quotes ask for the words next to each other). Matching is by whole words, lower-cased, with no stemming and no synonyms. The two lists are ranked separately and never merged. Each hit says it was found by `keyword`, gives a score, and says where: a passage is a place in a document version (its segment and offsets), and a fact is returned exactly as the fact endpoints return it, with its state, certainty, and whether it is affirmed or negated. The matched words are given as ranges of the text, never as markup. A fact is matched on the words of its current revision only (a condition, an observation's name, value, unit, range and flag, a medication statement's substance, dose, route, frequency and the words of its status, a procedure, an event), never on the evidence quote, a time, or a concept. Facts a reviewer rejected are left out unless `verification_state` names `rejected`. A date range keeps the passages of versions whose recorded document date overlaps it and the facts whose stated period overlaps it (a period with no stated end is treated as continuing after its start), and never removes a version with no document date or a fact with no date. Passages are found only in versions that have been prepared for search (`startDocumentVersionChunking`). Refused with 422 if `q` has no word to look for.
+         */
+        get: operations["searchSubject"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1261,6 +1301,29 @@ export interface components {
             /** Revisions */
             revisions: components["schemas"]["RevisionResponse"][];
         };
+        /**
+         * FactHitResponse
+         * @description A fact whose words contain the words searched for, exactly as the fact endpoints return it.
+         *
+         *     A match says the fact's words contain the query's words. It says nothing about whether the
+         *     fact is affirmed or absent: `fact` carries its state, certainty, and assertion attributes.
+         */
+        FactHitResponse: {
+            document: components["schemas"]["SearchDocumentResponse"];
+            /** Fact */
+            fact: components["schemas"]["ConditionFactResponse"] | components["schemas"]["ObservationFactResponse"] | components["schemas"]["MedicationStatementFactResponse"] | components["schemas"]["ProcedureFactResponse"] | components["schemas"]["EventFactResponse"];
+            /** Matched Fields */
+            matched_fields: components["schemas"]["FieldMatchResponse"][];
+            /** Matched Terms */
+            matched_terms: string[];
+            /**
+             * Method
+             * @constant
+             */
+            method: "keyword";
+            /** Score */
+            score: number;
+        };
         /** FactPageResponse */
         FactPageResponse: {
             /** Items */
@@ -1304,12 +1367,33 @@ export interface components {
             /** Runs */
             runs: components["schemas"]["ProvenanceRunResponse"][];
         };
+        /** FactResultsResponse */
+        FactResultsResponse: {
+            /** Items */
+            items: components["schemas"]["FactHitResponse"][];
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+        };
         /** FieldError */
         FieldError: {
             /** Code */
             code: string;
             /** Location */
             location: (string | number)[];
+        };
+        /** FieldMatchResponse */
+        FieldMatchResponse: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "condition_text" | "name" | "value_text" | "unit" | "reference_range" | "flag" | "substance" | "dose" | "route" | "frequency" | "status_text" | "procedure_text" | "event_text";
+            /** Highlights */
+            highlights: components["schemas"]["HighlightResponse"][];
+            /** Text */
+            text: string;
         };
         /**
          * HealthResponse
@@ -1330,6 +1414,13 @@ export interface components {
             status: "ok" | "unavailable";
             /** Version */
             version: string;
+        };
+        /** HighlightResponse */
+        HighlightResponse: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
         };
         /**
          * IntegrityCheckResponse
@@ -1880,6 +1971,56 @@ export interface components {
             value: string;
         };
         /**
+         * PassageHitResponse
+         * @description A piece of a document's own text that contains the words searched for.
+         *
+         *     `text` is exactly the segment's text at `start_offset` to `end_offset`; `highlights` are
+         *     ranges of `text`, in characters, never markup.
+         */
+        PassageHitResponse: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            document: components["schemas"]["SearchDocumentResponse"];
+            /** End Offset */
+            end_offset: number;
+            /** Highlights */
+            highlights: components["schemas"]["HighlightResponse"][];
+            /** Matched Terms */
+            matched_terms: string[];
+            /**
+             * Method
+             * @constant
+             */
+            method: "keyword";
+            /** Score */
+            score: number;
+            /**
+             * Segment Id
+             * Format: uuid
+             */
+            segment_id: string;
+            /** Segment Ordinal */
+            segment_ordinal: number;
+            /** Segment Path */
+            segment_path: string;
+            /** Start Offset */
+            start_offset: number;
+            /** Text */
+            text: string;
+        };
+        /** PassageResultsResponse */
+        PassageResultsResponse: {
+            /** Items */
+            items: components["schemas"]["PassageHitResponse"][];
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /**
          * Problem
          * @description Error response body.
          */
@@ -2048,7 +2189,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "parse" | "extract" | "normalize";
+            stage: "parse" | "extract" | "normalize" | "chunk";
             /** Started At */
             started_at: string | null;
             /**
@@ -2197,7 +2338,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "parse" | "extract" | "normalize";
+            stage: "parse" | "extract" | "normalize" | "chunk";
             /** Started At */
             started_at: string | null;
             /**
@@ -2289,6 +2430,40 @@ export interface components {
              * @enum {string}
              */
             written_by: "extraction" | "reviewer";
+        };
+        /** SearchDocumentResponse */
+        SearchDocumentResponse: {
+            document_date: components["schemas"]["PartialDateModel"] | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Document Type */
+            document_type: string;
+            /** File Name */
+            file_name: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /**
+         * SearchResponse
+         * @description The two lists of a search. `total` is how many matched; `truncated` is true when fewer are
+         *     listed than matched, so the reader must narrow the search.
+         */
+        SearchResponse: {
+            facts: components["schemas"]["FactResultsResponse"];
+            passages: components["schemas"]["PassageResultsResponse"];
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
         };
         /**
          * SegmentPageResponse
@@ -2988,6 +3163,65 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startDocumentVersionChunking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Already chunked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3780,7 +4014,7 @@ export interface operations {
         parameters: {
             query?: {
                 document_version_id?: string | null;
-                stage?: ("parse" | "extract" | "normalize") | null;
+                stage?: ("parse" | "extract" | "normalize" | "chunk") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -4093,6 +4327,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubjectResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchSubject: {
+        parameters: {
+            query: {
+                /** @description The words to look for, as a plain phrase */
+                q: string;
+                /** @description Only documents of these types (repeat the parameter); all by default */
+                document_type?: ("discharge_summary" | "lab_report" | "note" | "letter" | "other")[] | null;
+                /** @description Only facts in these states (repeat the parameter); everything but rejected by default */
+                verification_state?: ("unverified" | "verified" | "corrected" | "rejected")[] | null;
+                /** @description Keep what is dated on or after this day */
+                date_from?: string | null;
+                /** @description Keep what is dated on or before this day */
+                date_to?: string | null;
+                /** @description At most this many of each list */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
                 };
             };
             /** @description Not Found */

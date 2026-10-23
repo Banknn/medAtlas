@@ -186,3 +186,56 @@ def new_extract_run(
         **columns,
     }
     return new_run(conn, version_id, status=status, **values)
+
+
+def new_chunk_run(
+    conn: Connection,
+    version_id: UUID,
+    parent_run_id: UUID,
+    *,
+    status: str = "queued",
+    **columns: Any,
+) -> UUID:
+    """Insert a `chunk` run on the output of `parent_run_id` (a parse of the same version)."""
+    values: dict[str, Any] = {
+        "stage": "chunk",
+        "component_name": "chunk_text",
+        "component_version": "1",
+        "parent_run_id": parent_run_id,
+        **columns,
+    }
+    return new_run(conn, version_id, status=status, **values)
+
+
+def new_chunk(
+    conn: Connection,
+    run_id: UUID,
+    version_id: UUID,
+    parse_run_id: UUID,
+    segment_id: UUID,
+    *,
+    start_offset: int = 0,
+    end_offset: int | None = None,
+    text: str = "Synthetic paragraph.",
+    **columns: Any,
+) -> UUID:
+    """Insert a chunk: `text` from `start_offset` (the caller keeps the two true to the segment)."""
+    values: dict[str, Any] = {
+        "processing_run_id": run_id,
+        "document_version_id": version_id,
+        "parse_run_id": parse_run_id,
+        "segment_id": segment_id,
+        "start_offset": start_offset,
+        "end_offset": start_offset + len(text) if end_offset is None else end_offset,
+        "text": text,
+        **columns,
+    }
+    names = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    row = conn.execute(
+        f"INSERT INTO text_chunk ({names}) VALUES ({marks}) RETURNING id",  # noqa: S608  (constant column list, no user input)
+        list(values.values()),
+    ).fetchone()
+    assert row is not None
+    chunk_id: UUID = row["id"]
+    return chunk_id

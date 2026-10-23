@@ -5,6 +5,7 @@ is the start of the transaction. A run is claimed in a transaction that may have
 run was committed, and `started_at` must never be earlier than `queued_at`.
 """
 
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
@@ -143,6 +144,21 @@ def latest_succeeded(
         (stage, document_version_id),
     ).fetchone()
     return _to_run(row) if row else None
+
+
+def any_succeeded(conn: Connection, *, stage: str, document_version_ids: Sequence[UUID]) -> bool:
+    """Whether a run of `stage` has succeeded for any of these versions."""
+    row = conn.execute(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM processing_run
+            WHERE stage = %s AND status = 'succeeded' AND document_version_id = ANY(%s)
+        ) AS found
+        """,
+        (stage, list(document_version_ids)),
+    ).fetchone()
+    assert row is not None  # noqa: S101  (EXISTS always yields a row)
+    return bool(row["found"])
 
 
 def list_page(

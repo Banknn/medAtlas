@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { Button, buttonClassName } from "@/components/Button";
-import { PulseIcon, UploadIcon } from "@/components/icons";
+import { PulseIcon, SearchIcon, UploadIcon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { useDisclosure } from "@/components/useDisclosure";
 import { DocumentList } from "@/modules/documents/DocumentList";
@@ -28,6 +28,10 @@ export function SubjectDetailPage() {
               <Link className={buttonClassName("secondary")} to={`/subjects/${subjectId}/timeline`}>
                 <PulseIcon />
                 {t("subjects.detail.timeline")}
+              </Link>
+              <Link className={buttonClassName("secondary")} to={`/subjects/${subjectId}/search`}>
+                <SearchIcon />
+                {t("subjects.detail.search")}
               </Link>
               {canUpload ? (
                 <Button variant="primary" icon={<UploadIcon />} {...upload.buttonProps}>

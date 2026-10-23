@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { Route, Routes } from "react-router";
@@ -575,5 +575,49 @@ describe("VersionViewer: in Thai", () => {
     expect(await status.findByText("แยกโครงสร้างไม่สำเร็จ")).toBeInTheDocument();
     expect(status.getByText("ตัวประมวลผลหยุดทำงานก่อนที่จะเสร็จ")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ลองแยกโครงสร้างอีกครั้ง" })).toBeInTheDocument();
+  });
+});
+
+describe("VersionViewer: opened from a search result", () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("marks the segment the link names and moves to it", async () => {
+    serve({ runs: [processingRun()], segments: { "r-1": OUTLINE } });
+    renderViewer(`${ROUTE}?segment=${encodeURIComponent("s1/s1/p1")}`);
+
+    const target = (await screen.findByText("Review in a month.")).parentElement as HTMLElement;
+    await waitFor(() => expect(target).toHaveFocus());
+    expect(within(target).getByText("Found by your search")).toBeInTheDocument();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("reads on through the pages of the text until it finds the segment", async () => {
+    const fake = serve({ runs: [processingRun()], segments: { "r-1": OUTLINE }, pageSize: 2 });
+    renderViewer(`${ROUTE}?segment=${encodeURIComponent("s1/s1/p1")}`);
+
+    const target = (await screen.findByText("Review in a month.")).parentElement as HTMLElement;
+    await waitFor(() => expect(target).toHaveFocus());
+    // Five segments at two a page: three pages were read, and no more.
+    expect(fake.segmentRequests).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Load more/ })).not.toBeInTheDocument();
+  });
+
+  it("stops reading when the segment is not in the text, and marks nothing", async () => {
+    const fake = serve({ runs: [processingRun()], segments: { "r-1": OUTLINE }, pageSize: 2 });
+    renderViewer(`${ROUTE}?segment=s9%2Fp9`);
+
+    expect(await screen.findByText("Review in a month.")).toBeInTheDocument();
+    expect(fake.segmentRequests).toHaveLength(3);
+    expect(screen.queryByText("Found by your search")).not.toBeInTheDocument();
+  });
+
+  it("reads only the first page, as before, when no segment is named", async () => {
+    const fake = serve({ runs: [processingRun()], segments: { "r-1": OUTLINE }, pageSize: 2 });
+    renderViewer();
+    expect(await screen.findByText("First paragraph.")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(fake.segmentRequests).toHaveLength(1);
   });
 });

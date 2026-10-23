@@ -8,6 +8,7 @@ evaluation that reads those reads this too (docs/EVALUATION.md).
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -73,6 +74,28 @@ class GenerationParameters:
             f"synthetic-seed{self.seed}-{self.subjects}x{self.documents_per_subject}"
             f"-noise{self.noise_level}"
         )
+
+
+_DATASET_NAME = re.compile(r"synthetic-seed(\d+)-(\d+)x(\d+)-noise(\d)")
+
+
+def parameters_of_dataset(name: str, *, purpose: Purpose) -> GenerationParameters | None:
+    """The parameters a generated dataset's name says it was made with, or None if it is not one.
+
+    The inverse of `GenerationParameters.dataset_name`: a dataset file is named after the batch it
+    is the answer key of, so a tool that has the file can make (or find) that batch.
+    """
+    found = _DATASET_NAME.fullmatch(name)
+    if found is None:
+        return None
+    seed, subjects, documents, noise = (int(group) for group in found.groups())
+    return GenerationParameters(
+        seed=seed,
+        subjects=subjects,
+        documents_per_subject=documents,
+        noise_level=noise,
+        purpose=purpose,
+    )
 
 
 @dataclass(frozen=True)

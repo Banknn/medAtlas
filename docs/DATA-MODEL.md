@@ -89,7 +89,7 @@ Every table has exactly one **owning module** (ARCHITECTURE §3). Rules:
 | `fact` | `fact`, typed detail tables (M5a: `fact_condition`; M5b: `fact_observation`, `fact_medication_statement`; M8: `fact_procedure`, `fact_event`), `fact_temporal` (M5b), `fact_revision`, `source_span`, `evidence_link`, `fact_relation` (M5a, M5b, M6, and M8 built all but `fact_relation`); M6 adds the reviewer's revisions to `fact_revision` and `last_decision_number` to `fact` |
 | `terminology` | `terminology_system`, `concept`, `concept_term` (M7), `concept_mapping` |
 | `verification` | `verification_decision` (M6; M7 gave it a second target, a mapping) |
-| `search` | `text_chunk`, `embedding` |
+| `search` | `text_chunk` (M11); `embedding` (not built; M12) |
 | `research` | `ai_interpretation`, interpretation claims, `information_gap`, agent step/tool-call records |
 | `evaluation` | `eval_dataset`, `eval_case`, `eval_run`, `eval_result`, `experiment` |
 | `interop` | external identifier mappings (import runs are `processing_run`s) |
@@ -125,7 +125,7 @@ subject 1───* fact 1───* fact_revision        fact *───* sourc
 
 subject 1───* information_gap
 subject 1───* ai_interpretation 1───* evidence_link
-document_version 1───* text_chunk 1───* embedding           (search milestone)
+document_version 1───* text_chunk 1───* embedding           (text_chunk: M11; embedding: M12)
 eval_dataset 1───* eval_case 1───* eval_result *───1 eval_run   (evaluation milestone)
 audit_event                                                    (when auth/audit is introduced)
 ```
@@ -244,7 +244,7 @@ subject. The document row is locked while this is decided, so two people cannot 
 makes the history append-only (update and delete are refused) and checks the combinations above. The
 "no derived data" rule for reassignment has nothing to check in M2, because no derived data exists; **every
 milestone that introduces facts, chunks, embeddings, interpretations, or evidence links for a document must add
-its check to the reassign workflow (`document/service/assignment_service.py`), with a test, before it ships.** *(Met for facts in M5a, below; it remains open for chunks, embeddings,
+its check to the reassign workflow (`document/service/assignment_service.py`), with a test, before it ships.** *(Met for facts in M5a and for chunks in M11, below; it remains open for embeddings
 and interpretations.)*
 
 **Implemented (M5a).** The check for facts is in place: `create_assignment` refuses a `reassign` with `409
@@ -253,7 +253,12 @@ looks at the producing run's version and at every evidence link). The document r
 the extract stage's commit locks the same row and re-reads the subject before it stores facts, so a fact can neither
 slip in between the check and the change nor be attributed to a subject the document no longer has (the attempt fails
 `source_unavailable` and is retried). Tests: `tests/db/test_extract_stage.py`, `tests/api/test_extraction.py`. The
-obligation stands for chunks, embeddings, and interpretations (M12 and later).
+obligation stands for embeddings and interpretations (M12 and later).
+
+**Implemented (M11, [ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24).** The check for chunks is in place: `create_assignment` refuses a `reassign` with `409
+document_has_chunks` when any version of the document has a succeeded `chunk` run (it asks `processing`'s run service, so `document` does not depend on `search`). The chunk stage locks the document row and re-reads the
+subject before it stores chunks, as the extract stage does, and a document with no subject is never chunked (`409 subject_required`) or searched. A failed or queued chunk run holds no chunk and does not block
+reassignment. Tests: `tests/db/test_chunk_stage.py`, `tests/api/test_search.py`.
 
 ### 3.3 `document_version`
 
@@ -313,6 +318,9 @@ foreign key on a generated `parent_kind` column); that it has a parent exactly w
 step; that its path's last step matches its kind; that ordinal and path are unique within a run; and that
 segments cannot be updated or deleted. A segment's text is an exact, in-order piece of the normalised source,
 which parser tests check. "Current parse" is the most recently finished successful run of stage `parse`.
+
+**Implemented (M11).** Migration 0019 adds one uniqueness constraint, `(id, parse_run_id)`, so that a `text_chunk` can name a segment together with the parse it is in (a foreign key needs a unique target). No column,
+row, or rule of a segment changes.
 
 ### 3.5 `source_span`
 
@@ -825,6 +833,10 @@ those that already existed when it committed, and `proposals_rejected` the model
 `ai_invocation_rejection` by position and reason code (`unknown_item`, `duplicate_item`, `incomplete_concept`, `concept_not_found`).
 No error code was added.
 
+**Implemented (M11).** Stage `chunk` is added (migration 0019). It is deterministic: its component is `chunk_text` version `1`, it names no prompt, provider, or model (the identity check of 0016 already requires that for every stage but
+`extract` and `normalize`), and, like `extract`, **it reads one parse and records it as its parent run** (`parent_run_id` is required for `extract` and `chunk` and forbidden for the other stages). Asking for the
+same chunking (same parse, same chunker version) is one run; a newer parse or a newer chunker version is a new run beside the old. A uniqueness on `(id, parent_run_id)` lets a chunk name the run and the parse it read.
+
 ### 3.15 `ai_invocation` and `prompt_version`
 
 **Purpose.** Record every model call, and the exact prompt used.
@@ -927,19 +939,33 @@ with these refinements of the description above:
 - Stored model text is valid UTF-8 without NUL characters (a NUL is replaced by U+FFFD before hashing and storing),
   because the reply is untrusted and PostgreSQL text cannot hold it.
 
-### 3.16 `text_chunk` and `embedding` (search milestone)
+### 3.16 `text_chunk` (M11) and `embedding` (M12)
 
 **Purpose.** Retrieval units and their vectors.
 
-- `text_chunk`: derived from segments of a specific parse; stores the text, the segment(s) and offsets it
-  covers, so any retrieved chunk maps back to `source_span`s.
-- `embedding`: chunk; model identifier and version; dimension; vector. Unique per (chunk, model).
+- `text_chunk`: derived from segments of a specific parse; stores the text, the segment and offsets it
+  covers, so any retrieved chunk maps back to a place in a document version (and to `source_span`s, which are
+  also ranges of a segment).
+- `embedding` (**not built; M12**): chunk; model identifier and version; dimension; vector. Unique per (chunk, model).
 
-**Lifecycle.** Derived data: can be rebuilt. Changing the embedding model creates new embeddings; old
-ones are retained until retired.
+**Lifecycle.** Derived data: can be rebuilt. A chunk is immutable. A new chunker version, or a new parse, makes a new `chunk` run and new chunks beside the old; search reads the chunks of each version's latest
+succeeded `chunk` run. Changing the embedding model creates new embeddings; old ones are retained until retired.
 
-**Provenance.** Model and run that produced it. Search results always carry chunk → segment → document
+**Provenance.** The `chunk` run that produced it (component and version, parse read, time). Search results always carry chunk → segment → document
 version, so retrieval cannot return text without a location.
+
+**Implemented (M11, [ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24; migration 0019).** `text_chunk` holds: `id`; `processing_run_id` (a `chunk` run, through the generated `run_stage` column and a composite
+foreign key); `document_version_id` (the version that run read, a composite foreign key); `parse_run_id` (the parse that run read, a composite foreign key to the run's parent); `segment_id` (a segment *of that parse*, a
+composite foreign key); `start_offset` and `end_offset` (characters, that is Unicode code points, from 0; the end is exclusive); `text` (1 to 4,000 characters, exactly the segment's text at those offsets); `tsv` (a generated
+`tsvector` of `text` under the `simple` configuration, with a GIN index); `created_at`. The database enforces that the range is not empty and as long as the text, that one run never makes the same range of a
+segment twice, that the text **is** the segment's text at the offsets (a trigger, the rule a source span's quote already obeys), and that a chunk is never updated or deleted. The chunker cuts a segment longer than 2,000
+characters into consecutive pieces and drops pieces of only white space; a shorter segment is one chunk. The chunk's text is **not** a normalized form: it is the document's text, so the "do not discard source
+information" rule is untouched.
+
+**The words of a fact are indexed in place, not copied.** Five GIN expression indexes, one on each typed fact table (`fact_condition`, `fact_observation`, `fact_medication_statement`, `fact_procedure`, `fact_event`), cover
+the typed words a search matches (ADR-0024, D4): the condition's, procedure's, and event's text, an observation's name, value, unit, reference range, and flag, and a medication statement's substance, dose, route, frequency,
+and status text. Which revision is current is decided when a query runs (typed rows are never updated), so no column is added to a fact table, and an earlier revision's words, an evidence quote, a time, and a concept
+mapping are never matched.
 
 ### 3.17 `synthetic_batch`
 
@@ -1052,6 +1078,7 @@ role changes). Introduced with authentication; not required earlier.
 Document subject:  unassigned ─(assign)▶ assigned ─(reassign, only before derived data exists)▶ assigned
 Document version:  ingested ─(immutable)
 Segments:          written by parse run ─(immutable; superseded by newer parse runs)
+Chunk:             written by a chunk run ─(immutable; superseded by the chunks of a later chunk run)
 Fact:              (validated proposal) ─▶ unverified ─▶ verified | corrected | rejected   (revisions append)
 Mapping/relation:  unverified ─▶ verified | corrected | rejected   (same vocabulary as facts; M7's mapping is never `corrected`)
 Any reviewed item: verified | corrected | rejected ─(reopen)─▶ unverified

@@ -161,6 +161,13 @@ export const BookIcon = (props: SVGProps<SVGSVGElement>) => (
   </Icon>
 );
 
+export const SearchIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <circle cx="8.75" cy="8.75" r="5" />
+    <path d="m12.5 12.5 4.25 4.25" />
+  </Icon>
+);
+
 export const LayersIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M10 2.75 17 6.25 10 9.75 3 6.25 10 2.75Z" />

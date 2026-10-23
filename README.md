@@ -26,7 +26,7 @@ model (the Anthropic API) is optional and sends the document text (for matching,
 documents. Any fact opens **Where this fact came from**: its document and the hash of its bytes, the words that support it, every extraction and recorded model call that
 found it, and every decision and revision. **Data health** (and `make integrity`) checks that the evidence and provenance records are intact, and says what it does
 not look at. **Synthetic data** (and `make synthetic`) generates invented subjects and documents from a seed, deterministically, together with an answer key for evaluation; a batch made for
-evaluation is kept out of the usual lists. Nothing is searched or interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+evaluation is kept out of the usual lists. **Search** (a subject's page opens it) finds the exact words of one subject's documents and facts, in two lists that are never merged: the passages of the versions a person has prepared for search, with the words that matched marked and a link to the passage in the document, and the facts whose current words contain them, each with its state; a match says the words are there, not that the thing is so, and there is no stemming, synonym, or semantic search. Nothing is interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -41,7 +41,7 @@ evaluation is kept out of the usual lists. Nothing is searched or interpreted ye
 | [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md) | How AI is used and constrained, and the provider interface |
 | [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) | How the words of facts are matched to concepts: the terminology files and loader, the matching rules, the model's part and its checks, units and conversions, review, limitations |
 | [`docs/EXTRACTION.md`](docs/EXTRACTION.md) | How facts (conditions, observations, medication statements, procedures, events) and their times are extracted, validated, and stored; the golden evaluation; limitations |
-| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval`, `make eval-extraction`, `make eval-mapping` |
+| [`docs/EVALUATION.md`](docs/EVALUATION.md) | The evaluation harness: datasets, recorded answers, scores, `make eval`, `make eval-extraction`, `make eval-mapping`, `make eval-retrieval` |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestone plan |
 | [`docs/adr/`](docs/adr/README.md) | Architecture decision records |
 | [`docs/milestones/`](docs/milestones/) | What each completed milestone delivered |
@@ -88,7 +88,7 @@ If you already have a development database from an earlier milestone, run `make 
 tables and new columns on the run and AI-call tables (migrations 0010 to 0012), M5b adds the document date and the
 observation, medication statement, and time tables (migrations 0013 and 0014), M6 adds the verification decisions and
 lets a fact's state follow them (migration 0015), M7 adds the coding systems, concepts, and mappings and lets a decision be about a
-mapping (migration 0016), M8 adds procedures and events (migration 0017), M10 lets a batch record the generator that made it and a subject be an evaluation subject (migration 0018), and the **System status** page reports
+mapping (migration 0016), M8 adds procedures and events (migration 0017), M10 lets a batch record the generator that made it and a subject be an evaluation subject (migration 0018), M11 adds the text chunks and the full-text indexes (migration 0019), and the **System status** page reports
 the schema as out of date until you do. Existing versions have no document date (a version is immutable), and existing
 facts are not changed: each stays unverified until a person decides.
 
@@ -160,6 +160,7 @@ configured today (installing them there is a deferred decision; a skipped test h
 | `make synthetic` | Generate a small demo batch of invented subjects and documents (seed 1, 3 subjects of 4 documents; safe to repeat; needs `make migrate`). More: `cd backend && uv run python -m medatlas synthetic generate --help` |
 | `make eval-synthetic` | Run the two checked-in generated datasets (clean and noisy) through the pipeline with a perfect reader of their answer key: it shows the key and the pipeline agree, and measures no model (needs `make migrate`) |
 | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
+| `make eval-retrieval` | Score keyword search on the queries the two checked-in generated datasets' answer keys give: it makes their evaluation batches, parses and chunks them, and prints recall@1, @5, @10 and MRR (an exact-keyword baseline over invented text; no model; needs `make migrate`) |
 | `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, procedures, events, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make eval-mapping` | Score how well wordings are matched to concepts on the golden wordings over recorded replies (needs `make migrate`; it loads the terminology files first); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
 | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
