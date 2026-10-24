@@ -138,5 +138,8 @@ are accepted as residual risks while the existing write paths remain the only su
 M11 wrote ADR-0024 as `Proposed` on 2026-10-24 (PostgreSQL's built-in full-text search with the `simple` configuration, the `text_chunk` table and the `chunk` stage, which words of a fact are
 searched, the query and the answer, and a retrieval baseline made from the M10 answer keys). The project owner answered the plan's five open questions on 2026-10-24 and authorised the work on them; that is not an
 acceptance, and the ADR stayed `Proposed` until the owner **accepted it as a whole on 2026-10-24**, after M11 was built, documented, and checked, with its documented limitations (ASCII-only case folding in a database created
-without a locale, no Thai word segmentation, punctuation-dependent tokens, passage links that open the latest parse). Its *Amendments* records the check against the implementation (three statements of detail clarified, no decision changed). The acceptance authorises
-no database operation and does not close M11. ADR-0019 is the only ADR that is wholly `Proposed`. It changes no accepted ADR.
+without a locale, no Thai word segmentation, punctuation-dependent tokens, passage links that open the latest parse). Its *Amendments* records the check against the implementation (three statements of detail clarified, no decision changed) and a second entry, approved by the owner on
+2026-10-24, that supplements D5 by specifying the order of passages that tie on every earlier key: the order ends with the hash of the document's bytes and then the chunk's random id. That changes behavior only among
+passages that tie (it has been in the code since commit `248b845`), and the order that the random id decides, between passages of documents with identical bytes, is deterministic for the stored rows but not guaranteed
+to be reproducible across databases or chunk runs. The acceptance authorises no database operation and does not close M11, and neither does the approval of the amendment. ADR-0019 is the only ADR that is wholly
+`Proposed`. It changes no accepted ADR.

@@ -153,3 +153,76 @@ are left as written and clarified here:
 the latest successful parse without a parse-run identifier. **The open decisions above:** number 1 is resolved by this acceptance; number 2 is unchanged, and **this acceptance authorises no database operation** (the
 development database is recorded at `0014`, and the 2026-10-23 decision stands); number 3 stays open as to any change, because the accepted design is the one documented here, and a different database locale, a Thai dictionary, or an
 accent-folding step would be a new decision (an amendment or a superseding ADR).
+
+### 2026-10-24: the order of passages that tie
+
+The project owner approved this amendment on 2026-10-24.
+
+**Observed in the code (checkable in the repository).** A document's `created_at` defaults to the time of the transaction that creates it (`now()`, migration `0005_document.sql`). A generated batch creates each subject
+and all of that subject's documents in one transaction, so the documents of one generated subject share a `created_at`. A document uploaded through the application is normally created in a transaction of its own, so
+separately uploaded documents will often have different `created_at` values; `now()` does not guarantee that they do. Before the change below, the passage query ordered by score, `d.created_at`, `v.version_number`,
+`s.ordinal`, and `c.start_offset`, so passages of documents that share a `created_at` could tie on every key, and the database returned tied passages in the order its plan happened to meet them. D5's "so the same data
+gives the same order" therefore did not hold for such ties.
+
+**Observed in one experiment (measured once; not reproducible from the repository).** The effect was measured on a scratch database (`medatlas_m11_order`, since dropped) that held the two committed generated datasets (12
+subjects, 48 documents, 337 chunks, 12 distinct `created_at` values; the 337 is consistent with the passage counts of 140 and 197 in `docs/EVALUATION.md`), with a script kept outside the repository (`part_b_ties.py`).
+
+- *Scope of the call.* The script ran the passage query (`passage_search_repo.search`) over all 12 subjects in one evaluation-style call, with a limit of 100. That is how the retrieval evaluation calls it
+  (`search_service.search_passages`, "an internal function that takes a set of subjects; the API searches one", `docs/EVALUATION.md`), and no request does. The search endpoint, `GET /subjects/{subject_id}/search`,
+  searches one subject per request and never across subjects. The experiment did not measure how many single-subject searches would have been affected.
+- *Queries and settings.* It used 11 queries chosen by the author (`haemoglobin`, `creatinine`, `diabetes`, `metformin`, `patient`, `pain`, `results`, `plan`, `"white cell count"`, `chest`, `hypertension or diabetes`;
+  they are not a random or representative sample) under five planner settings: the default; hash joins off; hash and merge joins off; hash joins and nested loops off; and index and bitmap scans off (the last affects
+  scans, not joins). The data and the query text were unchanged.
+- *Result.* The order of the results was not the same under all five settings for 6 of the 11 queries. Across the 11 selected queries, the matching passages formed 23 query-specific groups tied on every key in the old
+  ordering; a passage may occur in tied groups for more than one query, so 23 is not a count of distinct groups in the dataset. After the change below, the same experiment gave the same order under all five settings for
+  all 11 queries, with the same 23 query-specific groups (the groups depend on the data and on the old keys, not on the new ones).
+- *Inferred, not measured.* The 12 distinct `created_at` values for 12 subjects are consistent with each subject's documents sharing one value and different subjects not sharing one, in which case the ties were among
+  passages of the same subject. That was not checked tie by tie.
+- *Baseline.* The retrieval baseline (`eval retrieval` on the two committed datasets: recall@5 0.995 and 0.996) was measured under four planner settings (the default; hash joins off; hash and merge joins off; hash joins
+  and nested loops off) before the change and again after it, and had the same values under all four each time. It was not measured under the fifth setting.
+
+These measurements establish nothing about arbitrary queries, other data, other database collations, or other planner settings.
+
+**Change.** Commit `248b845` ends the order of passages with two more keys. The order is now: score, descending; `d.created_at`; `v.version_number`; `s.ordinal`; `c.start_offset`; `v.content_hash`; `c.id`.
+`v.content_hash` is the lowercase hexadecimal SHA-256 of the version's bytes (a check constraint requires 64 lowercase hexadecimal characters), which is the same on every machine. `c.id` is the chunk's primary key, a
+random UUID (`gen_random_uuid()`): a surrogate key, not a natural key. `v.content_hash` comes before `c.id` so that passages that tie on the earlier keys but come from documents with different bytes are ordered by a
+value derived from the bytes, which is the same in every database; `c.id` is last and separates only passages whose documents have identical bytes, so that no two passages are equal on every key of the query. Not every
+key is derived from a document's content: `d.created_at` is a stored ingestion timestamp (the time of the transaction that created the document), and `v.version_number`, `s.ordinal`, and `c.start_offset` are stored
+values that say where the passage is. D5 says "then by a natural key" and names no column; neither `v.content_hash` nor `c.id` is named in the accepted ADR. For passages this amendment reads it as an order that is
+deterministic for the stored rows: the ingestion timestamp and the stored location values together with `v.content_hash`. Those keys are not unique when two documents have identical bytes, so `c.id`, a random surrogate
+UUID and not a natural key, is added last only to break the remaining ties.
+
+Facts are a separate list with their own order: by score, descending, then `created_at`, then `proposal_key`. `proposal_key` is unique within a subject (`fact_unique_proposal`), and the search of facts is always called
+with one subject (its only caller, `search_service.search_subject`, passes the one subject the request names), so this order was already total and is unchanged. (`fact_search_repo.search` accepts several subjects; if it
+were called with more than one, facts of different subjects could tie, and `subject_id` would be needed as a further key. No code does this, and nothing here adds the key.)
+
+**Interpretation.** This amendment supplements the order D5 describes and specifies a tie order that was left to the plan; it is a change of behavior among passages that tie, not only an explanation. The added keys are
+consulted only between passages that tie on every earlier key, so the number of matching passages (`total`) and the relative order of any two passages that differ on an earlier key do not change. A tie that crosses the
+`limit` boundary can change which tied passages are returned, that is, the membership of the first `limit` results: before, that choice was left to the plan, and now it is determined by the stored rows (see the final
+tie-breaker below). Whether such a tie decides that membership for any real query, and whether a different order of tied passages would change a retrieval metric, was not measured; on the baseline the metrics were not
+observed to depend on it. The passages and the facts remain two lists that are never merged, each ranked by `ts_rank_cd` first.
+
+**The final tie-breaker.** Only where passages tie on every preceding key (score, `d.created_at`, `v.version_number`, `s.ordinal`, `c.start_offset`, and `v.content_hash`) is the order decided by the chunk's random UUID
+`c.id`. Because the hash is of the document's bytes, and a document cannot hold two versions with the same bytes (`UNIQUE (document_id, content_hash)`), such a tie arises only between passages of different documents that
+have identical bytes. For those passages the order is stable within one database for as long as the same chunk run remains current, and it is determined by the stored rows, but it is arbitrary: the ids are random, so the
+same source bytes loaded as separate documents into separately created databases do not guarantee the same order, and rebuilding the chunks, including through a new chunker version (which queues a new chunk run whose
+chunks have new ids), may change it. For this last key the order is deterministic for the stored rows and not guaranteed reproducible across databases or chunk runs. This is confined to passages that tie on all the
+preceding keys: passages that differ on an earlier key, or in the hash, are ordered without reference to the random ids.
+
+The following are reasoning or precautions, not measured results. (1) That `c.id` alone would order tied passages differently in each database built from the same data follows from the id being random; no run with `c.id`
+alone is claimed. (2) A file name was not used as a key because it is not unique and is chosen by whoever uploads the document; that it would also change the order in which tied passages come back today was not tested.
+(3) `v.content_hash` is compared as text, so the order depends on the database collation; the characters are limited to `0-9` and `a-f`, and the tests compare with Python's string order. The tests passed on the author's
+local cluster (which `scripts/db.sh` creates with `--no-locale`) and in CI, whose collation was not examined; nothing here establishes the behavior under other collations.
+
+**Tests.** `backend/tests/db/test_search_passage_order.py` defines four test functions, collected as seven cases (counted from the source: one function is parametrized over four planner settings, `default`,
+`no hash join`, `nested loops only`, and `merge joins only`). They call `passage_search_repo.search` for one subject with a limit of 100, on documents created with the same explicit `created_at`. They assert that: (1)
+six passages from documents with different bytes, which tie on score, version number, segment ordinal, and offset (asserted), come back in the order of their documents' SHA-256 hashes; (2) six passages from documents
+with identical bytes, which tie on the same keys (asserted), come back in the order of their chunk ids; (3) under each of the four settings, four passages of different bytes and four of identical bytes come back in the
+order of hash and then chunk id (this case does not assert that the data tie); and (4) a passage with a higher score comes first although its hash sorts after the lower one's (asserted), and the two scores differ. They
+do not test a tie at the `limit` boundary, passages that differ on `created_at`, version number, ordinal, or offset, several subjects, the order of facts, the service or the API, or the loaders (that the generator
+creates a subject's documents in one transaction is read from the code, not tested here). All seven passed in CI run 40014687313 on `248b845` and in CI run 40016985561 on `0c496f4` (neither run skipped any of them: the
+18 tests CI skipped are all in `tests/db/test_db_backup_script.py`).
+
+Six of the seven cases were observed to fail, and one to pass (pytest reported 6 failed, 1 passed), against the query as first committed in `2977715`, when the tests were written. That is a historical observation: it
+cannot be reproduced from the current `HEAD` without rebuilding the old query, and nothing establishes that those cases fail on every run or under every planner setting. With the old query the order of tied passages was
+left to the plan and the physical layout, so a case could behave differently on another run.
