@@ -64,7 +64,12 @@ READINGS OF THE FROZEN SPECIFICATION THAT THE OWNER SHOULD KNOW (surfaced, not s
    gave a wrong answer in floating point on the specification's own table: for a class of five queries
    the table says only 5/5 against 3/5 can satisfy the rule, but 0.8 - 0.6 > 0.2 is true in floats, so
    4/5 against 3/5 would have been called "beats". A test pins this. Where no value is on a
-   boundary the two readings print the same numbers. The specification is frozen and was not edited.
+   boundary the two readings print the same numbers. [Corrected 2026-11-03, decision sheet 6.43: this
+   sentence was an expectation and was not tested; it is withdrawn as a statement of fact. Whether any
+   status in the two reports below would differ under the floating point of specification v1 was not
+   examined. The Owner accepted exact arithmetic the same day; a draft amendment of the specification
+   records it, and no run has been made under that amendment.] The specification is frozen and was not
+   edited.
 2. The rule of the halves (section 6) was applied once. In both datasets the odd and even draws did not
    agree to three decimals on at least one limit at K = 10,000, so K was multiplied by ten (100,000, as
    each report says). After that, one cell in each dataset still has halves that disagree (noise0:
