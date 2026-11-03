@@ -3,7 +3,7 @@
 A practical guide to using the MedAtlas web application as it works today. It describes only what you
 can do in the app right now. If something is not described here, it is not available.
 
-Last updated for milestone: M11
+Last updated for milestone: M12
 
 <!--
 Maintainer notes (not shown to readers):
@@ -1348,11 +1348,11 @@ Nothing you enter is lost when an upload or save fails; correct the problem and 
 - *Synthetic data:* generated documents are English, template-based, and invented; they are not realistic records and no model has been measured on them. An evaluation subject's documents cannot be moved or given a new version,
   and nothing can be added to its subject through the app (these rules are held by the application, and the database does not enforce them). **Extract facts** does not work on a generated document with the default offline model (it has recorded answers for the sample documents only).
   A request makes at most 25 subjects of at most 8 documents, and there is no limit on how many requests you make: there is no sign-in to say who may.
-- *Search:* it finds whole words, exactly: no stemming, no synonym or abbreviation, no spelling correction, and no meaning (“HTN” does not find “hypertension”). Capital and small letters count the same only for the
+- *Search:* **By words** finds whole words, exactly: no stemming, no synonym or abbreviation, no spelling correction, and no meaning (“HTN” does not find “hypertension”). Capital and small letters count the same only for the
   letters of the Latin alphabet without marks, in the database as this project sets it up, so “CAFÉ” does not find “café”. Thai text is not cut into words: a Thai phrase is found only as the whole run of letters written between spaces
   or punctuation, so a search for “ไข้” does not find “มีไข้”. Punctuation decides what a word is: “chest-pain” is found by “chest”, “pain”, and “chest-pain”, but “chest/pain” is one word and a date such as
   “12-3-2024” is not read as a date. Only versions that have been prepared are searched for passages, and only the facts that exist: nothing is searched for you. A search lists the first 20 passages and the first 20 facts that match, and says when it has cut a list. A passage's link opens the latest parse of the version. A match is not an answer: it says nothing about whether a finding is present, true, or relevant, and what the
-  search page's scores mean is only the order of one list. The measured quality of search is for invented, English documents and for the exact words a key gives (see *Retrieval baseline* in `docs/EVALUATION.md`) and says nothing about real records.
+  search page's scores mean is only the order of one list. The measured quality of search is for invented, English documents and for the exact words a key gives (see *Retrieval baseline* in `docs/EVALUATION.md`) and says nothing about real records. **By meaning (test-only)** and **By words and meaning (test-only)** rank passages with a fake embedder that compares patterns of characters and does not understand words, languages, or medicine, so they do not remove the limits above, and what they print is not a probability, a clinical measurement, or evidence of relevance.
 - *No accounts:* there is no sign-in. MedAtlas runs on one computer for one person.
 - *Local storage:* uploaded files are kept on the computer that runs MedAtlas, with the database.
 - *Languages:* the interface is available in Thai and English. Documents are never translated. The file
