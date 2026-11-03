@@ -73,7 +73,12 @@
       "batch_not_found": "That batch no longer exists.",
       "evaluation_document_immutable": "A document of an evaluation subject cannot get a new version.",
       "invalid_query": "Enter at least one word to look for. A phrase made only of exclusions or punctuation, or one over 200 characters, is not searched.",
-      "document_has_chunks": "This document has been prepared for search, so its subject can no longer be changed."
+      "document_has_chunks": "This document has been prepared for search, so its subject can no longer be changed.",
+      "operators_not_supported": "Search by meaning does not support search operators. Remove any quotation marks, the word OR, and any minus sign placed before a word, then search again.",
+      "phrase_not_embeddable": "This phrase cannot be searched by meaning with the test-only embedder. Try different words.",
+      "embedder_unavailable": "The embedder could not give a usable answer. Try again in a moment.",
+      "chunk_required": "Prepare this version for search first: it has not been split into passages yet.",
+      "document_has_embeddings": "This document has been embedded, so its subject can no longer be changed."
     }
   },
   "status": {
@@ -1391,7 +1396,9 @@
       "placeholder": "For example: chest pain",
       "hint": "Whole words, in any case, all present. Put words in quotes to keep them together, write “or” between words to allow either, and put a minus before a word to leave it out. There is no stemming and no synonym: HTN does not find hypertension.",
       "submit": "Search",
-      "searching": "Searching…"
+      "searching": "Searching…",
+      "hintSemantic": "Compares the character patterns of your phrase with those of each embedded passage. A test-only embedder does this, and it does not understand words, languages, or medicine. Search operators (quotation marks, “or”, a minus before a word) are not supported in this mode, and at least one word is still needed.",
+      "hintHybrid": "Finds the passages that contain your words (quotation marks, “or”, and a minus before a word are not supported in this mode) and the passages that look like your phrase to a test-only embedder, and combines the two lists. The embedder does not understand words, languages, or medicine, and at least one word is still needed."
     },
     "filters": {
       "label": "Narrow the search",
@@ -1428,7 +1435,11 @@
       "count_one": "{{count}} passage",
       "count_other": "{{count}} passages",
       "truncated": "Showing the first {{shown}} of {{total}} passages. Narrow the search to see the rest.",
-      "none": "No passage has these words. Only versions that have been prepared for search are searched."
+      "none": "No passage has these words. Only versions that have been prepared for search are searched.",
+      "introSemantic": "Pieces of the documents’ own text, exactly as written, most alike first. No words are marked, because no word found them.",
+      "noneSemantic": "No embedded passage was compared.",
+      "introHybrid": "Pieces of the documents’ own text, exactly as written. The words that matched are marked in a passage found by words; a passage found only by a likeness of character patterns has none, because no word found it. The best combined score comes first.",
+      "noneHybrid": "Neither list placed a passage: no passage has these words, and no embedded passage was compared."
     },
     "facts": {
       "heading": "Facts",
@@ -1463,6 +1474,15 @@
         "status_text": "Words that state its use",
         "procedure_text": "Procedure",
         "event_text": "Event"
+      },
+      "methodSemantic": "Found by a likeness of character patterns, not by words. The embedder is a test-only fake and does not understand words, languages, or medicine.",
+      "similarity": "Similarity {{score}}. This is not a probability, a clinical measurement, or evidence of relevance.",
+      "methodHybrid": "Found by combining two lists: the words, and a likeness of character patterns. The embedder is a test-only fake and does not understand words, languages, or medicine.",
+      "fused": "Combined score {{score}}. It adds one term for each list that placed the passage and only orders the passages; it is not a probability, a clinical measurement, or evidence of relevance.",
+      "contributions": "Placed by",
+      "contribution": {
+        "keyword": "Words: rank {{rank}}, score {{score}}",
+        "semantic": "Meaning: rank {{rank}}, similarity {{score}}"
       }
     },
     "prepare": {
@@ -1501,6 +1521,60 @@
         "model_refused": "This version could not be prepared.",
         "model_output_invalid": "This version could not be prepared."
       }
+    },
+    "mode": {
+      "label": "How to search",
+      "keyword": "By words",
+      "semantic": "By meaning (test-only)",
+      "hybrid": "By words and meaning (test-only)"
+    },
+    "semantic": {
+      "notice": "These passages were ranked by a fake, test-only embedder that compares patterns of characters. It does not understand words, languages, or medicine. A similarity is not a probability, a clinical measurement, or evidence of relevance.",
+      "embedder": "Embedder: {{model}} ({{provider}})",
+      "testOnly": "Test-only",
+      "coverage": "Passages in scope: {{embedded}} embedded, {{notEmbedded}} not embedded.",
+      "coverageMissing": "Passages that are not embedded are not compared. Embed a version on its page to include it.",
+      "coverageNone": "No passage in scope is embedded yet, so nothing could be compared. Embed a version on its page first."
+    },
+    "embed": {
+      "heading": "Search by meaning",
+      "intro": "Embedding a version turns each of its passages into a vector, with a fake, test-only embedder that compares patterns of characters. It does not understand words, languages, or medicine. It changes nothing in the document and calls no model.",
+      "status": {
+        "none": "Not embedded yet",
+        "queued": "Waiting for the worker",
+        "running": "Embedding…",
+        "succeeded": "Embedded",
+        "failed": "Embedding failed"
+      },
+      "staleChunking": "These vectors were made from an earlier preparation of this version for search, so a search by meaning does not read them. Embed again to include the current passages.",
+      "needsPrepared": "Prepare this version for search first. Embedding reads its passages.",
+      "start": "Embed for search by meaning",
+      "again": "Embed again",
+      "retry": "Try embedding again",
+      "starting": "Starting…",
+      "alreadyEmbedded": "This version is already embedded. Nothing changed.",
+      "lockNote": "Once a version is embedded, this document’s subject can no longer be changed.",
+      "loading": "Loading…",
+      "loadError": "The embeddings could not be loaded. Try again.",
+      "error": {
+        "source_unavailable": "The document could not be read, or it no longer has a subject, so nothing was embedded.",
+        "component_unavailable": "The embedder this run was queued for is no longer available. Press Try embedding again.",
+        "worker_lost": "The worker stopped before it finished. Make sure the worker is running, then try again.",
+        "internal_error": "Something went wrong while embedding. Try again later.",
+        "limit_exceeded": "This version could not be embedded.",
+        "provider_unavailable": "The embedder could not be reached. Try again later.",
+        "no_recorded_response": "This version could not be embedded.",
+        "model_refused": "This version could not be embedded.",
+        "model_output_invalid": "The embedder gave an answer that failed the checks, so nothing was stored. Try again later."
+      }
+    },
+    "hybrid": {
+      "notice": "These passages were ranked by combining two lists: the passages that contain the words, and the passages that a fake, test-only embedder finds alike in patterns of characters. The embedder does not understand words, languages, or medicine. A similarity and a combined score are not a probability, a clinical measurement, or evidence of relevance.",
+      "coverageNone": "No passage in scope is embedded yet, so only the words found passages. Embed a version on its page to include it by meaning.",
+      "coverageMissing": "Passages that are not embedded can be found by their words only. Embed a version on its page to include it by meaning.",
+      "count_one": "{{count}} passage considered",
+      "count_other": "{{count}} passages considered",
+      "truncated": "Showing the first {{shown}} of {{total}} passages that either list placed. Narrow the search to see the rest."
     }
   }
 }

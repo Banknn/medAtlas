@@ -1,0 +1,4 @@
+# The proposed diffs of M12 S6 are patch files: a blank context line is a single space and a Makefile
+# context line has a tab after it, so the whitespace check of `git diff --check` would flag text that
+# is correct. Only these files are exempt; no source or document is.
+docs/reviews/*.diff whitespace=-trailing-space,-space-before-tab

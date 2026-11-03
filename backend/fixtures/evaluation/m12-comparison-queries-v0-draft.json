@@ -1,0 +1,47 @@
+{
+  "synthetic": true,
+  "name": "m12-comparison-queries",
+  "version": 0,
+  "status": "DRAFT for the Owner's review. Not reviewed, not frozen, not approved. No hash of this file is an approved hash. A frozen set is a new file (m12-comparison-queries-v1.json); this one is never edited into it.",
+  "description": "Queries for the M12 comparison of keyword, semantic, and hybrid retrieval (ADR-0025 D13). Each query is asked in its words form only (no quotes, no operator), because semantic and hybrid mode refuse the phrase form. Which passages are relevant is not written here: it is the places where the dataset's answer key lists a statement of the target (the key is the primary relevance label; a literal mention is a descriptive count only, never a relevance label and never the basis of a metric: ADR-0025, sixth addendum), resolved from each dataset at freeze time. The wording of every query comes from the lists in backend/src/medatlas/synthetic/service/vocabulary.py; the committed datasets were not read to write it, so whether a target occurs in a dataset is not known to this draft.",
+  "specification": "m12-comparison-specification-draft.md",
+  "classes": {
+    "spelling_variant": "the same word in another spelling that is in use (US against UK)",
+    "morphology": "an inflection or a derived form of the target's word",
+    "misspelling": "a likely typing error in the target's word",
+    "abbreviation": "the abbreviation of a target written in full (the target, not the query, is the key's wording, when the key uses the long form)",
+    "lay_restatement": "a plain-language restatement that shares no word with the target; the Owner alone reviews these (O-8)",
+    "absent_concept": "a concept the generator never writes; a property check (what each method returns when nothing is there), excluded from recall, MRR, and the no-hit count (D13)"
+  },
+  "queries": [
+    {"id": "m12-q001", "class": "spelling_variant", "text": "edema", "target": {"kind": "condition", "term": "peripheral oedema"}},
+    {"id": "m12-q002", "class": "spelling_variant", "text": "peripheral edema", "target": {"kind": "condition", "term": "peripheral oedema"}},
+    {"id": "m12-q003", "class": "spelling_variant", "text": "anemia", "target": {"kind": "condition", "term": "anaemia"}},
+    {"id": "m12-q004", "class": "spelling_variant", "text": "hemoglobin", "target": {"kind": "observation", "term": "Haemoglobin"}},
+
+    {"id": "m12-q005", "class": "morphology", "text": "coughing", "target": {"kind": "condition", "term": "cough"}},
+    {"id": "m12-q006", "class": "morphology", "text": "hypertensive", "target": {"kind": "condition", "term": "hypertension"}},
+    {"id": "m12-q007", "class": "morphology", "text": "infections", "target": {"kind": "condition", "term": "urinary tract infection"}},
+    {"id": "m12-q008", "class": "morphology", "text": "obese", "target": {"kind": "condition", "term": "obesity"}},
+    {"id": "m12-q009", "class": "morphology", "text": "asthmatic", "target": {"kind": "condition", "term": "asthma"}},
+
+    {"id": "m12-q010", "class": "misspelling", "text": "hypertention", "target": {"kind": "condition", "term": "hypertension"}},
+    {"id": "m12-q011", "class": "misspelling", "text": "pnuemonia", "target": {"kind": "condition", "term": "pneumonia"}},
+    {"id": "m12-q012", "class": "misspelling", "text": "migrane", "target": {"kind": "condition", "term": "migraine"}},
+    {"id": "m12-q013", "class": "misspelling", "text": "apendicitis", "target": {"kind": "condition", "term": "appendicitis"}},
+    {"id": "m12-q014", "class": "misspelling", "text": "metfromin", "target": {"kind": "medication", "term": "Metformin"}},
+
+    {"id": "m12-q015", "class": "abbreviation", "text": "HTN", "target": {"kind": "condition", "term": "hypertension"}},
+    {"id": "m12-q016", "class": "abbreviation", "text": "UTI", "target": {"kind": "condition", "term": "urinary tract infection"}},
+    {"id": "m12-q017", "class": "abbreviation", "text": "SOB", "target": {"kind": "condition", "term": "shortness of breath"}},
+    {"id": "m12-q018", "class": "abbreviation", "text": "T2DM", "target": {"kind": "condition", "term": "type 2 diabetes mellitus"}},
+
+    {"id": "m12-q019", "class": "lay_restatement", "text": "high blood pressure", "target": {"kind": "condition", "term": "hypertension"}},
+    {"id": "m12-q020", "class": "lay_restatement", "text": "swollen ankles", "target": {"kind": "condition", "term": "peripheral oedema"}},
+    {"id": "m12-q021", "class": "lay_restatement", "text": "trouble breathing", "target": {"kind": "condition", "term": "shortness of breath"}},
+
+    {"id": "m12-q022", "class": "absent_concept", "text": "tuberculosis", "target": null},
+    {"id": "m12-q023", "class": "absent_concept", "text": "glaucoma", "target": null},
+    {"id": "m12-q024", "class": "absent_concept", "text": "psoriasis", "target": null}
+  ]
+}

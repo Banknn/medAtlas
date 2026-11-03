@@ -45,6 +45,10 @@ def search(
     every machine), and last by the chunk's id, so that no two passages tie: documents loaded
     together share a `created_at`, and without a last key the database returns passages that tie in
     whatever order its plan meets them, which is not the same data giving the same order.
+
+    Each row also carries `document_created_at` and `content_hash`, the two keys of that order that
+    were not otherwise selected. Keyword search ignores them; the keyword half of hybrid retrieval
+    needs them to break ties between fused scores in Python (ADR-0025, S5 decision D-05).
     """
     return list(
         conn.execute(
@@ -64,6 +68,7 @@ def search(
                    v.id AS version_id, v.version_number, v.original_filename AS file_name,
                    v.document_date, v.document_date_precision,
                    d.id AS document_id, d.document_type,
+                   d.created_at AS document_created_at, v.content_hash,
                    ts_rank_cd(c.tsv, websearch_to_tsquery({CONFIG}, %(query)s)) AS score,
                    count(*) OVER () AS total_count
             FROM text_chunk AS c

@@ -1,13 +1,16 @@
 """Helpers for tests of chunking and search: parse and chunk a document with the real services."""
 
+from typing import Any
 from uuid import UUID
 
+from medatlas.ai.client.fake_embedder import FakeEmbedder
+from medatlas.ai.type.embedding import EmbeddingProvider
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.type.document import Document
 from medatlas.platform.db import Database
 from medatlas.processing.service import worker_service
-from medatlas.processing.type.run import ProcessingRun, StageHandler
-from medatlas.search.service import chunk_service
+from medatlas.processing.type.run import ProcessingRun, Stage, StageHandler
+from medatlas.search.service import chunk_service, embed_stage
 from medatlas.subject.service import subject_service
 from tests.db.processing_helpers import parse_handlers, queue_parse, upload
 
@@ -16,13 +19,20 @@ def make_subject(db: Database, label: str = "SYN-SEARCH") -> UUID:
     return subject_service.create_subject(db, display_label=label).id
 
 
-def handlers(store: BlobStore) -> dict[str, StageHandler]:
-    """The stages the search tests run: the real parser and the real chunker."""
-    return {**parse_handlers(store), "chunk": chunk_service.stage_handler()}
+def handlers(
+    store: BlobStore, embedder: EmbeddingProvider | None = None
+) -> dict[str, StageHandler | Stage[Any]]:
+    """The stages the search tests run: the real parser, chunker, and embed stage (with the fake
+    embedder unless a test gives another)."""
+    return {
+        **parse_handlers(store),
+        "chunk": chunk_service.stage_handler(),
+        "embed": embed_stage.make_stage(embedder or FakeEmbedder()),
+    }
 
 
-def run_worker(db: Database, store: BlobStore) -> None:
-    while worker_service.run_next(db, handlers(store)):
+def run_worker(db: Database, store: BlobStore, embedder: EmbeddingProvider | None = None) -> None:
+    while worker_service.run_next(db, handlers(store, embedder)):
         pass
 
 
@@ -62,3 +72,11 @@ def chunk_texts(db: Database, version_id: UUID) -> list[str]:
             (version_id,),
         ).fetchall()
     return [row["text"] for row in rows]
+
+
+def embed_document(
+    db: Database, store: BlobStore, document: Document, embedder: EmbeddingProvider | None = None
+) -> None:
+    """Ask for the embedding of a chunked document's latest version and run the worker."""
+    embed_stage.start_embed(db, document.id, document.latest_version.id, embedder or FakeEmbedder())
+    run_worker(db, store, embedder)

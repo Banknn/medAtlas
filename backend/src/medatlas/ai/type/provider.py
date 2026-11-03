@@ -102,8 +102,9 @@ class ProviderCapabilities:
     """What a provider says it can do. Services ask for a capability, not for a vendor."""
 
     structured_output: bool
-    # Declared now so that the interface does not change when embeddings arrive (M12). No provider
-    # supports them yet and there is no method to call them.
+    # Whether this generation provider can also embed. Embedding is not requested through
+    # `Provider`: it has its own protocol, `EmbeddingProvider` (ai/type/embedding.py), so this
+    # stays false for every provider and there is no method here to call it.
     embeddings: bool
 
 

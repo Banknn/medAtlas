@@ -1,0 +1,2683 @@
+diff --git a/.env.example b/.env.example
+--- a/.env.example
++++ b/.env.example
+@@ -23,6 +23,9 @@
+ #   - MEDATLAS_CONFIRM_WRITE_TO_DATABASE holds that name exactly (a prefix is not enough);
+ #   - MEDATLAS_STORAGE_DIR is set to an absolute path inside the operating system's temporary
+ #     directory (there is no fallback to the default above).
++# It parses and chunks, and embeds only if --methods names semantic or hybrid (never the default):
++# then it also writes embed runs and embeddings, with the fake, test-only embedder, to the same
++# database and under the same rules.
+ # Give them for one command and do not put them here: a value kept in this file would let every
+ # later command write to that database.
+ #   MEDATLAS_DATABASE_URL=postgresql://.../medatlas_eval_m12 \
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -75,7 +75,7 @@
+ 	cd backend && uv run python -m medatlas eval extraction --oracle --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
+ 
+ .PHONY: eval-retrieval
+-eval-retrieval: ## Score keyword search on the queries the two checked-in generated datasets give (makes their evaluation batches, then parses and chunks them; needs migrate; refuses unless the database is named medatlas_eval_*, MEDATLAS_CONFIRM_WRITE_TO_DATABASE is exactly that name, and MEDATLAS_STORAGE_DIR is an absolute path inside the temporary directory)
++eval-retrieval: ## Score keyword search on the queries the two checked-in generated datasets give (makes their evaluation batches, then parses and chunks them; keyword search only: semantic and hybrid need --methods, by hand, and then the guarded embed stage with the fake test-only embedder; needs migrate; refuses unless the database is named medatlas_eval_*, MEDATLAS_CONFIRM_WRITE_TO_DATABASE is exactly that name, and MEDATLAS_STORAGE_DIR is an absolute path inside the temporary directory)
+ 	cd backend && uv run python -m medatlas eval retrieval --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise0.json
+ 	cd backend && uv run python -m medatlas eval retrieval --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
+ 
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -160,7 +160,7 @@
+ | `make synthetic` | Generate a small demo batch of invented subjects and documents (seed 1, 3 subjects of 4 documents; safe to repeat; needs `make migrate`). More: `cd backend && uv run python -m medatlas synthetic generate --help` |
+ | `make eval-synthetic` | Run the two checked-in generated datasets (clean and noisy) through the pipeline with a perfect reader of their answer key: it shows the key and the pipeline agree, and measures no model (needs `make migrate`) |
+ | `make eval` | Run the smoke evaluation over recorded answers and print its scores (needs `make migrate`; no worker, no model) |
+-| `make eval-retrieval` | Score keyword search on the queries the two checked-in generated datasets' answer keys give: it makes their evaluation batches, parses and chunks them, and prints recall@1, @5, @10 and MRR (an exact-keyword baseline over invented text; no model; needs `make migrate`; it writes, so it refuses unless `MEDATLAS_DATABASE_URL` names a `medatlas_eval_*` database, `MEDATLAS_CONFIRM_WRITE_TO_DATABASE` is exactly that name, and `MEDATLAS_STORAGE_DIR` is an absolute path inside the temporary directory; `medatlas`, `medatlas_m11_run`, and PostgreSQL's own databases are never accepted) |
++| `make eval-retrieval` | Score keyword search on the queries the two checked-in generated datasets' answer keys give: it makes their evaluation batches, parses and chunks them, and prints recall@1, @5, @10 and MRR (an exact-keyword baseline over invented text; keyword search only, with no embedding and no model; run by hand, `python -m medatlas eval retrieval --golden-file <file> --methods keyword,semantic,hybrid` also embeds the chunks with the fake, test-only embedder, under the same rules, and asks those methods too, in the words form; needs `make migrate`; it writes, so it refuses unless `MEDATLAS_DATABASE_URL` names a `medatlas_eval_*` database, `MEDATLAS_CONFIRM_WRITE_TO_DATABASE` is exactly that name, and `MEDATLAS_STORAGE_DIR` is an absolute path inside the temporary directory; `medatlas`, `medatlas_m11_run`, and PostgreSQL's own databases are never accepted) |
+ | `make eval-extraction` | Score fact extraction (conditions, observations, medication statements, procedures, events, and their time) on the golden notes over recorded answers (needs `make migrate`); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
+ | `make eval-mapping` | Score how well wordings are matched to concepts on the golden wordings over recorded replies (needs `make migrate`; it loads the terminology files first); with `MEDATLAS_AI_PROVIDER=anthropic` it scores a live model |
+ | `make api-spec` | Regenerate `openapi/openapi.json` and the web API types after changing the API |
+diff --git a/backend/fixtures/evaluation/m12-comparison-queries-v0-draft.json b/backend/fixtures/evaluation/m12-comparison-queries-v0-draft.json
+--- a/backend/fixtures/evaluation/m12-comparison-queries-v0-draft.json
++++ b/backend/fixtures/evaluation/m12-comparison-queries-v0-draft.json
+@@ -3,7 +3,7 @@
+   "name": "m12-comparison-queries",
+   "version": 0,
+   "status": "DRAFT for the Owner's review. Not reviewed, not frozen, not approved. No hash of this file is an approved hash. A frozen set is a new file (m12-comparison-queries-v1.json); this one is never edited into it.",
+-  "description": "Queries for the M12 comparison of keyword, semantic, and hybrid retrieval (ADR-0025 D13). Each query is asked in its words form only (no quotes, no operator), because semantic and hybrid mode refuse the phrase form. Which passages are relevant is not written here: it is the places where the dataset's answer key lists a statement of the target (the key is the primary relevance label; a literal mention is secondary evidence only: planning record 6.34, EV-04), resolved from each dataset at freeze time. The wording of every query comes from the lists in backend/src/medatlas/synthetic/service/vocabulary.py; the committed datasets were not read to write it, so whether a target occurs in a dataset is not known to this draft.",
++  "description": "Queries for the M12 comparison of keyword, semantic, and hybrid retrieval (ADR-0025 D13). Each query is asked in its words form only (no quotes, no operator), because semantic and hybrid mode refuse the phrase form. Which passages are relevant is not written here: it is the places where the dataset's answer key lists a statement of the target (the key is the primary relevance label; a literal mention is a descriptive count only, never a relevance label and never the basis of a metric: ADR-0025, sixth addendum), resolved from each dataset at freeze time. The wording of every query comes from the lists in backend/src/medatlas/synthetic/service/vocabulary.py; the committed datasets were not read to write it, so whether a target occurs in a dataset is not known to this draft.",
+   "specification": "m12-comparison-specification-draft.md",
+   "classes": {
+     "spelling_variant": "the same word in another spelling that is in use (US against UK)",
+diff --git a/backend/fixtures/evaluation/m12-comparison-specification-draft.md b/backend/fixtures/evaluation/m12-comparison-specification-draft.md
+--- a/backend/fixtures/evaluation/m12-comparison-specification-draft.md
++++ b/backend/fixtures/evaluation/m12-comparison-specification-draft.md
+@@ -1,4 +1,4 @@
+-# M12 comparison: evaluation specification (DRAFT v0, second revision)
++# M12 comparison: evaluation specification (DRAFT v0, third revision)
+ 
+ **Status: a draft for the Owner's review. Nothing in it is frozen, approved, or run.** It records the
+ Owner's decisions EV-01 to EV-08 of 2026-11-02 and the decisions of the review of 2026-11-03
+@@ -8,8 +8,11 @@
+ this. Everything here is synthetic (`AGENTS.md`, section 7).
+ 
+ Not approved by the Owner, and so only proposals here: *K* = 10,000; the 2.5th and 97.5th
+-percentiles by nearest rank; the domain and seed strings of section 6; any secondary metric that
+-counts a literal mention as relevant; the wording of the queries; the freeze.
++percentiles by nearest rank; the domain and seed strings of section 6; the wording of the queries;
++the freeze.
++
++Decided by the Owner on 2026-11-03 (ADR-0025, sixth addendum): a literal mention is count-only and
++descriptive, no metric is derived from it, and probe T7 is a diagnostic only.
+ 
+ Companion draft: `m12-comparison-queries-v0-draft.json`.
+ 
+@@ -74,11 +77,13 @@
+   a key statement of `edema` with polarity `negated`, and its place is relevant (the key is the label;
+   the breakdowns below separate them).
+ 
+-**Secondary evidence, independent of the key.** A **literal mention** is the target's words found in a
+-place by the counting rules of probe T7 (version 1, `backend/scripts/t7_key_vs_mentions.py`). The words
+-are the **target's own words**, not the query's: the query is the variant being tested. **A literal
+-mention alone never makes a passage relevant.** Mentions are used for the disagreement report only
+-(section 9) and, if the Owner approves it, for a secondary metric that is labelled as such (Q-3).
++**Literal mentions are counts, and nothing else.** A **literal mention** is the target's words found in
++a place by the counting rules of probe T7 (version 1, `backend/scripts/t7_key_vs_mentions.py`). The
++words are the **target's own words**, not the query's: the query is the variant being tested. A
++literal mention is not primary relevance, not secondary relevance, and not the basis of any metric
++(the Owner, 2026-11-03; ADR-0025, sixth addendum). It is used for the descriptive counts of section 9
++and for nothing else. Probe T7 is a diagnostic only: its output is not a relevance label and not
++evidence that one method is better than another.
+ 
+ *R_key* is resolved from each dataset by the rule above when the set is frozen; it is not written into
+ the query-set file. Nothing in this draft was resolved, because that reads the datasets.
+@@ -86,7 +91,8 @@
+ **Polarity and experiencer (kept from O-3, read from the key only).** Every expected item of the key
+ carries `polarity` (`affirmed` or `negated`) and `experiencer` (`subject`, `family_member`, `other`). For
+ a condition both are required; for an observation, a medication, a procedure, and an event an omitted
+-field takes the value `affirmed` or `subject` (Q-8). The report adds **secondary** breakdowns:
++field takes the value `affirmed` or `subject` (Q-8). The report would add breakdowns by stratum, which
++are derived from the key and never from a mention, and which are secondary to the primary metrics:
+ 
+ - A **stratum** is the set of the key's statements of *t* with one value: *polarity = negated*,
+   *experiencer = family_member*, and so on. The relevant places of a stratum are the places of those
+@@ -101,6 +107,12 @@
+ - **Polarity and experiencer are never inferred from a literal mention or from the text.** A
+   mention-only place has no stratum and is counted as *unstratified*. Modality and certainty, which the
+   key also carries, are not named by the Owner and are not reported.
++- **Availability: the strata are unavailable in this implementation.** The key's schema has the two
++  fields, but the retrieval evaluation reads the key through `KeyedItem`
++  (`extraction/type/golden.py`), which carries neither, and the Owner has not asked for that to
++  change. Until it does, the comparison reports the strata as **unavailable** and infers nothing in
++  their place. This is a documented limitation; it does not block the retrieval methods or the
++  primary metrics, and Q-8 matters only once `KeyedItem` is changed.
+ 
+ ## 4. Metrics
+ 
+@@ -276,25 +288,26 @@
+ such row and does not pool classes or datasets to narrow it. Whether to enlarge the classes, or to
+ report positions and differences without "beats" for the small ones, is the Owner's (Q-2).
+ 
+-## 9. Relevance, the disagreement report, and the strata (EV-04)
++## 9. Relevance, the disagreement counts, and the strata (EV-04)
+ 
+ - The **primary metrics** (section 4) use *R_key* only.
+ - Per query the report gives |*R_key*|, the number of places with a literal mention, and the three
+   counts **both**, **key only** (a place with a key statement and no mention: the key's own check is a
+   substring, so a key can list `edema` for a quote that holds only `oedema`), and **mention only**
+-  (a place with a mention the key does not list). The disagreement is stated explicitly, per concept
+-  by the T7 counts and per query by the places.
++  (a place with a mention the key does not list). These are **descriptive counts** and nothing more:
++  the disagreement is stated explicitly, per concept by the T7 counts (a diagnostic) and per query by
++  the places.
+ - A passage retrieved in the top k that lies in a **mention-only** place is counted as **not relevant**
+-  in the primary metrics and is reported as a count (these are the passages EV-04 says a mention alone
+-  does not make relevant).
+-- **Secondary, not approved:** the same metrics computed with the places that have a literal mention
+-  as the relevant set, labelled **secondary evidence** and never combined with the primary ones. The
+-  Owner has not approved them (Q-3); they are listed so that the Owner can drop them.
+-- **Polarity and experiencer:** the strata of section 3, read from the key only, secondary, each with
+-  its own baseline and band.
++  in the primary metrics and is reported as a count (a literal mention alone does not make a passage
++  relevant).
++- **No metric is derived from literal mentions** (the Owner, 2026-11-03): no recall, MRR, no-hit,
++  baseline, band, or "beats" cell is computed with the places that have a mention as a relevant set,
++  and none is kept as a later option in this draft.
++- **Polarity and experiencer:** the strata of section 3, derived from the key only, each with its own
++  baseline and band, are **unavailable** in this implementation (section 3, *Availability*).
+ - ADR-0025 D13 and O-3 said that every mention counts as relevant. The Owner resolved that on
+-  2026-11-03 (fifth addendum): EV-04 supersedes them for primary relevance, and the stratification
+-  stays. This draft follows the addendum.
++  2026-11-03 (fifth and sixth addenda): EV-04 supersedes them for primary relevance, and a mention is
++  a count. This draft follows the addenda.
+ 
+ ## 10. The report
+ 
+@@ -303,7 +316,7 @@
+ and method: the number of queries, the metrics, the chance baseline, the band (with the two halves and
+ its width), the position of each value (above, inside, below), and the "beats" cells with the
+ differences; a per-query table of *N*, *P*, *M*, the exact baselines, the per-query bands, and the
+-disagreement counts; the list of dropped queries; the strata (secondary); and the property check for
++disagreement counts; the list of dropped queries; the strata (reported as unavailable, section 3); and the property check for
+ `absent_concept`. `passages.total` is **not compared** across modes (it counts different things,
+ D-03). A hybrid hit is attributed to a method by its `contributions` (D-04). Counts and rates only: no
+ query text and no word of a document, as every report of the harness.
+@@ -314,7 +327,7 @@
+ Owner has reviewed the draft and decided the open points:
+ 
+ 1. The Owner states which version of the specification and of the queries is approved, and the values
+-   of *K*, the percentiles, `DOMAIN`, `SEED`, and the secondary metrics.
++   of *K*, the percentiles, `DOMAIN`, and `SEED`.
+ 2. The approved query set is written as a **new file**, `m12-comparison-queries-v1.json` (a change after
+    that is a new version, as for every dataset), and the specification as a new file; this draft is not
+    edited into them.
+@@ -325,7 +338,8 @@
+ 4. The identity is recorded in a **freeze manifest**, `m12-comparison-freeze-manifest.json`, which
+    holds: the file names and the SHA-256 of their bytes (`shasum -a 256 <file>`, no normalisation) for
+    the queries, the specification, and the resolution file; the SHA-256 of the two dataset files, of
+-   the T7 script, and of its recorded output; the generator version; `DOMAIN`, `SEED`, *K*, the
++   the T7 script, and of its recorded output if the Owner has it recorded (a diagnostic record, not
++   an input of any metric); the generator version; `DOMAIN`, `SEED`, *K*, the
+    percentiles, and the cutoffs; and the Owner's approval (date and the words of the instruction).
+ 5. A pure test recomputes each hash from the files and fails on a difference. A frozen file is never
+    edited; it is replaced by a new version.
+@@ -340,12 +354,12 @@
+ |---|---|---|---|
+ | Q-1 (EV-02) | *K*, the percentiles, the seed and domain strings, the nearest-rank rule, the construction, and the rule for the two halves (section 6). | Open: the Owner has approved none of the numbers or strings. | *K* = 10,000; percentiles 2.5 and 97.5 by nearest rank (positions 250 and 9,750); `DOMAIN` = `medatlas-m12-chance-band-v1`; `SEED` = `m12-comparison-1`; the halves rule of section 6. |
+ | Q-2 (EV-03) | The reading of "above their respective bands" and "the applicable band", the class size, and the report of small classes. | **Partly decided 2026-11-03:** EV-03 stays unchanged; every cell reports above, inside, or below; "beats" only under the full rule; the limitation is stated. Open: the class sizes. | Keep the 24 queries and the class sizes (3 to 5) as a first set, state the limitation under every row (section 8), and add queries to the classes the Owner wants to be able to compare. |
+-| Q-3 (EV-04) | Whether a secondary metric that counts a literal mention as relevant is reported. | **S-1 decided 2026-11-03** (the key is primary, a mention is secondary evidence, disagreements are reported, the strata stay). **Open:** the mention-based secondary metric (not approved). | Report the counts (both, key only, mention only) and the strata, and **not** a mention-based metric unless the Owner asks for one. |
++| Q-3 (EV-04) | Whether a metric that counts a literal mention as relevant is reported. | **Closed 2026-11-03:** S-1 (the key is primary, disagreements are reported) and the Owner's later decision that a literal mention is count-only and descriptive; no metric is derived from it. | Report the counts (both, key only, mention only), and nothing computed from them. |
+ | Q-4 | The candidate universe of section 3 (every passage of the batch, all subjects, no filter). | Open. | As in section 3; it is the one the harness already searches. |
+ | Q-5 | The wording of the 24 queries and the class sizes; that a query with no relevant place in a dataset is dropped for that dataset and listed. | Open: the wording is not approved. | As in `m12-comparison-queries-v0-draft.json`; the `lay_restatement` queries are the Owner's alone. |
+ | Q-6 | What the `absent_concept` check reports (section 2). | Open. | Passages returned and top score per method and concept, excluded from every metric, status, and "beats" cell. |
+-| Q-7 | The decision to run T7 on the committed datasets and where its output is recorded in the repository (EV-06). | **T7 run on 2026-11-03 under AR-2 (the output went to the Owner, not to the repository).** Open: whether the output is accepted as evidence and where it is recorded. | After the Owner's review, record the complete output, with the script's and the inputs' SHA-256, in a repository document the Owner names (a proposal: a section of the planning record). |
+-| Q-8 | Whether an omitted `polarity` or `experiencer` in the key (observations, medications, procedures, events; a condition requires both) counts as an explicit annotation. | Open. | Read the key's value, so an omitted field reads as `affirmed` or `subject`, and print how many statements of each stratum come from a default; if the Owner wants defaults excluded, the loader must see whether a field was written. |
++| Q-7 | Where the output of T7 is recorded in the repository, if at all (EV-06). | **T7 run on 2026-11-03 under AR-2 (the output went to the Owner, not to the repository). Decided 2026-11-03: T7 is a diagnostic only.** Open: whether the output is recorded, and where, as a diagnostic record. | If the Owner wants it recorded, record the complete output, with the script's and the inputs' SHA-256, in a repository document the Owner names (a proposal: a section of the planning record), labelled a diagnostic. |
++| Q-8 | Whether an omitted `polarity` or `experiencer` in the key (observations, medications, procedures, events; a condition requires both) counts as an explicit annotation. | Open; it matters only once `KeyedItem` is changed, because the strata are unavailable until then (section 3). | Read the key's value, so an omitted field reads as `affirmed` or `subject`, and print how many statements of each stratum come from a default; if the Owner wants defaults excluded, the loader must see whether a field was written. |
+ 
+ ## 13. What this draft does not do
+ 
+diff --git a/backend/src/medatlas/__main__.py b/backend/src/medatlas/__main__.py
+--- a/backend/src/medatlas/__main__.py
++++ b/backend/src/medatlas/__main__.py
+@@ -24,7 +24,7 @@
+ from medatlas.document.service import parse_service
+ from medatlas.evaluation.service import dataset_service, eval_service, retrieval_eval, smoke_task
+ from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
+-from medatlas.evaluation.type.retrieval import RetrievalEvalError
++from medatlas.evaluation.type.retrieval import METHODS, Method, RetrievalEvalError
+ from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
+ from medatlas.extraction.service.oracle_model import KeyOracle
+ from medatlas.extraction.type.golden import GoldenFileError
+@@ -179,14 +179,28 @@
+     eval_retrieval = eval_commands.add_parser(
+         "retrieval",
+         help=(
+-            "score keyword search on the queries a generated dataset's answer key gives "
++            "score retrieval on the queries a generated dataset's answer key gives: keyword "
++            "search by default, and semantic or hybrid search only if --methods names them "
+             "(makes or finds the dataset's evaluation batch in the database, then parses and "
+-            "chunks it); it writes, so it refuses unless MEDATLAS_DATABASE_URL names a "
++            "chunks it, and embeds the chunks with the fake, test-only embedder only for --methods "
++            "semantic or hybrid); it writes, so it refuses unless MEDATLAS_DATABASE_URL names a "
+             f"{EVALUATION_NAMESPACE}* database, MEDATLAS_CONFIRM_WRITE_TO_DATABASE is exactly "
+             "that name, and MEDATLAS_STORAGE_DIR is an absolute path inside the temporary directory"
+         ),
+     )
+     eval_retrieval.add_argument("--golden-file", type=Path, required=True)
++    eval_retrieval.add_argument(
++        "--methods",
++        type=_methods,
++        default=("keyword",),
++        help=(
++            "which methods answer, separated by commas: keyword, semantic, hybrid (default: "
++            "keyword, which embeds nothing). Naming semantic or hybrid explicitly turns on the "
++            "embed stage, with the fake, test-only embedder and no other, in the same guarded "
++            "database; those methods are asked in the words form only, and nothing falls back "
++            "to keyword search"
++        ),
++    )
+     review = commands.add_parser(
+         "review", help="reviewer decisions as evaluation data (development)"
+     )
+@@ -616,19 +630,31 @@
+     return 0
+ 
+ 
++def _methods(text: str) -> tuple[Method, ...]:
++    """The methods named in `--methods`, once each, in the order of `METHODS`."""
++    named = text.split(",")
++    if any(name not in METHODS for name in named) or len(set(named)) != len(named):
++        raise argparse.ArgumentTypeError(
++            f"choose from {', '.join(METHODS)}, separated by commas, each at most once"
++        )
++    return tuple(method for method in METHODS if method in named)
++
++
+ def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
+-    """Score keyword search on the queries an answer key gives, and print the report.
++    """Score retrieval on the queries an answer key gives, and print the report.
+ 
+     The dataset must be a generated one: its name says the parameters of the batch it is the key
+     of (`synthetic-seed1-6x4-noise0`). That batch is made as an evaluation batch, or found if it
+     exists, its documents are parsed and chunked here, and every query the key gives is run through
+-    the real search over the batch's subjects. Output is counts and rates, never a query or a
+-    document's words.
+-
+-    It writes (the batch, its documents, and their blobs), so it first asks the write guard
+-    (ADR-0025 D14): nothing is read, opened, created, or written until the database is an
+-    evaluation database that the confirmation names, and the storage is a directory inside the
+-    temporary directory that was set on purpose.
++    the real keyword search over the batch's subjects. Only if `--methods` names `semantic` or
++    `hybrid` (never the default) are the chunks also embedded here, by the fake, test-only embedder
++    and no other, and those methods asked too; nothing falls back to keyword search. Output is
++    counts and rates, never a query or a document's words.
++
++    It writes (the batch, its documents, their blobs, and, for those methods, `embed` runs and
++    embeddings), so it first asks the write guard (ADR-0025 D14): nothing is read, opened, created,
++    or written until the database is an evaluation database that the confirmation names, and the
++    storage is a directory inside the temporary directory that was set on purpose.
+     """
+     try:
+         require_confirmation(settings.database_url, settings.confirm_write_to_database)
+@@ -662,8 +688,13 @@
+             db, store, get_actor(), parameters, max_bytes=settings.max_upload_bytes
+         )
+         subject_ids = _subjects_of(db, made.batch.id)
+-        preparation.prepare(db, store, subject_ids)
+-        report = retrieval_eval.evaluate(db, subject_ids, golden)
++        # The fake, test-only embedder, and only when a method that searches by meaning is asked
++        # for: without one, `prepare` runs the `parse` and `chunk` stages and no other.
++        embedder = FakeEmbedder() if any(m != "keyword" for m in args.methods) else None
++        preparation.prepare(db, store, subject_ids, embedder=embedder)
++        report = retrieval_eval.evaluate(
++            db, subject_ids, golden, methods=args.methods, embedder=embedder
++        )
+     except (AppError, RetrievalEvalError) as error:
+         print(f"error: {error}", file=sys.stderr)
+         return 1
+diff --git a/backend/src/medatlas/evaluation/service/retrieval_eval.py b/backend/src/medatlas/evaluation/service/retrieval_eval.py
+--- a/backend/src/medatlas/evaluation/service/retrieval_eval.py
++++ b/backend/src/medatlas/evaluation/service/retrieval_eval.py
+@@ -16,6 +16,14 @@
+ lost to an abbreviation or a synonym (the key labels a statement by the words it was written with),
+ and they say nothing about real notes. The text is generated, English, and from short lists.
+ M12's semantic retrieval is to be compared on the same queries.
++
++By default the real keyword search answers, as in M11, and nothing is embedded. With `semantic` or
++`hybrid` named in `methods` (the command's `--methods`, never a default) the chunks must also have
++been embedded by the embedder given (in the command, the fake, test-only one and no other: ADR-0025,
++sixth addendum), and those methods are asked the same queries in the words form only, because they
++refuse the quoted phrase form. A method is never answered by another. The report says which method
++each line is of, and how many of the passages it counts were embedded (all of them, or the run is
++refused).
+ """
+ 
+ from collections import defaultdict
+@@ -23,10 +31,12 @@
+ from hashlib import sha256
+ from uuid import UUID
+ 
++from medatlas.ai.type.embedding import EmbeddingProvider
+ from medatlas.evaluation.type.retrieval import (
+     CUTOFFS,
+     MODES,
+     LabelledQuery,
++    Method,
+     Metrics,
+     Mode,
+     ModeReport,
+@@ -39,7 +49,8 @@
+ from medatlas.extraction.type.golden import GoldenDocument, GoldenFile, Kind
+ from medatlas.fact.service.proposal_key import normalise
+ from medatlas.platform.db import Database
+-from medatlas.search.service import preparation, search_service
++from medatlas.search.service import multi_subject_search, preparation, search_service
++from medatlas.search.type.search import PassageHit
+ 
+ DEPTH = max(CUTOFFS)
+ 
+@@ -123,11 +134,11 @@
+     )
+ 
+ 
+-def mode_report(mode: Mode, scores: Sequence[QueryScore]) -> ModeReport:
++def mode_report(mode: Mode, scores: Sequence[QueryScore], method: Method = "keyword") -> ModeReport:
+     by_kind: dict[Kind, Metrics] = {}
+     for kind in sorted({s.query.kind for s in scores}):
+         by_kind[kind] = metrics_of([s for s in scores if s.query.kind == kind])
+-    return ModeReport(mode=mode, overall=metrics_of(scores), by_kind=by_kind)
++    return ModeReport(mode=mode, overall=metrics_of(scores), by_kind=by_kind, method=method)
+ 
+ 
+ # --- the database: preparing and asking -----------------------------------------------------------
+@@ -152,23 +163,94 @@
+     return found
+ 
+ 
++def _asked(methods: Sequence[Method], modes: Sequence[Mode]) -> list[tuple[Method, Mode]]:
++    """Which (method, form) pairs are asked, in order. Semantic and hybrid search refuse the quoted
++    phrase form, so they are asked in the words form only."""
++    return [
++        (method, mode)
++        for method in methods
++        for mode in modes
++        if method == "keyword" or mode == "words"
++    ]
++
++
++def _require_complete_embeddings(
++    db: Database, subject_ids: Sequence[UUID], embedder: EmbeddingProvider | None, passages: int
++) -> int:
++    """How many passages are embedded, or `RetrievalEvalError` unless they are exactly `passages`.
++
++    Semantic and hybrid search rank only embedded passages, so a partial embedding would measure
++    the coverage and not the method. `passages` is the number the report prints as the candidate
++    universe; the embedded passages (the latest chunk run of each version) must be exactly those,
++    so that every method is asked about one population and the report says which.
++
++    The coverage is read in a transaction of its own, before the queries, and each query then reads
++    its own snapshot. Nothing writes between them in this process once `prepare` has returned, and
++    nothing in the code enforces that.
++    """
++    if embedder is None:
++        raise RetrievalEvalError("semantic and hybrid search need an embedder")
++    coverage = multi_subject_search.coverage_of(db, subject_ids, embedder)
++    if coverage.embedded == 0 or coverage.not_embedded != 0:
++        raise RetrievalEvalError("the passages are not all embedded by the embedder's model")
++    if coverage.embedded != passages:
++        raise RetrievalEvalError("the embedded passages are not the passages the report counts")
++    return coverage.embedded
++
++
++def _passages(
++    db: Database,
++    subject_ids: Sequence[UUID],
++    text: str,
++    method: Method,
++    embedder: EmbeddingProvider | None,
++) -> list[PassageHit]:
++    """The method's best `DEPTH` passages for the phrase, in its order."""
++    if method == "keyword":
++        return search_service.search_passages(db, subject_ids, text, limit=DEPTH).items
++    if embedder is None:
++        raise RetrievalEvalError("semantic and hybrid search need an embedder")
++    if method == "semantic":
++        return multi_subject_search.search_subjects_by_meaning(
++            db, subject_ids, text, limit=DEPTH, embedder=embedder
++        ).items
++    return [
++        hit.passage
++        for hit in multi_subject_search.search_subjects_hybrid(
++            db, subject_ids, text, limit=DEPTH, embedder=embedder
++        ).items
++    ]
++
++
+ def evaluate(
+     db: Database,
+     subject_ids: Sequence[UUID],
+     golden: GoldenFile,
+     *,
+     modes: Sequence[Mode] = MODES,
++    methods: Sequence[Method] = ("keyword",),
++    embedder: EmbeddingProvider | None = None,
+ ) -> RetrievalReport:
+-    """Run every labelled query of the file over the subjects' chunked documents and score them."""
++    """Run every labelled query of the file over the subjects' chunked documents and score them.
++
++    By default only keyword search is asked, as in M11. With `semantic` or `hybrid` in `methods`
++    the passages must all be embedded by `embedder` first (`RetrievalEvalError` otherwise), and a
++    method is never answered by another: nothing falls back to keyword search.
++    """
+     key_of = documents_by_key(db, subject_ids, golden)
++    passages = _passage_count(db, list(key_of))
++    embedded = (
++        _require_complete_embeddings(db, subject_ids, embedder, passages)
++        if any(method != "keyword" for method in methods)
++        else None
++    )
+     queries = labelled_queries(golden.documents)
+-    scores: dict[Mode, list[QueryScore]] = {mode: [] for mode in modes}
++    asked = _asked(methods, modes)
++    scores: dict[tuple[Method, Mode], list[QueryScore]] = {pair: [] for pair in asked}
+     for query in queries:
+-        for mode in modes:
+-            hits = search_service.search_passages(
+-                db, subject_ids, query.text(mode), limit=DEPTH
+-            ).items
+-            scores[mode].append(
++        for method, mode in asked:
++            hits = _passages(db, subject_ids, query.text(mode), method, embedder)
++            scores[(method, mode)].append(
+                 score_query(
+                     query,
+                     [
+@@ -186,9 +268,11 @@
+         dataset=golden.name,
+         version=golden.version,
+         documents=len(key_of),
+-        passages=_passage_count(db, list(key_of)),
++        passages=passages,
+         queries=len(queries),
+-        modes=tuple(mode_report(mode, scores[mode]) for mode in modes),
++        modes=tuple(mode_report(mode, scores[(method, mode)], method) for method, mode in asked),
++        embedded_passages=embedded,
++        embedder_model=embedder.model if embedded is not None and embedder is not None else None,
+     )
+ 
+ 
+@@ -219,12 +303,24 @@
+         f"retrieval baseline: {report.dataset} v{report.version} "
+         f"({report.documents} documents, {report.passages} passages, {report.queries} queries)"
+     ]
++    if report.embedded_passages is not None:
++        lines.append(f"embedded: {report.embedded_passages} of {report.passages} passages")
+     for mode in report.modes:
+-        lines.append(f"mode {mode.mode}")
++        lines.append(
++            f"mode {mode.mode}" if mode.method == "keyword" else f"mode {mode.mode}, {mode.method}"
++        )
+         lines.append(_line("all", mode.overall))
+         lines.extend(_line(kind, metrics) for kind, metrics in mode.by_kind.items())
+-    lines.append(
+-        "note: the queries are the answer key's own words, so these numbers are an exact-keyword "
+-        "baseline over invented text, and say nothing about synonyms, abbreviations, or real notes"
+-    )
++    if any(mode.method != "keyword" for mode in report.modes):
++        lines.append(
++            "note: the queries are the answer key's own words, so every method is asked for words "
++            "the passages contain; semantic and hybrid search use the test-only embedder, and "
++            "these numbers say nothing about real semantic quality, synonyms, or real notes"
++        )
++    else:
++        lines.append(
++            "note: the queries are the answer key's own words, so these numbers are an "
++            "exact-keyword baseline over invented text, and say nothing about synonyms, "
++            "abbreviations, or real notes"
++        )
+     return lines
+diff --git a/backend/src/medatlas/evaluation/type/retrieval.py b/backend/src/medatlas/evaluation/type/retrieval.py
+--- a/backend/src/medatlas/evaluation/type/retrieval.py
++++ b/backend/src/medatlas/evaluation/type/retrieval.py
+@@ -16,6 +16,10 @@
+ # with no quotes (all present, in any order). A person types either.
+ Mode = Literal["phrase", "words"]
+ MODES: tuple[Mode, ...] = ("phrase", "words")
++# The method that answers: keyword search (M11), search by meaning, or both fused (ADR-0025). The
++# last two refuse the phrase form (it is quoted), so they are asked in the words form only.
++Method = Literal["keyword", "semantic", "hybrid"]
++METHODS: tuple[Method, ...] = ("keyword", "semantic", "hybrid")
+ CUTOFFS: tuple[int, ...] = (1, 5, 10)
+ 
+ 
+@@ -64,6 +68,7 @@
+     mode: Mode
+     overall: Metrics
+     by_kind: dict[Kind, Metrics]
++    method: Method = "keyword"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -74,6 +79,10 @@
+     passages: int
+     queries: int
+     modes: tuple[ModeReport, ...]
++    # Set when semantic or hybrid search was asked: how many passages were embedded (all of them,
++    # or the run is refused) and by which model.
++    embedded_passages: int | None = None
++    embedder_model: str | None = None
+ 
+ 
+ class RetrievalEvalError(Exception):
+diff --git a/backend/src/medatlas/platform/write_guard.py b/backend/src/medatlas/platform/write_guard.py
+--- a/backend/src/medatlas/platform/write_guard.py
++++ b/backend/src/medatlas/platform/write_guard.py
+@@ -21,6 +21,11 @@
+ 
+ Planning record 6.34 (EV-08) has the Owner's decision on the scope, and 6.36 the Owner's rules for
+ the names (OQ-1, OQ-2) and the storage (OQ-3).
++
++There is **no override**. D14 spoke of refusing `medatlas` "unless an explicit override is set";
++the Owner's rules (OQ-1, ADR-0025 sixth addendum) refuse the names in `DENIED_DATABASES` whatever
++is set, and the confirmation only names the one evaluation database that may be written to. The
++guard is asked by `eval retrieval` and by no other command (OQ-4), before anything is opened.
+ """
+ 
+ import os
+diff --git a/backend/src/medatlas/search/repo/semantic_multi_repo.py b/backend/src/medatlas/search/repo/semantic_multi_repo.py
+new file mode 100644
+--- /dev/null
++++ b/backend/src/medatlas/search/repo/semantic_multi_repo.py
+@@ -0,0 +1,138 @@
++"""SQL for finding passages by meaning across several subjects at once: for the evaluation only.
++
++The retrieval evaluation asks every query across the subjects of a batch it made (ADR-0025 D13), and
++`semantic_search_repo` takes one subject. These two functions are `scan` and `coverage` with the
++subject test changed from one id to a list; nothing in the API reaches them (ADR-0025 D9, "the
++internal variants are unreachable from the API"; a boundary test pins that).
++
++The scope (the latest succeeded chunk run of each version) and the filters are not written out a
++second time: they are the fragments of `semantic_search_repo`, with the one subject test rewritten,
++so the two cannot drift apart. The module refuses to load if a fragment is no longer shaped as that
++rewrite expects, rather than search a different scope. The SELECT lists are written out here, as
++`semantic_search_repo` writes its own.
++
++The scan has **no SQL ordering of rows that carry vectors** (D6), as there.
++"""
++
++from collections.abc import Iterator, Sequence
++from datetime import date
++from typing import Any
++from uuid import UUID
++
++from medatlas.platform.db import Connection
++from medatlas.search.repo import semantic_search_repo
++from medatlas.search.type.embedding import SCAN_BATCH_SIZE
++from medatlas.search.type.semantic import Coverage, ScanRow
++
++_ONE_SUBJECT = "= %(subject)s"
++_SUBJECT_LIST = "= ANY(%(subjects)s::uuid[])"
++
++
++def _for_subjects(fragment: str) -> str:
++    """`fragment` with its single subject test applied to a list of subjects instead."""
++    if fragment.count(_ONE_SUBJECT) != 1:
++        raise RuntimeError("semantic_search_repo no longer tests the subject the way this expects")
++    rewritten = fragment.replace(_ONE_SUBJECT, _SUBJECT_LIST)
++    if "%(subject)s" in rewritten:
++        raise RuntimeError("semantic_search_repo names the subject somewhere this does not rewrite")
++    return rewritten
++
++
++# The private names are the closed module's own fragments; reading them is the point (see above).
++_CURRENT_RUNS = _for_subjects(semantic_search_repo._CURRENT_RUNS)
++_FILTERS = _for_subjects(semantic_search_repo._FILTERS)
++
++
++def _scope(
++    subject_ids: Sequence[UUID],
++    model: str,
++    document_types: Sequence[str] | None,
++    date_from: date | None,
++    date_to: date | None,
++) -> dict[str, Any]:
++    if not subject_ids:
++        raise ValueError("a search across subjects needs at least one subject")
++    return {
++        "subjects": list(subject_ids),
++        "model": model,
++        "types": list(document_types) if document_types is not None else None,
++        "date_from": date_from,
++        "date_to": date_to,
++    }
++
++
++def scan_subjects(
++    conn: Connection,
++    *,
++    subject_ids: Sequence[UUID],
++    model: str,
++    document_types: Sequence[str] | None,
++    date_from: date | None,
++    date_to: date | None,
++    batch_size: int = SCAN_BATCH_SIZE,
++) -> Iterator[list[ScanRow]]:
++    """The embedded passages of these subjects in scope with their vectors, in no order.
++
++    As `semantic_search_repo.scan`: a named server-side cursor, `batch_size` rows at a time, to be
++    consumed inside the transaction that made it. Raises `ValueError` for no subject.
++    """
++    scope = _scope(subject_ids, model, document_types, date_from, date_to)
++    with conn.cursor(name="semantic_scan_subjects") as cursor:
++        cursor.execute(
++            f"""
++            WITH {_CURRENT_RUNS}
++            SELECT c.id AS chunk_id, e.vector, d.created_at, v.version_number,
++                   s.ordinal AS segment_ordinal, c.start_offset, v.content_hash
++            FROM text_chunk AS c
++            JOIN current_runs AS cr ON cr.run_id = c.processing_run_id
++            JOIN embedding AS e ON e.text_chunk_id = c.id AND e.model = %(model)s
++            JOIN processing_run AS er ON er.id = e.processing_run_id AND er.status = 'succeeded'
++            JOIN segment AS s ON s.id = c.segment_id
++            JOIN document_version AS v ON v.id = c.document_version_id
++            JOIN document AS d ON d.id = v.document_id
++            WHERE {_FILTERS}
++            """,  # noqa: S608  (constant fragments, values are bound parameters)
++            scope,
++        )
++        while rows := cursor.fetchmany(batch_size):
++            yield [
++                ScanRow(
++                    chunk_id=row["chunk_id"],
++                    vector=row["vector"],
++                    created_at=row["created_at"],
++                    version_number=row["version_number"],
++                    segment_ordinal=row["segment_ordinal"],
++                    start_offset=row["start_offset"],
++                    content_hash=row["content_hash"],
++                )
++                for row in rows
++            ]
++
++
++def coverage_subjects(
++    conn: Connection,
++    *,
++    subject_ids: Sequence[UUID],
++    model: str,
++    document_types: Sequence[str] | None,
++    date_from: date | None,
++    date_to: date | None,
++) -> Coverage:
++    """How many passages in scope the model has embedded, and how many it has not: all subjects."""
++    row = conn.execute(
++        f"""
++        WITH {_CURRENT_RUNS}
++        SELECT count(*) FILTER (WHERE er.id IS NOT NULL) AS embedded,
++               count(*) FILTER (WHERE er.id IS NULL) AS not_embedded
++        FROM text_chunk AS c
++        JOIN current_runs AS cr ON cr.run_id = c.processing_run_id
++        JOIN document_version AS v ON v.id = c.document_version_id
++        JOIN document AS d ON d.id = v.document_id
++        LEFT JOIN embedding AS e ON e.text_chunk_id = c.id AND e.model = %(model)s
++        LEFT JOIN processing_run AS er ON er.id = e.processing_run_id AND er.status = 'succeeded'
++        WHERE {_FILTERS}
++        """,  # noqa: S608  (constant fragments, values are bound parameters)
++        _scope(subject_ids, model, document_types, date_from, date_to),
++    ).fetchone()
++    assert row is not None  # noqa: S101  (an aggregate query always returns one row)
++    return Coverage(embedded=row["embedded"], not_embedded=row["not_embedded"])
+diff --git a/backend/src/medatlas/search/service/multi_subject_search.py b/backend/src/medatlas/search/service/multi_subject_search.py
+new file mode 100644
+--- /dev/null
++++ b/backend/src/medatlas/search/service/multi_subject_search.py
+@@ -0,0 +1,213 @@
++"""Search by meaning and by both methods across several subjects: for the evaluation only.
++
++The retrieval evaluation asks every query across the subjects of a batch it made, and the
++application's search is always one subject (`semantic_service`, `hybrid_service`). These are those
++two searches with the subject test applied to a list, as `search_service.search_passages` is for
++keyword search: the caller names the subjects, so the scope is explicit, and nothing in the API
++reaches them (ADR-0025 D9, "the internal variants are unreachable from the API"; a boundary test
++pins that). They return passages only: no facts, no filters, no marked words except where the
++one-subject hybrid search has them, and the coverage is asked for separately (`coverage_of`).
++
++They do the steps of the one-subject searches in their order, so a request is refused by the same
++rule at the same step:
++
++1. the phrase (`clean_query`: `422 invalid_query`);
++2. the operator check (`422 operators_not_supported`), before any database access and before the
++   phrase reaches the embedder;
++3. the positive-term check, in a short transaction of its own that has closed before the embedder is
++   called (`422 invalid_query`);
++4. the embedding, outside any transaction (ADR-0014; `503 embedder_unavailable`, or `422
++   phrase_not_embeddable`);
++5. one consistent read (P-17 = M2): `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` as
++   its first statement, then, for hybrid, the positive-term check again (D-06), the keyword half
++   with its limit set to the depth (D-05), the scan, and the winners' fields.
++
++There is no fallback to another method and no partial answer: a stored vector that fails a check
++fails the request (`StoredVectorError`). Ranking and fusion are `semantic_rank` and `fusion`,
++unchanged; only the scan is the multi-subject one.
++
++*Order and ties.* The order is `semantic_rank`'s: rounded similarity, then the keys of ADR-0024 D5
++as amended, the last of which is the passage's own id. None of those keys depends on the subject,
++so the order of several subjects' passages together is one total order, and it does not depend on
++the order or the batching in which the database returns the rows. Within one database every tie is
++decided by the keys. Chunk ids are made by the database, so across two databases built from the
++same data the one case that can come out the other way round is a tie of every key before the
++last, which the chunk id then decides; that is the accepted D5 amendment and is not new here.
++
++*Snapshots.* `coverage_of` reads in a transaction of its own and each search reads in another, so
++they are not one snapshot. The evaluation calls them one after the other, in one process, after the
++documents are prepared, so nothing writes between them; nothing here enforces that.
++"""
++
++import logging
++from collections.abc import Sequence
++from dataclasses import dataclass
++from uuid import UUID
++
++from medatlas.ai.type.embedding import EmbeddingProvider
++from medatlas.platform.db import Connection, Database
++from medatlas.search.repo import passage_search_repo, semantic_multi_repo, semantic_search_repo
++from medatlas.search.service import (
++    fusion,
++    hybrid_service,
++    operator_rule,
++    phrase_embedding,
++    search_service,
++    semantic_rank,
++    semantic_service,
++)
++from medatlas.search.type.hybrid import FUSION_DEPTH, HybridHit
++from medatlas.search.type.search import PassageHit, PassageResults
++from medatlas.search.type.semantic import Coverage, RankedPassage
++
++logger = logging.getLogger(__name__)
++
++
++@dataclass(frozen=True)
++class HybridPassages:
++    """The best passages of a hybrid answer across subjects, and how many the fusion placed."""
++
++    items: list[HybridHit]
++    total: int
++
++
++def _require_subjects(subject_ids: Sequence[UUID]) -> None:
++    if not subject_ids:
++        raise ValueError("a search across subjects needs at least one subject")
++
++
++def coverage_of(db: Database, subject_ids: Sequence[UUID], embedder: EmbeddingProvider) -> Coverage:
++    """How many passages of these subjects the embedder's model has embedded, and how many not."""
++    _require_subjects(subject_ids)
++    with db.transaction() as conn:
++        semantic_search_repo.begin_consistent_read(conn)
++        return semantic_multi_repo.coverage_subjects(
++            conn,
++            subject_ids=subject_ids,
++            model=embedder.model,
++            document_types=None,
++            date_from=None,
++            date_to=None,
++        )
++
++
++def _rank_subjects(
++    conn: Connection,
++    *,
++    subject_ids: Sequence[UUID],
++    vector: Sequence[float],
++    embedder: EmbeddingProvider,
++) -> list[RankedPassage]:
++    """Every embedded passage of the subjects, ordered by similarity to `vector` (D6).
++
++    Call it inside the consistent read. The keys of the order (ADR-0024 D5 as amended) do not
++    depend on the subject, so this is the order of the union of the subjects' passages.
++    """
++    try:
++        return semantic_rank.rank(
++            vector,
++            semantic_multi_repo.scan_subjects(
++                conn,
++                subject_ids=subject_ids,
++                model=embedder.model,
++                document_types=None,
++                date_from=None,
++                date_to=None,
++            ),
++        )
++    except semantic_rank.StoredVectorError as error:
++        logger.error(
++            "a stored vector failed a check during a semantic scan",
++            extra={"fields": {"chunk_id": str(error.chunk_id), "check": error.check}},
++        )
++        raise
++
++
++def _vector_of(
++    db: Database, subject_ids: Sequence[UUID], query: str, embedder: EmbeddingProvider
++) -> tuple[str, tuple[float, ...]]:
++    """Steps 1 to 4: the cleaned phrase and its vector, before any consistent read."""
++    _require_subjects(subject_ids)
++    phrase = search_service.clean_query(query)
++    operator_rule.require_no_operator(phrase)
++    with db.transaction() as conn:
++        search_service.require_a_word(conn, phrase)
++    return phrase, phrase_embedding.embed_phrase(phrase, embedder)
++
++
++def search_subjects_by_meaning(
++    db: Database,
++    subject_ids: Sequence[UUID],
++    query: str,
++    *,
++    limit: int,
++    embedder: EmbeddingProvider,
++) -> PassageResults:
++    """The `limit` passages of these subjects most like `query`, and how many there are."""
++    _, vector = _vector_of(
++        db, subject_ids, query, embedder
++    )  # no word is marked, no fact looked for
++    with db.transaction() as conn:
++        semantic_search_repo.begin_consistent_read(conn)
++        ranked = _rank_subjects(conn, subject_ids=subject_ids, vector=vector, embedder=embedder)
++        best = ranked[:limit]
++        rows = semantic_search_repo.passages(conn, [passage.chunk_id for passage in best])
++    hits = [
++        semantic_service.meaning_hit(rows[passage.chunk_id], passage.similarity) for passage in best
++    ]
++    return PassageResults(items=hits, total=len(ranked))
++
++
++def search_subjects_hybrid(
++    db: Database,
++    subject_ids: Sequence[UUID],
++    query: str,
++    *,
++    limit: int,
++    embedder: EmbeddingProvider,
++) -> HybridPassages:
++    """The `limit` best passages of these subjects by both methods, and how many were placed."""
++    phrase, vector = _vector_of(db, subject_ids, query, embedder)
++    with db.transaction() as conn:
++        semantic_search_repo.begin_consistent_read(conn)
++        search_service.require_a_word(conn, phrase)  # D-06: again, inside the consistent read
++        keyword_rows = passage_search_repo.search(
++            conn,
++            subject_ids=subject_ids,
++            query=phrase,
++            document_types=None,
++            date_from=None,
++            date_to=None,
++            limit=FUSION_DEPTH,
++        )
++        ranked = _rank_subjects(conn, subject_ids=subject_ids, vector=vector, embedder=embedder)
++        fused = fusion.fuse(
++            hybrid_service.keyword_placements(keyword_rows), fusion.semantic_placements(ranked)
++        )
++        best = fused[:limit]
++
++        # As the one-subject search: a passage the keyword method placed has all its fields and its
++        # matched words are marked (D-08); the others come from the winners' query, with no word
++        # marked, because no word found them.
++        keyword_row_of = {row["chunk_id"]: row for row in keyword_rows}
++        keyword_hits: dict[UUID, PassageHit] = {
++            hit.chunk_id: hit
++            for hit in search_service.passage_hits(
++                conn,
++                [keyword_row_of[item.chunk_id] for item in best if item.chunk_id in keyword_row_of],
++                phrase,
++                highlight=True,
++            ).items
++        }
++        meaning_rows = semantic_search_repo.passages(
++            conn, [item.chunk_id for item in best if item.chunk_id not in keyword_row_of]
++        )
++
++    items: list[HybridHit] = []
++    for item in best:
++        passage = keyword_hits.get(item.chunk_id)
++        if passage is None:
++            meaning = next(c for c in item.contributions if c.method == "semantic")
++            passage = semantic_service.meaning_hit(meaning_rows[item.chunk_id], meaning.score)
++        items.append(HybridHit(passage=passage, score=item.score, contributions=item.contributions))
++    return HybridPassages(items=items, total=len(fused))
+diff --git a/backend/src/medatlas/search/service/preparation.py b/backend/src/medatlas/search/service/preparation.py
+--- a/backend/src/medatlas/search/service/preparation.py
++++ b/backend/src/medatlas/search/service/preparation.py
+@@ -4,19 +4,38 @@
+ every document of some subjects until nothing is left to do. The retrieval evaluation uses it so
+ that it measures the same stages the application runs, not a copy of them; asking for work already
+ done queues nothing.
++
++By default it runs the `parse` and `chunk` stages and no other. Given an embedder it also queues and
++runs the `embed` stage for every chunked version (ADR-0025 D3), so that semantic and hybrid search
++have something to search. That is the only way the evaluation reaches the stage; the command passes
++the fake, test-only embedder and only for a method that searches by meaning, and it asks its write
++guard before it gets here (ADR-0025, sixth addendum).
++
++*The worker loop is the application's own and is not narrowed to this batch.* `run_next` claims the
++oldest queued run of any stage and any subject (`run_repo.claim_next` orders by `queued_at`), and a
++run whose stage has no handler here is marked failed (`component_unavailable`, not retryable). With
++an embedder the loop is drained twice: first with the `parse` and `chunk` handlers, then, once the
++`embed` runs are queued, with the `embed` handler added. In a database made for this evaluation
++nothing older than the batch is queued. If something older is, the first drain claims it first: an
++older `embed` run (say, from an interrupted earlier command) is failed by the first drain, because
++the handler is not there yet, and `start_embed` then queues a new one (a failed run does not
++count); an older run of a stage with no handler is failed in either drain, as it was before
++`embed` was added.
+ """
+ 
+ from collections.abc import Sequence
+ from dataclasses import dataclass
++from typing import Any
+ from uuid import UUID
+ 
++from medatlas.ai.type.embedding import EmbeddingProvider
+ from medatlas.document.client.blob_store import BlobStore
+ from medatlas.document.service import document_service, parse_service
+ from medatlas.document.type.document import Document
+ from medatlas.platform.db import Database
+ from medatlas.processing.service import worker_service
+-from medatlas.processing.type.run import StageHandler
+-from medatlas.search.service import chunk_service
++from medatlas.processing.type.run import Stage, StageHandler
++from medatlas.search.service import chunk_service, embed_stage
+ 
+ _PAGE = 100
+ 
+@@ -51,10 +70,19 @@
+     ]
+ 
+ 
+-def prepare(db: Database, store: BlobStore, subject_ids: Sequence[UUID]) -> int:
+-    """Parse and chunk every document of these subjects, and return how many documents there are."""
++def prepare(
++    db: Database,
++    store: BlobStore,
++    subject_ids: Sequence[UUID],
++    *,
++    embedder: EmbeddingProvider | None = None,
++) -> int:
++    """Parse and chunk every document of these subjects, and return how many documents there are.
++
++    With an `embedder` the chunks are also embedded by it, once (a second call queues nothing).
++    """
+     documents = [d for subject_id in subject_ids for d in _documents_of(db, subject_id)]
+-    handlers: dict[str, StageHandler] = {
++    handlers: dict[str, Stage[Any] | StageHandler] = {
+         "parse": parse_service.stage_handler(store),
+         "chunk": chunk_service.stage_handler(),
+     }
+@@ -66,4 +94,10 @@
+         chunk_service.start_chunk(db, document.id, document.latest_version.id)
+     while worker_service.run_next(db, handlers):
+         pass
++    if embedder is not None:
++        handlers["embed"] = embed_stage.make_stage(embedder)
++        for document in documents:
++            embed_stage.start_embed(db, document.id, document.latest_version.id, embedder)
++        while worker_service.run_next(db, handlers):
++            pass
+     return len(documents)
+diff --git a/backend/tests/test_architecture_boundaries.py b/backend/tests/test_architecture_boundaries.py
+--- a/backend/tests/test_architecture_boundaries.py
++++ b/backend/tests/test_architecture_boundaries.py
+@@ -376,6 +376,25 @@
+     assert not violations, violations
+ 
+ 
++def test_the_internal_multi_subject_variants_are_reached_by_the_evaluation_only() -> None:
++    """ADR-0025 D9: the internal variants are unreachable from the API. The evaluation asks every
++    query across the subjects of a batch through `multi_subject_search`, which reads through
++    `semantic_multi_repo`; no controller, no `app`, and no other service imports either."""
++    internal = (
++        "medatlas.search.service.multi_subject_search",
++        "medatlas.search.repo.semantic_multi_repo",
++    )
++    importers = sorted(
++        path.relative_to(PACKAGE).as_posix()
++        for path in PACKAGE.rglob("*.py")
++        if any(name.startswith(internal) for name in _imports(path))
++    )
++    assert importers == [
++        "evaluation/service/retrieval_eval.py",
++        "search/service/multi_subject_search.py",
++    ]
++
++
+ def test_search_writes_its_own_tables_and_no_other() -> None:
+     """The module owns `text_chunk` and `embedding` (DATA-MODEL 3.16) and writes nothing else: it
+     finds facts and never changes one."""
+diff --git a/backend/tests/unit/test_multi_subject_search.py b/backend/tests/unit/test_multi_subject_search.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/unit/test_multi_subject_search.py
+@@ -0,0 +1,539 @@
++"""The search across subjects does the steps of the one-subject searches, in their order (pure).
++
++`multi_subject_search` is for the evaluation (ADR-0025 D13) and is a list-of-subjects version of
++`semantic_service` and `hybrid_service`. Whether its SQL returns what the one-subject SQL returns is
++a question for a database (the parity tests of the database suite). What can be checked without one
++is everything around the SQL, with a fake database and fake repositories: which step refuses which
++phrase and how early, that the embedder is called outside any transaction and before the consistent
++read, that the multi-subject scan and not the one-subject scan is used, how the rows of several
++subjects are ordered and fused, and that a failure ends the request with no partial answer.
++
++Nothing here opens a connection: the "database" is an object that counts its transactions.
++"""
++
++from collections.abc import Iterator, Sequence
++from contextlib import contextmanager
++from datetime import UTC, datetime
++from typing import Any, cast
++from uuid import UUID, uuid4
++
++import pytest
++
++from medatlas.ai.client.fake_embedder import FakeEmbedder
++from medatlas.platform.db import Database
++from medatlas.platform.errors import AppError
++from medatlas.search.repo import passage_search_repo, semantic_multi_repo, semantic_search_repo
++from medatlas.search.service import (
++    multi_subject_search,
++    phrase_embedding,
++    search_service,
++    semantic_rank,
++)
++from medatlas.search.type.hybrid import FUSION_DEPTH
++from medatlas.search.type.search import DocumentRef, PassageHit, PassageResults
++from medatlas.search.type.semantic import Coverage, ScanRow
++
++SUBJECTS = [uuid4(), uuid4()]
++WHEN = datetime(2026, 1, 1, tzinfo=UTC)
++QUERY_VECTOR = (1.0, 0.0, 0.0)
++EMBEDDER = FakeEmbedder()
++
++
++class _Conn:
++    """What a transaction hands out. The fakes below never use it."""
++
++
++class _FakeDatabase:
++    """A database that is only a count of the transactions open, and a log of when they open."""
++
++    def __init__(self, log: list[str]) -> None:
++        self.log = log
++        self.open = 0
++
++    @contextmanager
++    def transaction(self) -> Iterator[_Conn]:
++        self.open += 1
++        self.log.append("transaction opens")
++        try:
++            yield _Conn()
++        finally:
++            self.open -= 1
++            self.log.append("transaction closes")
++
++
++def _scan_row(chunk_id: UUID, vector: Sequence[float], start: int = 0) -> ScanRow:
++    return ScanRow(
++        chunk_id=chunk_id,
++        vector=vector,
++        created_at=WHEN,
++        version_number=1,
++        segment_ordinal=0,
++        start_offset=start,
++        content_hash="h" * 64,
++    )
++
++
++def _passage_row(chunk_id: UUID, text: str = "text") -> dict[str, Any]:
++    """The fields the winners' query gives for a passage (`semantic_search_repo.passages`)."""
++    return {
++        "chunk_id": chunk_id,
++        "text": text,
++        "start_offset": 0,
++        "end_offset": len(text),
++        "segment_id": uuid4(),
++        "segment_path": "p1",
++        "segment_ordinal": 0,
++        "version_id": uuid4(),
++        "version_number": 1,
++        "file_name": "note.txt",
++        "document_date": None,
++        "document_date_precision": None,
++        "document_id": uuid4(),
++        "document_type": "note",
++    }
++
++
++class _World:
++    """Fakes for everything the search reaches, and the log of what was called, in order."""
++
++    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
++        self.log: list[str] = []
++        self.db = _FakeDatabase(self.log)
++        self.scan_batches: list[list[ScanRow]] = []
++        self.keyword_rows: list[dict[str, Any]] = []
++        self.passage_rows: dict[UUID, dict[str, Any]] = {}
++        self.embed_open: list[int] = []
++        self.scanned_with: dict[str, Any] = {}
++        self.keyword_with: dict[str, Any] = {}
++        self.fetched: list[list[UUID]] = []
++        patch = monkeypatch.setattr
++
++        def require_a_word(_conn: Any, _phrase: str) -> None:
++            self.log.append("positive-term check")
++
++        def embed_phrase(_phrase: str, _embedder: Any) -> tuple[float, ...]:
++            self.embed_open.append(self.db.open)
++            self.log.append("embed")
++            return QUERY_VECTOR
++
++        def begin(_conn: Any) -> None:
++            self.log.append("consistent read")
++
++        def scan_subjects(_conn: Any, **kwargs: Any) -> Iterator[list[ScanRow]]:
++            self.scanned_with = kwargs
++            self.log.append("scan subjects")
++            yield from self.scan_batches
++
++        def passages(_conn: Any, chunk_ids: Sequence[UUID]) -> dict[UUID, dict[str, Any]]:
++            self.fetched.append(list(chunk_ids))
++            self.log.append("winners' fields")
++            return {i: self.passage_rows[i] for i in chunk_ids}
++
++        def keyword_search(_conn: Any, **kwargs: Any) -> list[dict[str, Any]]:
++            self.keyword_with = kwargs
++            self.log.append("keyword half")
++            return self.keyword_rows
++
++        def passage_hits(
++            _conn: Any, rows: list[dict[str, Any]], _phrase: str, *, highlight: bool
++        ) -> PassageResults:
++            assert highlight is True  # as the one-subject hybrid search marks the keyword hits
++            self.log.append("keyword hits")
++            return PassageResults(
++                items=[
++                    PassageHit(
++                        chunk_id=row["chunk_id"],
++                        score=float(row["score"]),
++                        text=row["text"],
++                        highlights=(),
++                        matched_terms=("kw",),
++                        segment_id=row["segment_id"],
++                        segment_path=row["segment_path"],
++                        segment_ordinal=row["segment_ordinal"],
++                        start_offset=row["start_offset"],
++                        end_offset=row["end_offset"],
++                        document=DocumentRef(
++                            document_id=row["document_id"],
++                            version_id=row["version_id"],
++                            version_number=row["version_number"],
++                            file_name=row["file_name"],
++                            document_type=row["document_type"],
++                            document_date=None,
++                        ),
++                    )
++                    for row in rows
++                ],
++                total=len(rows),
++            )
++
++        def coverage_subjects(_conn: Any, **kwargs: Any) -> Coverage:
++            self.scanned_with = kwargs
++            self.log.append("coverage")
++            return Coverage(embedded=4, not_embedded=1)
++
++        def tripwire(name: str) -> Any:
++            def fail(*_args: Any, **_kwargs: Any) -> Any:
++                raise AssertionError(f"the one-subject {name} must not be used across subjects")
++
++            return fail
++
++        patch(search_service, "require_a_word", require_a_word)
++        patch(phrase_embedding, "embed_phrase", embed_phrase)
++        patch(semantic_search_repo, "begin_consistent_read", begin)
++        patch(semantic_search_repo, "passages", passages)
++        patch(semantic_search_repo, "scan", tripwire("scan"))
++        patch(semantic_search_repo, "coverage", tripwire("coverage"))
++        patch(semantic_multi_repo, "scan_subjects", scan_subjects)
++        patch(semantic_multi_repo, "coverage_subjects", coverage_subjects)
++        patch(passage_search_repo, "search", keyword_search)
++        patch(search_service, "passage_hits", passage_hits)
++
++    @property
++    def database(self) -> Database:
++        return cast(Database, self.db)
++
++
++@pytest.fixture
++def world(monkeypatch: pytest.MonkeyPatch) -> _World:
++    return _World(monkeypatch)
++
++
++class _PoisonedEmbedder(FakeEmbedder):
++    def embed(self, request: Any) -> Any:
++        raise AssertionError("the embedder must not be called")
++
++
++def _ids(count: int) -> list[UUID]:
++    return [uuid4() for _ in range(count)]
++
++
++# --- what is refused, and how early --------------------------------------------------------------
++
++
++@pytest.mark.parametrize("function", ["semantic", "hybrid"])
++@pytest.mark.parametrize("phrase", ['"two words"', "-fever", "fever -cough"])
++def test_a_phrase_with_an_operator_is_refused_before_any_database_access_or_embedding(
++    world: _World, function: str, phrase: str
++) -> None:
++    search = (
++        multi_subject_search.search_subjects_by_meaning
++        if function == "semantic"
++        else multi_subject_search.search_subjects_hybrid
++    )
++    with pytest.raises(AppError) as refused:
++        search(world.database, SUBJECTS, phrase, limit=10, embedder=_PoisonedEmbedder())
++    assert refused.value.code == "operators_not_supported"
++    assert world.log == []
++
++
++@pytest.mark.parametrize("function", ["semantic", "hybrid"])
++@pytest.mark.parametrize("phrase", ["", "   ", "a\x07b"])
++def test_an_unusable_phrase_is_refused_by_the_same_rule_before_the_database(
++    world: _World, function: str, phrase: str
++) -> None:
++    search = (
++        multi_subject_search.search_subjects_by_meaning
++        if function == "semantic"
++        else multi_subject_search.search_subjects_hybrid
++    )
++    with pytest.raises(AppError) as refused:
++        search(world.database, SUBJECTS, phrase, limit=10, embedder=_PoisonedEmbedder())
++    assert refused.value.code == "invalid_query"
++    assert world.log == []
++
++
++def test_no_subject_is_a_mistake_of_the_caller_not_an_empty_answer(world: _World) -> None:
++    for call in (
++        lambda: multi_subject_search.search_subjects_by_meaning(
++            world.database, [], "fever", limit=10, embedder=EMBEDDER
++        ),
++        lambda: multi_subject_search.search_subjects_hybrid(
++            world.database, [], "fever", limit=10, embedder=EMBEDDER
++        ),
++        lambda: multi_subject_search.coverage_of(world.database, [], EMBEDDER),
++    ):
++        with pytest.raises(ValueError, match="at least one subject"):
++            call()
++    assert world.log == []
++
++
++def test_a_phrase_with_no_word_to_look_for_never_reaches_the_embedder(
++    world: _World, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    def refuse(_conn: Any, _phrase: str) -> None:
++        world.log.append("positive-term check")
++        raise AppError("invalid_query", "Include at least one word to look for", status_code=422)
++
++    monkeypatch.setattr(search_service, "require_a_word", refuse)
++    with pytest.raises(AppError) as refused:
++        multi_subject_search.search_subjects_by_meaning(
++            world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++        )
++    assert refused.value.code == "invalid_query"
++    assert world.log == ["transaction opens", "positive-term check", "transaction closes"]
++    assert world.embed_open == []
++
++
++@pytest.mark.parametrize("function", ["semantic", "hybrid"])
++def test_a_failed_embedding_ends_the_request_before_the_consistent_read(
++    world: _World, monkeypatch: pytest.MonkeyPatch, function: str
++) -> None:
++    def unavailable(_phrase: str, _embedder: Any) -> tuple[float, ...]:
++        world.log.append("embed")
++        raise AppError("embedder_unavailable", "Search by meaning is unavailable", status_code=503)
++
++    monkeypatch.setattr(phrase_embedding, "embed_phrase", unavailable)
++    search = (
++        multi_subject_search.search_subjects_by_meaning
++        if function == "semantic"
++        else multi_subject_search.search_subjects_hybrid
++    )
++    with pytest.raises(AppError) as failed:
++        search(world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER)
++    assert failed.value.code == "embedder_unavailable"
++    assert world.log == [
++        "transaction opens",
++        "positive-term check",
++        "transaction closes",
++        "embed",
++    ]  # no consistent read, no scan, nothing falls back to keyword search
++
++
++# --- the order of the steps ----------------------------------------------------------------------
++
++
++def test_semantic_search_embeds_outside_a_transaction_then_reads_one_snapshot(
++    world: _World,
++) -> None:
++    a, b = _ids(2)
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0))], [_scan_row(b, (0.0, 1.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a), b: _passage_row(b)}
++    multi_subject_search.search_subjects_by_meaning(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert world.log == [
++        "transaction opens",
++        "positive-term check",
++        "transaction closes",
++        "embed",
++        "transaction opens",
++        "consistent read",  # the first thing the transaction does (it must be the first statement)
++        "scan subjects",
++        "winners' fields",
++        "transaction closes",
++    ]
++    assert world.embed_open == [0]  # ADR-0014: no model call inside a transaction
++
++
++def test_hybrid_search_checks_for_a_word_again_inside_the_consistent_read(world: _World) -> None:
++    a = uuid4()
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a)}
++    multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert world.log == [
++        "transaction opens",
++        "positive-term check",
++        "transaction closes",
++        "embed",
++        "transaction opens",
++        "consistent read",
++        "positive-term check",  # D-06
++        "keyword half",
++        "scan subjects",
++        "keyword hits",
++        "winners' fields",
++        "transaction closes",
++    ]
++    assert world.embed_open == [0]
++
++
++def test_the_scan_and_the_keyword_half_are_asked_for_all_the_subjects_and_no_filter(
++    world: _World,
++) -> None:
++    a = uuid4()
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a)}
++    multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert world.keyword_with["subject_ids"] == SUBJECTS
++    assert world.keyword_with["limit"] == FUSION_DEPTH  # D-05, P-11
++    assert world.keyword_with["document_types"] is None
++    assert world.keyword_with["date_from"] is None
++    assert world.keyword_with["date_to"] is None
++    assert world.scanned_with["subject_ids"] == SUBJECTS
++    assert world.scanned_with["model"] == EMBEDDER.model
++    assert world.scanned_with["document_types"] is None
++
++
++# --- what comes back -----------------------------------------------------------------------------
++
++
++def test_the_passages_of_several_subjects_are_ordered_together_by_similarity(
++    world: _World,
++) -> None:
++    near, middle, far = _ids(3)
++    # two batches, as the rows of two subjects arrive; the order is made after the scan
++    world.scan_batches = [
++        [_scan_row(far, (0.0, 1.0, 0.0)), _scan_row(near, (1.0, 0.0, 0.0))],
++        [_scan_row(middle, (1.0, 1.0, 0.0))],
++    ]
++    world.passage_rows = {i: _passage_row(i) for i in (near, middle, far)}
++    result = multi_subject_search.search_subjects_by_meaning(
++        world.database, SUBJECTS, "fever", limit=2, embedder=EMBEDDER
++    )
++    assert [hit.chunk_id for hit in result.items] == [near, middle]
++    assert result.total == 3  # the passages ranked, not the passages shown
++    assert world.fetched == [[near, middle]]  # only the winners' fields are fetched
++    assert [hit.score for hit in result.items] == [1.0, 0.707107]
++    for hit in result.items:
++        assert hit.highlights == ()  # no word found these
++        assert hit.matched_terms == ()
++
++
++def test_equal_similarities_are_ordered_by_the_keys_of_the_tie_break(world: _World) -> None:
++    first, second = _ids(2)
++    world.scan_batches = [
++        [_scan_row(second, (1.0, 0.0, 0.0), start=50), _scan_row(first, (1.0, 0.0, 0.0), start=10)]
++    ]
++    world.passage_rows = {first: _passage_row(first), second: _passage_row(second)}
++    result = multi_subject_search.search_subjects_by_meaning(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert [hit.chunk_id for hit in result.items] == [first, second]  # the lower offset first
++
++
++def test_hybrid_fuses_the_keyword_list_with_the_ranked_union(world: _World) -> None:
++    only_meaning, both, only_far = _ids(3)
++    world.scan_batches = [
++        [_scan_row(only_meaning, (1.0, 0.0, 0.0))],
++        [_scan_row(both, (1.0, 1.0, 0.0)), _scan_row(only_far, (0.0, 1.0, 0.0))],
++    ]
++    keyword_row = _passage_row(both, "fever text") | {
++        "score": 0.5,
++        "document_created_at": WHEN,
++        "content_hash": "h" * 64,
++        "total_count": 1,
++    }
++    world.keyword_rows = [keyword_row]
++    world.passage_rows = {
++        only_meaning: _passage_row(only_meaning),
++        only_far: _passage_row(only_far),
++    }
++    result = multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=2, embedder=EMBEDDER
++    )
++    # reciprocal rank fusion, k = 60: `both` has keyword rank 1 and semantic rank 2
++    # (1/61 + 1/62), `only_meaning` has semantic rank 1 (1/61), `only_far` semantic rank 3 (1/63)
++    assert [hit.passage.chunk_id for hit in result.items] == [both, only_meaning]
++    assert result.total == 3
++    assert [c.method for c in result.items[0].contributions] == ["keyword", "semantic"]
++    assert [c.method for c in result.items[1].contributions] == ["semantic"]
++    assert result.items[0].passage.matched_terms == ("kw",)  # the keyword method placed it
++    assert result.items[1].passage.matched_terms == ()  # only meaning placed it: no word marked
++    assert world.fetched == [[only_meaning]]  # fields only for what the keyword half did not give
++
++
++def test_hybrid_with_an_empty_keyword_half_is_still_a_hybrid_answer(world: _World) -> None:
++    a, b = _ids(2)
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0)), _scan_row(b, (0.0, 1.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a), b: _passage_row(b)}
++    result = multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert [hit.passage.chunk_id for hit in result.items] == [a, b]  # D-07: not keyword's answer
++    assert all([c.method for c in hit.contributions] == ["semantic"] for hit in result.items)
++
++
++def test_a_stored_vector_that_cannot_be_compared_fails_the_request_with_no_partial_answer(
++    world: _World,
++) -> None:
++    good, bad = _ids(2)
++    world.scan_batches = [[_scan_row(good, (1.0, 0.0, 0.0)), _scan_row(bad, (1.0, 0.0))]]
++    world.passage_rows = {good: _passage_row(good)}
++    with pytest.raises(semantic_rank.StoredVectorError):
++        multi_subject_search.search_subjects_by_meaning(
++            world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++        )
++    assert world.fetched == []  # no winners' query: nothing is answered
++    assert world.log[-1] == "transaction closes"
++
++
++# --- the coverage --------------------------------------------------------------------------------
++
++
++def test_coverage_is_asked_in_a_read_only_snapshot_for_all_the_subjects(world: _World) -> None:
++    coverage = multi_subject_search.coverage_of(world.database, SUBJECTS, EMBEDDER)
++    assert (coverage.embedded, coverage.not_embedded) == (4, 1)
++    assert world.log == ["transaction opens", "consistent read", "coverage", "transaction closes"]
++    assert world.scanned_with["subject_ids"] == SUBJECTS
++    assert world.scanned_with["model"] == EMBEDDER.model
++
++
++# --- the order is one total order, whatever the database returns first ----------------------------
++
++
++def _arrangements(rows: list[ScanRow]) -> list[list[list[ScanRow]]]:
++    """The same rows as a database may hand them over: in another order, in other batches."""
++    rotated = rows[2:] + rows[:2]
++    return [
++        [rows],
++        [list(reversed(rows))],
++        [rotated[:1], rotated[1:]],
++        [[row] for row in rows],
++    ]
++
++
++def _tied_rows(ids: Sequence[UUID]) -> list[ScanRow]:
++    """Five passages: the best; two that tie on similarity and differ in an offset; and two that
++    tie on similarity and on every key but their own id (the one case the id decides)."""
++    best, left, right, twin, other_twin = ids
++    return [
++        _scan_row(best, (1.0, 0.0, 0.0), start=0),
++        _scan_row(left, (1.0, 1.0, 0.0), start=10),
++        _scan_row(right, (1.0, 1.0, 0.0), start=20),
++        _scan_row(twin, (0.0, 1.0, 0.0), start=0),
++        _scan_row(other_twin, (0.0, 1.0, 0.0), start=0),
++    ]
++
++
++def test_the_semantic_order_does_not_depend_on_how_the_database_returns_the_rows(
++    world: _World,
++) -> None:
++    ids = _ids(5)
++    best, left, right, twin, other_twin = ids
++    world.passage_rows = {i: _passage_row(i) for i in ids}
++    expected = [best, left, right, *sorted([twin, other_twin])]  # a complete tie: by the id
++    for batches in _arrangements(_tied_rows(ids)):
++        world.scan_batches = batches
++        result = multi_subject_search.search_subjects_by_meaning(
++            world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++        )
++        assert [hit.chunk_id for hit in result.items] == expected
++
++
++def test_the_hybrid_order_and_scores_do_not_depend_on_how_the_database_returns_the_rows(
++    world: _World,
++) -> None:
++    ids = _ids(5)
++    best, left, right, twin, other_twin = ids
++    world.passage_rows = {i: _passage_row(i) for i in ids}
++    world.keyword_rows = [
++        _passage_row(twin, "fever text")
++        | {"score": 0.5, "document_created_at": WHEN, "content_hash": "h" * 64, "total_count": 1}
++    ]
++    outcomes = []
++    for batches in _arrangements(_tied_rows(ids)):
++        world.scan_batches = batches
++        result = multi_subject_search.search_subjects_hybrid(
++            world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++        )
++        outcomes.append(
++            [(hit.passage.chunk_id, hit.score, hit.contributions) for hit in result.items]
++        )
++    assert all(outcome == outcomes[0] for outcome in outcomes)
++    # `twin` has both methods (keyword rank 1, semantic rank 4 or 5) and so comes first; then the
++    # semantic ranks 1, 2, 3 (1/61, 1/62, 1/63), then `other_twin` (1/64 or 1/65)
++    assert [chunk_id for chunk_id, _, _ in outcomes[0]] == [twin, best, left, right, other_twin]
+diff --git a/backend/tests/unit/test_retrieval_eval_methods.py b/backend/tests/unit/test_retrieval_eval_methods.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/unit/test_retrieval_eval_methods.py
+@@ -0,0 +1,290 @@
++"""The retrieval evaluation asks keyword, semantic, and hybrid search (pure).
++
++What the harness does with a method, without a database: which (method, form) pairs are asked, that
++semantic and hybrid search are only asked in the words form, that they are refused unless every
++passage is embedded, how a method is dispatched, how the report says which method a line is of, and
++that the default is still keyword search alone with the report it had in M11. The searches, the key,
++and the passage count are replaced with fakes; what the real searches return is for the database
++suite.
++"""
++
++from types import SimpleNamespace
++from typing import Any, cast
++from uuid import UUID, uuid4
++
++import pytest
++
++from medatlas.ai.client.fake_embedder import FakeEmbedder
++from medatlas.evaluation.service import retrieval_eval
++from medatlas.evaluation.type.retrieval import (
++    MODES,
++    LabelledQuery,
++    Method,
++    Metrics,
++    ModeReport,
++    Place,
++    RetrievalEvalError,
++    RetrievalReport,
++)
++from medatlas.extraction.type.golden import GoldenFile
++from medatlas.platform.db import Database
++from medatlas.search.service import multi_subject_search, search_service
++from medatlas.search.type.hybrid import Contribution, HybridHit
++from medatlas.search.type.search import DocumentRef, PassageHit, PassageResults
++from medatlas.search.type.semantic import Coverage
++
++DB = cast(Database, object())  # never used: every search below is a fake
++SUBJECTS = [uuid4()]
++EMBEDDER = FakeEmbedder()
++
++
++def _hit(version_id: UUID, path: str = "p1", start: int = 0, end: int = 5) -> PassageHit:
++    return PassageHit(
++        chunk_id=uuid4(),
++        score=1.0,
++        text="x" * (end - start),
++        highlights=(),
++        matched_terms=(),
++        segment_id=uuid4(),
++        segment_path=path,
++        segment_ordinal=0,
++        start_offset=start,
++        end_offset=end,
++        document=DocumentRef(
++            document_id=uuid4(),
++            version_id=version_id,
++            version_number=1,
++            file_name="n.txt",
++            document_type="note",
++            document_date=None,
++        ),
++    )
++
++
++def test_semantic_and_hybrid_search_are_asked_in_the_words_form_only() -> None:
++    asked = retrieval_eval._asked(("keyword", "semantic", "hybrid"), MODES)
++    assert asked == [
++        ("keyword", "phrase"),
++        ("keyword", "words"),
++        ("semantic", "words"),
++        ("hybrid", "words"),
++    ]
++
++
++def test_by_default_only_keyword_search_is_asked_in_both_forms_as_in_m11() -> None:
++    assert retrieval_eval._asked(("keyword",), MODES) == [
++        ("keyword", "phrase"),
++        ("keyword", "words"),
++    ]
++
++
++def test_semantic_and_hybrid_search_need_an_embedder() -> None:
++    with pytest.raises(RetrievalEvalError):
++        retrieval_eval._require_complete_embeddings(DB, SUBJECTS, None, 0)
++    with pytest.raises(RetrievalEvalError):
++        retrieval_eval._passages(DB, SUBJECTS, "fever", "semantic", None)
++    with pytest.raises(RetrievalEvalError):
++        retrieval_eval._passages(DB, SUBJECTS, "fever", "hybrid", None)
++
++
++@pytest.mark.parametrize(
++    ("embedded", "not_embedded", "passages", "accepted"),
++    [
++        (0, 0, 0, False),  # nothing embedded
++        (3, 1, 4, False),  # one passage not embedded
++        (0, 4, 4, False),
++        (4, 0, 4, True),
++        (4, 0, 5, False),  # all embedded, but not the passages the report counts
++        (4, 0, 3, False),
++    ],
++)
++def test_the_run_is_refused_unless_the_passages_counted_are_all_embedded(
++    monkeypatch: pytest.MonkeyPatch,
++    embedded: int,
++    not_embedded: int,
++    passages: int,
++    accepted: bool,
++) -> None:
++    monkeypatch.setattr(
++        multi_subject_search,
++        "coverage_of",
++        lambda _db, _subjects, _embedder: Coverage(embedded=embedded, not_embedded=not_embedded),
++    )
++    if accepted:
++        assert retrieval_eval._require_complete_embeddings(DB, SUBJECTS, EMBEDDER, passages) == 4
++    else:
++        with pytest.raises(RetrievalEvalError, match=r"not all embedded|not the passages"):
++            retrieval_eval._require_complete_embeddings(DB, SUBJECTS, EMBEDDER, passages)
++
++
++def test_each_method_is_dispatched_to_its_own_search_at_the_depth_of_the_harness(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    version = uuid4()
++    keyword, meaning, fused = _hit(version), _hit(version), _hit(version)
++    calls: list[tuple[str, Any]] = []
++
++    def search_passages(_db: Any, subjects: Any, text: str, *, limit: int) -> PassageResults:
++        calls.append(("keyword", (subjects, text, limit)))
++        return PassageResults(items=[keyword], total=1)
++
++    def by_meaning(
++        _db: Any, subjects: Any, text: str, *, limit: int, embedder: Any
++    ) -> PassageResults:
++        calls.append(("semantic", (subjects, text, limit, embedder)))
++        return PassageResults(items=[meaning], total=1)
++
++    def hybrid(
++        _db: Any, subjects: Any, text: str, *, limit: int, embedder: Any
++    ) -> multi_subject_search.HybridPassages:
++        calls.append(("hybrid", (subjects, text, limit, embedder)))
++        item = HybridHit(passage=fused, score=0.1, contributions=(Contribution("keyword", 1, 0.5),))
++        return multi_subject_search.HybridPassages(items=[item], total=1)
++
++    monkeypatch.setattr(search_service, "search_passages", search_passages)
++    monkeypatch.setattr(multi_subject_search, "search_subjects_by_meaning", by_meaning)
++    monkeypatch.setattr(multi_subject_search, "search_subjects_hybrid", hybrid)
++    depth = retrieval_eval.DEPTH
++    assert retrieval_eval._passages(DB, SUBJECTS, "q", "keyword", None) == [keyword]
++    assert retrieval_eval._passages(DB, SUBJECTS, "q", "semantic", EMBEDDER) == [meaning]
++    assert retrieval_eval._passages(DB, SUBJECTS, "q", "hybrid", EMBEDDER) == [fused]
++    assert calls == [
++        ("keyword", (SUBJECTS, "q", depth)),
++        ("semantic", (SUBJECTS, "q", depth, EMBEDDER)),
++        ("hybrid", (SUBJECTS, "q", depth, EMBEDDER)),
++    ]
++
++
++def _evaluated(
++    monkeypatch: pytest.MonkeyPatch, methods: Any, embedder: Any, *, check: bool = False
++) -> RetrievalReport:
++    version = uuid4()
++    query = LabelledQuery(
++        kind="conditions", words="edema", relevant={Place("note-a", "p1"): ((0, 5),)}
++    )
++    relevant, other = _hit(version, "p1", 0, 5), _hit(version, "p9", 0, 5)
++    answers = {"keyword": [relevant], "semantic": [], "hybrid": [other, relevant]}
++    monkeypatch.setattr(retrieval_eval, "documents_by_key", lambda *_a: {version: "note-a"})
++    monkeypatch.setattr(retrieval_eval, "labelled_queries", lambda _documents: [query])
++    monkeypatch.setattr(retrieval_eval, "_passage_count", lambda *_a: 140)
++    if not check:  # the check itself is tested below, with the coverage faked
++        monkeypatch.setattr(retrieval_eval, "_require_complete_embeddings", lambda *_a: 140)
++    monkeypatch.setattr(
++        retrieval_eval, "_passages", lambda _db, _subjects, _text, method, _e: answers[method]
++    )
++    golden = cast(GoldenFile, SimpleNamespace(documents=[], name="synthetic-x", version=1))
++    return retrieval_eval.evaluate(DB, SUBJECTS, golden, methods=methods, embedder=embedder)
++
++
++def test_the_default_report_is_keyword_search_alone_as_it_was(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    report = _evaluated(monkeypatch, ("keyword",), None)
++    assert [(m.method, m.mode) for m in report.modes] == [
++        ("keyword", "phrase"),
++        ("keyword", "words"),
++    ]
++    assert report.embedded_passages is None
++    assert report.embedder_model is None
++    lines = retrieval_eval.format_report(report)
++    assert lines[0] == "retrieval baseline: synthetic-x v1 (1 documents, 140 passages, 1 queries)"
++    assert lines[1] == "mode phrase"
++    assert lines[4] == "mode words"  # after the line of `all` and one of the kind
++    assert "exact-keyword baseline" in lines[-1]
++    assert not any("embedded" in line for line in lines)
++
++
++def test_every_method_is_scored_on_its_own_answers_and_the_report_says_which(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    report = _evaluated(monkeypatch, ("keyword", "semantic", "hybrid"), EMBEDDER)
++    by_method = {m.method: m for m in report.modes if m.mode == "words"}
++    assert by_method["keyword"].overall.mrr == 1.0  # the relevant passage came first
++    assert by_method["semantic"].overall.mrr == 0.0
++    assert by_method["semantic"].overall.no_hit == 1  # nothing relevant in what it returned
++    assert by_method["hybrid"].overall.mrr == 0.5  # an irrelevant passage came first
++    assert report.embedded_passages == 140
++    assert report.embedder_model == EMBEDDER.model
++    lines = retrieval_eval.format_report(report)
++    assert "embedded: 140 of 140 passages" in lines
++    assert "mode words, semantic" in lines
++    assert "mode words, hybrid" in lines
++    assert "mode words" in lines  # keyword's line is unchanged
++    assert "test-only embedder" in lines[-1]
++    assert "exact-keyword baseline" not in lines[-1]
++
++
++def test_a_report_of_one_method_has_no_embedding_line() -> None:
++    metrics = Metrics(queries=1, recall={1: 1.0, 5: 1.0, 10: 1.0}, mrr=1.0, no_hit=0)
++    report = RetrievalReport(
++        dataset="d",
++        version=1,
++        documents=1,
++        passages=2,
++        queries=1,
++        modes=(ModeReport(mode="words", overall=metrics, by_kind={}),),
++    )
++    assert report.modes[0].method == "keyword"
++    assert not any("embedded" in line for line in retrieval_eval.format_report(report))
++
++
++def _coverage_of(monkeypatch: pytest.MonkeyPatch, embedded: int, not_embedded: int) -> None:
++    monkeypatch.setattr(
++        multi_subject_search,
++        "coverage_of",
++        lambda _db, _subjects, _embedder: Coverage(embedded=embedded, not_embedded=not_embedded),
++    )
++
++
++def test_the_report_counts_the_passages_that_the_embeddings_cover(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    _coverage_of(monkeypatch, embedded=140, not_embedded=0)
++    report = _evaluated(monkeypatch, ("keyword", "semantic"), EMBEDDER, check=True)
++    assert report.passages == 140
++    assert report.embedded_passages == 140
++
++
++def test_a_run_whose_embeddings_cover_other_passages_than_the_report_counts_is_refused(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """The scan reads the latest chunk run of each version, the count reads every chunk: if the two
++    populations differ the methods would be asked about passages the report does not count."""
++    _coverage_of(monkeypatch, embedded=139, not_embedded=0)
++    with pytest.raises(RetrievalEvalError, match="not the passages"):
++        _evaluated(monkeypatch, ("hybrid",), EMBEDDER, check=True)
++
++
++def test_keyword_search_alone_asks_neither_for_the_coverage_nor_for_an_embedder(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    def coverage(*_args: Any) -> Coverage:
++        raise AssertionError("the coverage is read for semantic and hybrid search only")
++
++    monkeypatch.setattr(multi_subject_search, "coverage_of", coverage)
++    report = _evaluated(monkeypatch, ("keyword",), None, check=True)
++    assert report.embedded_passages is None
++    assert report.embedder_model is None
++
++
++@pytest.mark.parametrize(
++    "methods",
++    [("semantic",), ("hybrid",), ("keyword", "semantic"), ("keyword", "semantic", "hybrid")],
++)
++def test_a_method_that_searches_by_meaning_is_never_answered_by_another_method(
++    monkeypatch: pytest.MonkeyPatch, methods: tuple[Method, ...]
++) -> None:
++    """Without an embedder the run is refused before any query: nothing falls back to keyword."""
++    asked: list[str] = []
++
++    def passages(*_args: Any) -> list[PassageHit]:
++        asked.append("a query was asked")
++        return []
++
++    monkeypatch.setattr(retrieval_eval, "documents_by_key", lambda *_a: {})
++    monkeypatch.setattr(retrieval_eval, "_passage_count", lambda *_a: 0)
++    monkeypatch.setattr(retrieval_eval, "_passages", passages)
++    golden = cast(GoldenFile, SimpleNamespace(documents=[], name="synthetic-x", version=1))
++    with pytest.raises(RetrievalEvalError, match="need an embedder"):
++        retrieval_eval.evaluate(DB, SUBJECTS, golden, methods=methods, embedder=None)
++    assert asked == []
+diff --git a/backend/tests/unit/test_semantic_multi_repo.py b/backend/tests/unit/test_semantic_multi_repo.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/unit/test_semantic_multi_repo.py
+@@ -0,0 +1,239 @@
++"""The SQL of the scan across subjects is the one-subject SQL, its subject test applied to a list.
++
++Whether it returns the same rows is for a database (the union tests of the database suite). What can
++be checked without one is how the SQL is made: that its scope and filters are the closed module's
++own, rewritten and not copied (so the two cannot drift), that no subject is left as a single id,
++that nothing orders the rows that carry vectors (D6), what is bound, and that no subject is an
++error and not an empty answer. The "connection" records the SQL it is given and returns nothing.
++"""
++
++from collections.abc import Iterator
++from contextlib import contextmanager
++from typing import Any
++from uuid import uuid4
++
++import pytest
++
++from medatlas.platform.db import Connection
++from medatlas.search.repo import semantic_multi_repo, semantic_search_repo
++
++SUBJECTS = [uuid4(), uuid4()]
++MANY = "= ANY(%(subjects)s::uuid[])"
++ONE = "= %(subject)s"
++
++
++class _Cursor:
++    def __init__(self, calls: list[tuple[str, Any]], name: str | None) -> None:
++        self.calls = calls
++        self.name = name
++
++    def execute(self, sql: str, params: Any) -> None:
++        self.calls.append((sql, params))
++
++    def fetchmany(self, _size: int) -> list[Any]:
++        return []
++
++    def fetchone(self) -> dict[str, int]:
++        return {"embedded": 2, "not_embedded": 1}
++
++
++class _Recorder:
++    """A connection that records the SQL it is given."""
++
++    def __init__(self) -> None:
++        self.calls: list[tuple[str, Any]] = []
++        self.cursor_names: list[str | None] = []
++
++    @contextmanager
++    def cursor(self, name: str | None = None) -> Iterator[_Cursor]:
++        self.cursor_names.append(name)
++        yield _Cursor(self.calls, name)
++
++    def execute(self, sql: str, params: Any) -> _Cursor:
++        cursor = _Cursor(self.calls, None)
++        cursor.execute(sql, params)
++        return cursor
++
++    @property
++    def connection(self) -> Connection:
++        return self  # type: ignore[return-value]
++
++
++def test_the_fragments_are_the_closed_modules_own_with_the_subject_test_rewritten() -> None:
++    for mine, theirs in (
++        (semantic_multi_repo._CURRENT_RUNS, semantic_search_repo._CURRENT_RUNS),
++        (semantic_multi_repo._FILTERS, semantic_search_repo._FILTERS),
++    ):
++        assert mine.count(MANY) == 1
++        assert "%(subject)s" not in mine
++        assert mine.replace(MANY, ONE) == theirs  # nothing else differs: scope and filters are one
++
++
++def test_a_fragment_that_no_longer_has_one_subject_test_stops_the_module_loading() -> None:
++    with pytest.raises(RuntimeError, match="no longer tests the subject"):
++        semantic_multi_repo._for_subjects("WHERE a = 1")
++    with pytest.raises(RuntimeError, match="no longer tests the subject"):
++        semantic_multi_repo._for_subjects(f"WHERE a {ONE} AND b {ONE}")
++    with pytest.raises(RuntimeError, match="somewhere this does not rewrite"):
++        semantic_multi_repo._for_subjects(f"WHERE a {ONE} AND b <> %(subject)s")
++
++
++def test_the_scan_binds_the_list_and_the_scope_and_orders_nothing() -> None:
++    conn = _Recorder()
++    batches = list(
++        semantic_multi_repo.scan_subjects(
++            conn.connection,
++            subject_ids=SUBJECTS,
++            model="m@1",
++            document_types=["note"],
++            date_from=None,
++            date_to=None,
++        )
++    )
++    assert batches == []
++    ((sql, params),) = conn.calls
++    assert MANY in sql
++    assert "%(subject)s" not in sql
++    assert "ORDER BY" not in sql.replace("ORDER BY r.document_version_id", "")  # D6: Python orders
++    assert "e.vector" in sql
++    assert params == {
++        "subjects": SUBJECTS,
++        "model": "m@1",
++        "types": ["note"],
++        "date_from": None,
++        "date_to": None,
++    }
++    assert conn.cursor_names == ["semantic_scan_subjects"]  # a named server-side cursor
++
++
++def test_the_coverage_counts_all_the_subjects_the_same_way_as_the_one_subject_query() -> None:
++    conn = _Recorder()
++    coverage = semantic_multi_repo.coverage_subjects(
++        conn.connection,
++        subject_ids=SUBJECTS,
++        model="m@1",
++        document_types=None,
++        date_from=None,
++        date_to=None,
++    )
++    assert (coverage.embedded, coverage.not_embedded) == (2, 1)
++    ((sql, params),) = conn.calls
++    assert MANY in sql
++    assert "%(subject)s" not in sql
++    assert "LEFT JOIN embedding" in sql  # the passages not embedded are counted, not dropped
++    assert params["subjects"] == SUBJECTS
++
++
++def test_no_subject_is_an_error_and_never_an_empty_scope() -> None:
++    conn = _Recorder()
++    with pytest.raises(ValueError, match="at least one subject"):
++        next(
++            semantic_multi_repo.scan_subjects(
++                conn.connection,
++                subject_ids=[],
++                model="m@1",
++                document_types=None,
++                date_from=None,
++                date_to=None,
++            )
++        )
++    with pytest.raises(ValueError, match="at least one subject"):
++        semantic_multi_repo.coverage_subjects(
++            conn.connection,
++            subject_ids=[],
++            model="m@1",
++            document_types=None,
++            date_from=None,
++            date_to=None,
++        )
++    assert conn.calls == []  # nothing was sent
++
++
++def _normal(sql: str) -> str:
++    """The statement with every run of white space made one space: a layout is not a statement."""
++    return " ".join(sql.split())
++
++
++def _scan_statements() -> tuple[tuple[str, Any], tuple[str, Any]]:
++    """The one statement of the one-subject scan and the one of the scan across subjects."""
++    one, many = _Recorder(), _Recorder()
++    list(
++        semantic_search_repo.scan(
++            one.connection,
++            subject_id=SUBJECTS[0],
++            model="m@1",
++            document_types=["note"],
++            date_from=None,
++            date_to=None,
++        )
++    )
++    list(
++        semantic_multi_repo.scan_subjects(
++            many.connection,
++            subject_ids=SUBJECTS,
++            model="m@1",
++            document_types=["note"],
++            date_from=None,
++            date_to=None,
++        )
++    )
++    assert one.cursor_names == ["semantic_scan"]
++    assert many.cursor_names == ["semantic_scan_subjects"]
++    return one.calls[0], many.calls[0]
++
++
++def _coverage_statements() -> tuple[tuple[str, Any], tuple[str, Any]]:
++    one, many = _Recorder(), _Recorder()
++    semantic_search_repo.coverage(
++        one.connection,
++        subject_id=SUBJECTS[0],
++        model="m@1",
++        document_types=["note"],
++        date_from=None,
++        date_to=None,
++    )
++    semantic_multi_repo.coverage_subjects(
++        many.connection,
++        subject_ids=SUBJECTS,
++        model="m@1",
++        document_types=["note"],
++        date_from=None,
++        date_to=None,
++    )
++    return one.calls[0], many.calls[0]
++
++
++def test_the_whole_scan_statement_is_the_one_subject_one_with_a_list() -> None:
++    """Not only the fragments: the SELECT list, the joins, and the filters are compared too, so a
++    change to one scan that is not made to the other fails here and not in a comparison."""
++    (one_sql, one_params), (many_sql, many_params) = _scan_statements()
++    assert _normal(many_sql.replace(MANY, ONE)) == _normal(one_sql)
++    assert one_params.pop("subject") == SUBJECTS[0]
++    assert many_params.pop("subjects") == SUBJECTS
++    assert many_params == one_params  # the model, the types, and the dates are bound the same way
++
++
++def test_the_whole_coverage_statement_is_the_one_subject_one_with_a_list() -> None:
++    (one_sql, one_params), (many_sql, many_params) = _coverage_statements()
++    assert _normal(many_sql.replace(MANY, ONE)) == _normal(one_sql)
++    assert one_params.pop("subject") == SUBJECTS[0]
++    assert many_params.pop("subjects") == SUBJECTS
++    assert many_params == one_params
++
++
++def test_the_scan_and_the_coverage_read_one_population_of_passages() -> None:
++    """What the coverage counts as embedded is what the scan can return: the same scope, the same
++    filters, and the same embedding rows (the model, and an embed run that succeeded)."""
++    (_, _), (scan_sql, _) = _scan_statements()
++    (_, _), (coverage_sql, _) = _coverage_statements()
++    scan, coverage = _normal(scan_sql), _normal(coverage_sql)
++    for shared in (
++        _normal(semantic_multi_repo._CURRENT_RUNS),
++        _normal(semantic_multi_repo._FILTERS),
++        "JOIN embedding AS e ON e.text_chunk_id = c.id AND e.model = %(model)s",
++        "JOIN processing_run AS er ON er.id = e.processing_run_id AND er.status = 'succeeded'",
++    ):
++        assert shared in scan, shared
++        assert shared in coverage, shared
++    assert " JOIN embedding AS e" in scan  # the scan returns only what is embedded
++    assert "LEFT JOIN embedding AS e" in coverage  # the coverage also counts what is not
+diff --git a/backend/tests/unit/test_write_guard.py b/backend/tests/unit/test_write_guard.py
+--- a/backend/tests/unit/test_write_guard.py
++++ b/backend/tests/unit/test_write_guard.py
+@@ -8,12 +8,14 @@
+ where pytest puts its files.
+ """
+ 
++import argparse
+ import ast
+ import inspect
+ import os
+ import re
+ import tempfile
+ from pathlib import Path
++from types import SimpleNamespace
+ from typing import Any
+ from uuid import uuid4
+ 
+@@ -21,7 +23,9 @@
+ import pytest
+ 
+ from medatlas import __main__ as cli
++from medatlas.ai.client.fake_embedder import FakeEmbedder
+ from medatlas.evaluation.service import retrieval_eval
++from medatlas.extraction.service import golden_eval
+ from medatlas.platform import write_guard
+ from medatlas.platform.config import DEFAULT_STORAGE_DIR, Settings
+ from medatlas.platform.write_guard import (
+@@ -35,7 +39,7 @@
+     require_scratch_storage,
+ )
+ from medatlas.processing.service import worker_service
+-from medatlas.search.service import preparation
++from medatlas.search.service import embed_stage, preparation
+ from medatlas.synthetic.service import batch_service
+ 
+ PASSWORD = "pw-never-shown-9f3"
+@@ -109,6 +113,21 @@
+ )
+ def test_a_url_that_cannot_be_read_is_refused(url: str) -> None:
+     assert _reason(url, EVAL_DB) == "url_malformed"
++
++
++@pytest.mark.parametrize(
++    "url",
++    [
++        f"postgresql://u@h/{EVAL_DB}%00x",  # a NUL written as an escape: libpq itself refuses it
++        f"postgresql://u@h/%00{EVAL_DB}",
++        f"postgresql://u:p%00w@h/{EVAL_DB}",
++        f"postgresql://u@h/{EVAL_DB}?application_name=a%00b",
++    ],
++)
++def test_a_url_with_an_escaped_nul_anywhere_is_refused(url: str) -> None:
++    assert _reason(url, EVAL_DB) == "url_malformed"
++    # nor does the name cut off at the NUL, which some other parser might read, open anything
++    assert _reason(url, f"{EVAL_DB}x") == "url_malformed"
+ 
+ 
+ @pytest.mark.parametrize(
+@@ -459,6 +478,11 @@
+     monkeypatch.setattr(worker_service, "run_forever", trip("run_forever"))
+     monkeypatch.setattr(Path, "mkdir", trip("Path.mkdir"))
+     monkeypatch.setattr(os, "makedirs", trip("os.makedirs"))
++    monkeypatch.setattr(os, "mkdir", trip("os.mkdir"))
++    monkeypatch.setattr(tempfile, "mkdtemp", trip("tempfile.mkdtemp"))
++    monkeypatch.setattr(embed_stage, "start_embed", trip("embed_stage.start_embed"))
++    monkeypatch.setattr(embed_stage, "make_stage", trip("embed_stage.make_stage"))
++    monkeypatch.setattr(cli, "FakeEmbedder", trip("FakeEmbedder"))
+     monkeypatch.setattr(cli, "configure_logging", lambda *_args, **_kwargs: None)
+     monkeypatch.setenv(STORAGE_VARIABLE, str(os_temp / "storage"))
+     monkeypatch.delenv(CONFIRM_VARIABLE, raising=False)
+@@ -471,6 +495,7 @@
+     url: str,
+     confirmation: str | None,
+     storage: str | None = None,
++    methods: str | None = None,
+ ) -> int:
+     monkeypatch.setenv("MEDATLAS_DATABASE_URL", url)
+     if confirmation is not None:
+@@ -478,7 +503,8 @@
+     if storage is not None:
+         monkeypatch.setenv(STORAGE_VARIABLE, storage)
+     # The file does not exist, so a command that went past the guard would stop at reading it.
+-    return cli.main(["eval", "retrieval", "--golden-file", str(tmp_path / "no-such-file.json")])
++    golden = ["--golden-file", str(tmp_path / "no-such-file.json")]
++    return cli.main(["eval", "retrieval", *golden, *(["--methods", methods] if methods else [])])
+ 
+ 
+ @pytest.mark.parametrize(
+@@ -663,18 +689,326 @@
+ # --- the worker path: what the command reaches, so that a change to it is noticed ---------------
+ 
+ 
+-def test_the_command_runs_only_the_parse_and_chunk_stages_of_the_worker_loop() -> None:
++def test_the_command_reaches_the_embed_stage_only_for_a_method_that_searches_by_meaning() -> None:
+     """EV-08, OQ-4: the worker is out of scope unless the command invokes it. It runs `run_next`
+-    (the function the `worker` command loops on) in its own process, with these two handlers, and
+-    never `run_forever`, the `worker` command, or another stage. If a later step adds a stage to
+-    `preparation.prepare` (for example `embed`), this test fails and the guard's reach is read
+-    again, and the Owner is told before the scope grows (planning record 6.36)."""
++    (the function the `worker` command loops on) in its own process. By default `prepare` has the
++    `parse` and `chunk` handlers and no other; the `embed` handler is added only when an embedder
++    is passed, and the command passes one only for `--methods semantic` or `hybrid`. It never runs
++    `run_forever`, the `worker` command, or the `extract` or `normalize` stage. If a later step
++    adds another stage or another way in, this test fails and the Owner is told before the scope
++    grows (planning record 6.36)."""
+     prepare = inspect.getsource(preparation.prepare)
+     assert '"parse": parse_service.stage_handler(store)' in prepare
+     assert '"chunk": chunk_service.stage_handler()' in prepare
+     assert prepare.count("stage_handler(") == 2
+-    for other in ("extract", "normalize", "embed", "run_forever"):
++    before, found, after = prepare.partition("if embedder is not None:")
++    assert found
++    assert "embed_stage" not in before  # not reached unless an embedder is given
++    assert after.count("embed_stage.make_stage(embedder)") == 1
++    stages = set(re.findall(r'"(\w+)": \w+\.', before)) | set(
++        re.findall(r'handlers\["(\w+)"\]', after)
++    )
++    assert stages == {"parse", "chunk", "embed"}  # the Owner's list of 2026-11-03, and no other
++    for other in ("extract", "normalize", "run_forever"):
+         assert other not in prepare
+     command = inspect.getsource(cli._eval_retrieval)
+     assert "run_forever" not in command
+     assert "_worker(" not in command
++    assert 'embedder = FakeEmbedder() if any(m != "keyword" for m in args.methods) else None' in (
++        command
++    )
++    assert "preparation.prepare(db, store, subject_ids, embedder=embedder)" in command
++
++
++@pytest.mark.parametrize("methods", ["keyword", "semantic", "hybrid", "keyword,semantic,hybrid"])
++def test_a_methods_flag_does_not_change_what_the_guard_asks(
++    monkeypatch: pytest.MonkeyPatch,
++    tmp_path: Path,
++    capsys: pytest.CaptureFixture[str],
++    tripwires: list[str],
++    methods: str,
++) -> None:
++    monkeypatch.setenv("MEDATLAS_DATABASE_URL", URL)
++    golden = ["--golden-file", str(tmp_path / "no-such-file.json"), "--methods", methods]
++    assert cli.main(["eval", "retrieval", *golden]) == 2  # no confirmation: refused first
++    assert "refusing to write" in capsys.readouterr().err
++    monkeypatch.setenv(CONFIRM_VARIABLE, EVAL_DB)
++    assert cli.main(["eval", "retrieval", *golden]) == 1  # one step further: the missing file
++    assert "cannot read golden file" in capsys.readouterr().err
++    assert tripwires == []  # no connection, no store, no batch, no embedding stage
++
++
++@pytest.mark.parametrize(
++    ("text", "expected"),
++    [
++        ("keyword", ("keyword",)),
++        ("semantic,keyword", ("keyword", "semantic")),  # always in one order
++        ("hybrid,semantic,keyword", ("keyword", "semantic", "hybrid")),
++    ],
++)
++def test_the_methods_flag_names_each_method_once_in_a_fixed_order(
++    text: str, expected: tuple[str, ...]
++) -> None:
++    assert cli._methods(text) == expected
++
++
++@pytest.mark.parametrize(
++    "text", ["", "vector", "keyword,", "keyword,keyword", "Keyword", " semantic"]
++)
++def test_the_methods_flag_refuses_anything_else(text: str) -> None:
++    with pytest.raises(argparse.ArgumentTypeError):
++        cli._methods(text)
++
++
++# --- the stages: parse and chunk, and embed only for a method that searches by meaning -----------
++
++REJECTED = [
++    (URL, None, None),  # no confirmation
++    (URL, "other_database", None),  # a confirmation that is not the name
++    (URL, f"{EVAL_DB} ", None),  # nothing is trimmed
++    (URL, EVAL_DB.upper(), None),  # no case is folded
++    ("postgresql://u:pw@127.0.0.1:1/medatlas", "medatlas", None),  # a confirmed denied name
++    ("postgresql://u:pw@127.0.0.1:1/medatlas_m11_run", "medatlas_m11_run", None),
++    ("postgresql://u:pw@127.0.0.1:1/postgres", "postgres", None),
++    ("postgresql://u:pw@127.0.0.1:1/template0", "template0", None),
++    ("postgresql://u:pw@127.0.0.1:1/template1", "template1", None),
++    ("postgresql://u:pw@127.0.0.1:1/medatlas_test_ab", "medatlas_test_ab", None),
++    ("postgresql://u:pw@127.0.0.1:1/medatlas_eval_", "medatlas_eval_", None),  # no suffix
++    ("postgresql://u:pw@127.0.0.1:1/Medatlas_Eval_X", "Medatlas_Eval_X", None),
++    (f"postgresql://u:pw@127.0.0.1:1/{EVAL_DB}%00x", EVAL_DB, None),  # an escaped NUL
++    (URL, EVAL_DB, "unset"),  # no storage, and no fallback
++    (URL, EVAL_DB, "outside"),  # a place outside the temporary directory
++    (URL, EVAL_DB, "relative/storage"),
++]
++
++
++@pytest.mark.parametrize("methods", ["keyword", "semantic", "hybrid", "keyword,semantic,hybrid"])
++@pytest.mark.parametrize(("url", "confirmation", "storage"), REJECTED)
++def test_a_rejected_invocation_reaches_no_side_effect_whatever_methods_it_asks_for(
++    monkeypatch: pytest.MonkeyPatch,
++    tmp_path: Path,
++    os_temp: Path,
++    capsys: pytest.CaptureFixture[str],
++    tripwires: list[str],
++    url: str,
++    confirmation: str | None,
++    storage: str | None,
++    methods: str,
++) -> None:
++    """No connection, database, blob store, batch, `prepare`, worker loop, `start_embed`, embed
++    stage, embedder, or directory-making call: the tripwires fail the test if one is reached."""
++    value = storage
++    if storage == "unset":
++        monkeypatch.delenv(STORAGE_VARIABLE)
++        value = None
++    elif storage == "outside":
++        value = str(tmp_path / "elsewhere" / "storage")
++    assert _run(monkeypatch, tmp_path, url, confirmation, storage=value, methods=methods) == 2
++    err = capsys.readouterr().err
++    assert "refusing to write" in err
++    assert "cannot read golden file" not in err  # the guard came first
++    assert PASSWORD not in err
++    assert tripwires == []
++    assert not (os_temp / "storage").exists()
++    assert not (tmp_path / "elsewhere").exists()
++
++
++class _Recorded:
++    """What the command did after the guard said yes, in order, and what it handed on."""
++
++    def __init__(self) -> None:
++        self.events: list[str] = []
++        self.store_at: list[Path] = []
++        self.embedders: list[FakeEmbedder] = []
++        self.prepared_with: list[object] = []
++        self.evaluated_with: list[tuple[object, object]] = []
++
++
++@pytest.fixture
++def recorded(monkeypatch: pytest.MonkeyPatch, os_temp: Path) -> _Recorded:
++    """Everything the command does after the guard, replaced by a recorder.
++
++    The path that the guard lets through can then be followed with no database, no directory, and
++    no embedding, and anything that should not be reached fails the test.
++    """
++    world = _Recorded()
++    events = world.events
++
++    def noting(name: str, result: Any = None) -> Any:
++        def call(*_args: Any, **_kwargs: Any) -> Any:
++            events.append(name)
++            return result
++
++        return call
++
++    def forbidden(name: str) -> Any:
++        def fail(*_args: Any, **_kwargs: Any) -> Any:
++            events.append(f"FORBIDDEN {name}")
++            raise _CalledError(name)
++
++        return fail
++
++    def watching(name: str, original: Any) -> Any:
++        def call(*args: Any, **kwargs: Any) -> Any:
++            events.append(name)
++            return original(*args, **kwargs)
++
++        return call
++
++    def blob_store(path: Path) -> object:
++        events.append("BlobStore")
++        world.store_at.append(path)
++        return object()
++
++    def fake_embedder() -> FakeEmbedder:
++        events.append("FakeEmbedder")
++        made = FakeEmbedder()
++        world.embedders.append(made)
++        return made
++
++    def prepare(_db: Any, _store: Any, _subjects: Any, *, embedder: object = None) -> int:
++        events.append("prepare")
++        world.prepared_with.append(embedder)
++        return 1
++
++    def evaluate(
++        _db: Any, _subjects: Any, _golden: Any, *, methods: object, embedder: object = None
++    ) -> str:
++        events.append("evaluate")
++        world.evaluated_with.append((methods, embedder))
++        return "report"
++
++    patch = monkeypatch.setattr
++    patch(cli, "require_confirmation", watching("require_confirmation", require_confirmation))
++    patch(
++        cli, "require_scratch_storage", watching("require_scratch_storage", require_scratch_storage)
++    )
++    patch(golden_eval, "read_golden_file", noting("read_golden_file", SimpleNamespace(name="g")))
++    patch(cli, "parameters_of_dataset", noting("parameters_of_dataset", object()))
++    patch(
++        cli, "_open_database", noting("_open_database", SimpleNamespace(close=noting("db.close")))
++    )
++    patch(cli, "BlobStore", blob_store)
++    made = SimpleNamespace(batch=SimpleNamespace(id=uuid4()))
++    patch(batch_service, "generate_batch", noting("generate_batch", made))
++    patch(cli, "_subjects_of", noting("_subjects_of", [uuid4()]))
++    patch(cli, "FakeEmbedder", fake_embedder)
++    patch(preparation, "prepare", prepare)
++    patch(retrieval_eval, "evaluate", evaluate)
++    patch(retrieval_eval, "format_report", lambda _report: ["the report"])
++    # Nothing that follows may be reached: the recorders above stand in for all of it.
++    patch(psycopg.Connection, "connect", classmethod(forbidden("psycopg connect")))
++    patch(cli, "Database", forbidden("Database"))
++    patch(worker_service, "run_next", forbidden("run_next"))
++    patch(worker_service, "run_forever", forbidden("run_forever"))
++    patch(embed_stage, "start_embed", forbidden("embed_stage.start_embed"))
++    patch(embed_stage, "make_stage", forbidden("embed_stage.make_stage"))
++    patch(Path, "mkdir", forbidden("Path.mkdir"))
++    patch(os, "makedirs", forbidden("os.makedirs"))
++    patch(os, "mkdir", forbidden("os.mkdir"))
++    patch(tempfile, "mkdtemp", forbidden("tempfile.mkdtemp"))
++    patch(cli, "configure_logging", lambda *_args, **_kwargs: None)
++    return world
++
++
++@pytest.mark.parametrize(
++    ("args", "methods", "embeds"),
++    [
++        ([], ("keyword",), False),
++        (["--methods", "keyword"], ("keyword",), False),
++        (["--methods", "semantic"], ("semantic",), True),
++        (["--methods", "hybrid"], ("hybrid",), True),
++        (["--methods", "hybrid,keyword,semantic"], ("keyword", "semantic", "hybrid"), True),
++    ],
++)
++def test_the_path_the_guard_lets_through_embeds_with_the_fake_embedder_and_only_when_asked(
++    monkeypatch: pytest.MonkeyPatch,
++    tmp_path: Path,
++    os_temp: Path,
++    recorded: _Recorded,
++    args: list[str],
++    methods: tuple[str, ...],
++    embeds: bool,
++) -> None:
++    monkeypatch.setenv("MEDATLAS_DATABASE_URL", URL)
++    monkeypatch.setenv(CONFIRM_VARIABLE, EVAL_DB)
++    monkeypatch.setenv(STORAGE_VARIABLE, str(os_temp / "storage"))
++    golden = ["--golden-file", str(tmp_path / "golden.json")]
++    assert cli.main(["eval", "retrieval", *golden, *args]) == 0
++    expected = [
++        "require_confirmation",  # the guard, before anything else
++        "require_scratch_storage",
++        "read_golden_file",
++        "parameters_of_dataset",
++        "_open_database",
++        "BlobStore",
++        "generate_batch",
++        "_subjects_of",
++        *(["FakeEmbedder"] if embeds else []),  # made after the database and the store are open
++        "prepare",
++        "evaluate",
++        "db.close",
++    ]
++    assert recorded.events == expected
++    assert recorded.store_at == [(os_temp / "storage").resolve()]  # where the guard resolved
++    if embeds:
++        (made,) = recorded.embedders
++        assert type(made) is FakeEmbedder  # the fake one, not a subclass and not another
++        assert made.test_only is True
++        assert recorded.prepared_with == [made]
++        assert recorded.evaluated_with == [(methods, made)]
++    else:
++        assert recorded.embedders == []
++        assert recorded.prepared_with == [None]  # keyword search alone embeds nothing
++        assert recorded.evaluated_with == [(methods, None)]
++
++
++def test_the_command_names_no_embedder_but_the_fake_one() -> None:
++    """No real model, provider, or embedding service can be reached from the command's own body."""
++    tree = ast.parse(inspect.getsource(cli._eval_retrieval))
++    named = {
++        node.id
++        for node in ast.walk(tree)
++        if isinstance(node, ast.Name) and node.id.endswith(("Embedder", "Embedding", "Provider"))
++    }
++    assert named == {"FakeEmbedder"}
++
++
++def test_the_help_of_the_command_and_of_its_methods_flag_says_that_embedding_is_opt_in(
++    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
++) -> None:
++    monkeypatch.setenv("COLUMNS", "10000")  # no line is broken, so no hyphenated word is cut
++    with pytest.raises(SystemExit) as listed:
++        cli.main(["eval", "--help"])
++    assert listed.value.code == 0
++    listing = " ".join(capsys.readouterr().out.split())
++    for needed in ("keyword search by default", "fake, test-only embedder", "--methods"):
++        assert needed in listing, needed
++    with pytest.raises(SystemExit) as flag:
++        cli.main(["eval", "retrieval", "--help"])
++    assert flag.value.code == 0
++    text = " ".join(capsys.readouterr().out.split())
++    for needed in (
++        "--methods",
++        "default: keyword",
++        "embeds nothing",
++        "embed stage",
++        "words form only",
++        "nothing falls back to keyword search",
++    ):
++        assert needed in text, needed
++
++
++@pytest.mark.parametrize("path", ["README.md", "Makefile", ".env.example", "docs/EVALUATION.md"])
++def test_the_places_that_describe_the_command_say_what_it_does_now(path: str) -> None:
++    """Keyword-only is the default, `--methods` turns embedding on, and the embedder is the fake
++    one; no place still says that the command never embeds or stops at chunking."""
++    text = " ".join((REPO / path).read_text(encoding="utf-8").split())
++    for needed in ("--methods", "test-only embedder"):
++        assert needed in text, (path, needed)
++    for stale in (
++        "it does not embed the documents",
++        "reaches only the `parse` and `chunk` stages",
++        "still measures keyword search only",
++    ):
++        assert stale not in text, (path, stale)
+diff --git a/docs/EVALUATION.md b/docs/EVALUATION.md
+--- a/docs/EVALUATION.md
++++ b/docs/EVALUATION.md
+@@ -402,11 +402,11 @@
+ 
+ ## Retrieval baseline (M11)
+ 
+-`python -m medatlas eval retrieval --golden-file <file>` (`make eval-retrieval` runs both committed datasets) measures **keyword search** ([ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24) on **queries made from an
++`python -m medatlas eval retrieval --golden-file <file>` (`make eval-retrieval` runs both committed datasets) measures **keyword search** by default ([ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24) on **queries made from an
+ answer key**. M10 made answer keys and no labelled queries, so the queries are derived from the keys (the owner's decision of 2026-10-24, recorded as a refinement in the roadmap's change log): for every statement the key lists
+ (a condition's text, an observation's name, a medication's substance, a procedure's or an event's text), the words the key gives it are a query, asked twice, as a **phrase** (`"chest pain"`) and as the **same words unquoted**.
+ The places that should be found are the documents and segments where the key lists a statement with those same words (after the same normalisation the fact store uses); a passage counts there when it overlaps one of the key's
+-quotes. The command makes the dataset's batch of evaluation subjects in the database if it is not there (idempotent, like `synthetic generate`), parses and chunks its documents in process, runs every query through the real
++quotes. The command makes the dataset's batch of evaluation subjects in the database if it is not there (idempotent, like `synthetic generate`), parses and chunks its documents in process (and, only when `--methods` names `semantic` or `hybrid`, which it never does by default, embeds them with the fake, test-only embedder), runs every query through the real
+ search over the real index across the batch's subjects (an internal function that takes a set of subjects; the API searches one), and prints, for each mode and each kind of statement, **recall@1, @5, and @10** (the places found in
+ the first *k* passages divided by the lesser of *k* and the number of places), **MRR** (1 over the rank of the first relevant passage, 0 for none), and the number of queries that found nothing. It calls no model and needs a migrated
+ database (a scratch one, like the other evaluations that make data).
+@@ -426,9 +426,9 @@
+ abbreviations are in the key as written, so a query for "HTN" finds "HTN"), it measures **no model**, and it says **nothing about real clinical records**. The documents are English, template-based, and short. M12's semantic and hybrid
+ retrieval are to be compared with this baseline (ADR-0025, D13). A pinned test fails if the numbers change, so a change to the chunker, the configuration, or the ranking shows up as a changed baseline.
+ 
+-**Status of that comparison (M12, after S5).** Semantic and hybrid search are implemented, and **no comparison has been run**: `eval retrieval` still measures keyword search only, it does not embed the documents, and no query set for the comparison exists or has been reviewed. When the comparison is run, these 41 and 55 queries can be asked of the two new modes **in their words forms only**: the phrase forms are wrapped in double quotes, which those modes refuse, and `tests/unit/test_control_queries_operator_rule.py` pins that every words form passes and every phrase form is refused. The phrase-mode result above therefore stays a keyword-only result. Every number of the comparison will have a chance baseline beside it, which is not yet specified (planning record `docs/reviews/M12-decisions.md`, section 6.34). **What counts as relevant (ADR-0025, fifth addendum of 2026-11-03):** the answer key is the primary label for the primary metrics; a literal mention of a concept in a place the key does not list for it does not make the place relevant, and is reported as independent secondary evidence, with every disagreement between the key and the mentions (the probe T7 counts them) stated; the breakdowns by polarity and experiencer are kept, read only from the key's own `polarity` and `experiencer` fields and never inferred from a mention. A result is said to *beat* another only under the Owner's full rule (EV-03), and every class and metric also states whether it is `above`, `inside`, or `below` its chance band; a class of three to five queries has a wide and unstable band, and that is stated and not averaged away (planning record, section 6.36).
+-
+-**The command writes, so it asks first (M12, ADR-0025 D14).** `eval retrieval` makes the dataset's batch of subjects and documents in the database `MEDATLAS_DATABASE_URL` names and writes their blobs, and it now refuses, before it reads, opens, creates, or writes anything, unless all of these hold (the Owner's rules OQ-1 to OQ-3, planning record section 6.36): the database is in the `medatlas_eval_` namespace (its name is `medatlas_eval_` and at least one more lower-case letter, digit, or underscore, 63 characters at most; the name is the one `libpq` reads from the URL, so `?dbname=` and percent-encoding count); `MEDATLAS_CONFIRM_WRITE_TO_DATABASE` equals that name exactly (a prefix match alone is not an authorisation); and `MEDATLAS_STORAGE_DIR` is set to an absolute path that, with symbolic links and `..` resolved, lies inside the operating system's temporary directory and is not that directory itself (there is no fallback to `.local/storage`, `~` is not expanded, and nothing is created by the check). `medatlas`, `medatlas_m11_run`, `postgres`, `template0`, and `template1` are **always** refused, even with the right confirmation. Give the variables for one command and not in `.env`: `MEDATLAS_CONFIRM_WRITE_TO_DATABASE=<name> MEDATLAS_STORAGE_DIR=$(mktemp -d) make eval-retrieval`. The guard covers `eval retrieval` only (OQ-4): the other `eval` commands, `seed`, `migrate`, and the worker are unchanged, and a pure test pins that `eval retrieval` reaches only the `parse` and `chunk` stages of the worker loop.
++**Status of that comparison (M12, S6).** Semantic and hybrid search are implemented, and **no comparison has been run**: by default `eval retrieval` measures keyword search only and embeds nothing; `--methods semantic` or `--methods hybrid` (never a default) explicitly turns on the guarded `embed` stage, with the fake, test-only embedder and no other, and asks those methods too, in the words form only and without ever falling back to keyword search (this describes the command once the S6 proposal of planning record 6.37 is applied; until then it is keyword-only and has no `--methods`); and no query set for the comparison exists or has been reviewed. When the comparison is run, these 41 and 55 queries can be asked of the two new modes **in their words forms only**: the phrase forms are wrapped in double quotes, which those modes refuse, and `tests/unit/test_control_queries_operator_rule.py` pins that every words form passes and every phrase form is refused. The phrase-mode result above therefore stays a keyword-only result. Every number of the comparison will have a chance baseline beside it, which is not yet specified (planning record `docs/reviews/M12-decisions.md`, section 6.34). **What counts as relevant (ADR-0025, fifth and sixth addenda of 2026-11-03):** the answer key is the primary label for the primary metrics. A literal mention of a concept is a count and nothing else: where the key and the mentions agree or differ (`both`, `key-only`, `mention-only`) is reported as descriptive counts, a mention alone makes no place relevant, and no metric is computed from mentions. The probe T7 produces those counts per concept and is a diagnostic only: its output is not a relevance label and not evidence that one method is better than another, and the figures D13 quotes from an earlier throwaway script (15 against 14, 9 against 8) are not reproducible and are not results. The breakdowns by polarity and experiencer are kept only where the key's own `polarity` and `experiencer` fields are read, and are never inferred from a mention; the retrieval evaluation's reading of the key (`KeyedItem`) does not carry them, so they are **unavailable** in the comparison until the Owner changes that. A result is said to *beat* another only under the Owner's full rule (EV-03), and every class and metric also states whether it is `above`, `inside`, or `below` its chance band; a class of three to five queries has a wide and unstable band, and that is stated and not averaged away (planning record, section 6.36). The coverage check before a semantic or hybrid run is read in a transaction of its own and each query reads its own snapshot (nothing writes between them, in the one process); ties between passages inside one database are decided by the keys of ADR-0024 D5 as amended, and across two databases built from the same data only a tie of every key before the last, which falls to the database-made chunk id, can come out the other way round.
++
++**The command writes, so it asks first (M12, ADR-0025 D14).** `eval retrieval` makes the dataset's batch of subjects and documents in the database `MEDATLAS_DATABASE_URL` names and writes their blobs (and, for `--methods semantic` or `hybrid`, `embed` runs and embeddings), and it now refuses, before it reads, opens, creates, or writes anything, unless all of these hold (the Owner's rules OQ-1 to OQ-3, planning record section 6.36): the database is in the `medatlas_eval_` namespace (its name is `medatlas_eval_` and at least one more lower-case letter, digit, or underscore, 63 characters at most; the name is the one `libpq` reads from the URL, so `?dbname=` and percent-encoding count); `MEDATLAS_CONFIRM_WRITE_TO_DATABASE` equals that name exactly (a prefix match alone is not an authorisation); and `MEDATLAS_STORAGE_DIR` is set to an absolute path that, with symbolic links and `..` resolved, lies inside the operating system's temporary directory and is not that directory itself (there is no fallback to `.local/storage`, `~` is not expanded, and nothing is created by the check). `medatlas`, `medatlas_m11_run`, `postgres`, `template0`, and `template1` are **always** refused, even with the right confirmation. Give the variables for one command and not in `.env`: `MEDATLAS_CONFIRM_WRITE_TO_DATABASE=<name> MEDATLAS_STORAGE_DIR=$(mktemp -d) make eval-retrieval`. The guard covers `eval retrieval` only (OQ-4): the other `eval` commands, `seed`, `migrate`, and the worker are unchanged, and pure tests pin what `eval retrieval` reaches once the guard has said yes: the `parse` and `chunk` stages of the worker loop, and the `embed` stage only when `--methods` names `semantic` or `hybrid`, with the fake, test-only embedder and no other (the Owner's decision of 2026-11-03, planning record 6.37). A rejected invocation reaches none of it: the tests replace the connection, the database, the blob store, the batch, `prepare`, the worker loop, `start_embed`, the embed stage, the embedder, and every directory-making call with functions that fail the test.
+ 
+ ## Reviewer feedback export (M6)
+ 
+diff --git a/docs/adr/0025-semantic-and-hybrid-retrieval.md b/docs/adr/0025-semantic-and-hybrid-retrieval.md
+--- a/docs/adr/0025-semantic-and-hybrid-retrieval.md
++++ b/docs/adr/0025-semantic-and-hybrid-retrieval.md
+@@ -1,6 +1,6 @@
+ # ADR-0025: Semantic and hybrid retrieval: embeddings, the `embed` stage, and fusion with keyword search
+ 
+-**Status:** **Accepted in part by the project owner on 2026-11-02** (the sections and exclusions are in the *Acceptance record* below; everything else is still **Proposed**, except the values and decisions that its addenda of 2026-11-02 list, the second of them after N-1 Gate 3: P-09, P-12a, P-13b, P-13e, P-13f accepted; P-14, P-16, P-17 decided; the placement of `coverage`, `embedder`, `test_only`, and `passages.total` in semantic mode decided; a third addendum of the same day settles four questions of S4 and records that S4 is implemented; a fourth addendum records the Owner's decisions D-01 to D-08 for S5: P-10 and P-11 accepted as implementation parameters, and the representation of the fused score, hybrid `passages.total`, `contributions`, the keyword half, the second positive-term check, an empty half, and marked words on hybrid hits decided; a fifth addendum of 2026-11-03 supersedes one sentence of D13 and O-3, the primary definition of relevance, with the answer key as the primary label and a literal mention as secondary evidence, and keeps the polarity and experiencer report; D13 stays not accepted). Written as Proposed on 2026-10-25 for M12. *Until 2026-11-02 nothing in this ADR was accepted. The sentences of this paragraph and of the sections below that say so, that say the ADR is Proposed, or that say M12 has not started, describe the position before that date; where they differ, the Acceptance record governs.* The next sentence is the original wording, kept: **Nothing in this ADR is accepted, and no part of it may be read as accepted.** It is a draft of the design that the project owner's decisions of 2026-10-25 describe, written so that its
++**Status:** **Accepted in part by the project owner on 2026-11-02** (the sections and exclusions are in the *Acceptance record* below; everything else is still **Proposed**, except the values and decisions that its addenda of 2026-11-02 list, the second of them after N-1 Gate 3: P-09, P-12a, P-13b, P-13e, P-13f accepted; P-14, P-16, P-17 decided; the placement of `coverage`, `embedder`, `test_only`, and `passages.total` in semantic mode decided; a third addendum of the same day settles four questions of S4 and records that S4 is implemented; a fourth addendum records the Owner's decisions D-01 to D-08 for S5: P-10 and P-11 accepted as implementation parameters, and the representation of the fused score, hybrid `passages.total`, `contributions`, the keyword half, the second positive-term check, an empty half, and marked words on hybrid hits decided; a fifth addendum of 2026-11-03 supersedes one sentence of D13 and O-3, the primary definition of relevance, with the answer key as the primary label, and keeps the polarity and experiencer report; a sixth addendum of the same day records that a literal mention is a descriptive count and not a relevance metric, that probe T7 is a diagnostic only, and the final rules of the write guard of D14; D13 stays not accepted). Written as Proposed on 2026-10-25 for M12. *Until 2026-11-02 nothing in this ADR was accepted. The sentences of this paragraph and of the sections below that say so, that say the ADR is Proposed, or that say M12 has not started, describe the position before that date; where they differ, the Acceptance record governs.* The next sentence is the original wording, kept: **Nothing in this ADR is accepted, and no part of it may be read as accepted.** It is a draft of the design that the project owner's decisions of 2026-10-25 describe, written so that its
+ inconsistencies show before any probe, measurement, or implementation. The planning record, with the history of every decision, is [`docs/reviews/M12-decisions.md`](../reviews/M12-decisions.md); this text uses its labels (`SD-n` a settled decision, `P-nn` a
+ parameter, `Dn` a decision of this ADR, `A-n` an ambiguity, `T-n` and `N-1` a probe or analysis, `Q-n` an open question, `C1` to `C5` the criteria of N-1, `G-*` a gate, and `DI`, `PP`, `SU`, and `[gate]` the statuses of the acceptance table).
+ 
+@@ -349,11 +349,19 @@
+ - **EV-04.** "Answer-key relevance is the primary label for primary metrics. Literal mention is independent secondary evidence. Report disagreements explicitly. A literal mention alone does not establish relevance."
+ - **Resolution of the conflict (2026-11-03).** "EV-04 supersedes O-3 and ADR-0025 D13 specifically regarding the primary relevance definition: answer-key relevance is the primary label for primary retrieval metrics; literal mention alone does not establish primary relevance; literal mention is independent secondary evidence; disagreements must be reported explicitly. However, retain polarity and experiencer breakdowns from O-3 wherever supported by explicit answer-key annotations or other approved annotations. Do not infer polarity or experiencer from literal mention alone."
+ 
+-*What this does to earlier statements.* The sentence of D13 "Every mention counts as relevant (O-3), with a secondary report stratified by polarity and experiencer" and the same wording in the paragraph after the *Parameters* table (O-3) are **superseded for the primary definition of relevance only**. What stays of them is the secondary report by polarity and experiencer, now read from the answer key and from no other source. D13's counts of key statements against literal mentions (UTI 15 against 14, T2DM 9 against 8) and the probe T7 keep their place as the secondary evidence that EV-04 names. The text of D13 and of the other sections was **not edited**; where it says that every mention counts, this addendum governs. **D13 as a whole stays not accepted** (see *Not accepted* in the Acceptance record), and so do the chance baseline and the band of D13: EV-01 to EV-03 and the Owner's later answers about them are recorded in the planning record (6.34, 6.36) and in the specification draft, not in this ADR.
++*What this does to earlier statements.* The sentence of D13 "Every mention counts as relevant (O-3), with a secondary report stratified by polarity and experiencer" and the same wording in the paragraph after the *Parameters* table (O-3) are **superseded for the primary definition of relevance only**. What stays of them is the secondary report by polarity and experiencer, now read from the answer key and from no other source. D13's counts of key statements against literal mentions (UTI 15 against 14, T2DM 9 against 8) are historical and are dealt with by the sixth addendum below. The text of D13 and of the other sections was **not edited**; where it says that every mention counts, this addendum governs. **D13 as a whole stays not accepted** (see *Not accepted* in the Acceptance record), and so do the chance baseline and the band of D13: EV-01 to EV-03 and the Owner's later answers about them are recorded in the planning record (6.34, 6.36) and in the specification draft, not in this ADR.
+ 
+ *Readings recorded by the assistant for the Owner to correct; they decide nothing.* (1) "Explicit answer-key annotations" is read as the `polarity` (`affirmed`, `negated`) and `experiencer` (`subject`, `family_member`, `other`) that each expected item of an answer key carries (`extraction/type/golden.py`); no other source gives either value, and no annotation other than the key's has been approved. The key's schema requires both for a condition; for an observation, a medication, a procedure, and an event an omitted field takes the value `affirmed` or `subject`, and whether such a default counts as explicit is not decided (planning record 6.36, Q-8). (2) A stratum is the set of key statements with one polarity or one experiencer, and the relevant places of a stratum are the places of those statements; a place with statements of two values is in both strata. A stratum has its own number of relevant passages and its own chance baseline and band. (3) The strata are secondary: they do not enter the primary metrics, and a literal mention, which carries no polarity or experiencer, has no stratum. (4) Modality and certainty, which the key also carries, are not named by the Owner and are not added. (5) The key's own check of a quote is a substring check, so a key can list a statement for a quote whose only word is a longer or different word (the T7 edge case); such a place is relevant under EV-04 because the key says so, and it is reported as a key-only place.
+ 
+-*What follows, without being new decisions.* The comparison reports the primary metrics from the key; the mention-only and key-only places by count (T7 gives them per concept); and any secondary metric that treats a literal mention as relevant only if the Owner approves one (not approved on 2026-11-03), always labelled secondary. Code that stratifies by polarity and experiencer needs the key's two fields, which `KeyedItem` does not carry today (planning record 6.36, AR-3); nothing was changed now. **No authorisation of any kind is given by this addendum:** no query set is frozen, no evaluation is run, and no database operation is allowed. Planning record: sheet section 6.36.
++*What follows, without being new decisions.* The comparison reports the primary metrics from the key, and the mention-only and key-only places by count (probe T7 counts them per concept); no metric is computed from a literal mention (sixth addendum). Code that stratifies by polarity and experiencer needs the key's two fields, which `KeyedItem` does not carry today (planning record 6.36, AR-3); nothing was changed now, and until it is the strata are unavailable (sixth addendum). **No authorisation of any kind is given by this addendum:** no query set is frozen, no evaluation is run, and no database operation is allowed. Planning record: sheet section 6.36.
++
++**Addendum (2026-11-03, the Owner's third review of S6: literal mention, probe T7, and the write guard).** This addendum is narrow. It records the Owner's decisions of 2026-11-03 on two points and edits no earlier text: D13, D14, O-3, EV-04, S-1, and the fifth addendum stand as written, and where they differ from what follows, this addendum governs. Planning record: sheet section 6.37.
++
++*A. A literal mention is a count, and probe T7 is a diagnostic (the Owner's decisions).* (1) A literal mention is **count-only and descriptive**. The comparison may report, per concept and per query, how many places have a key statement and a mention (`both`), a key statement and no mention (`key-only`), and a mention and no key statement (`mention-only`). A literal mention is **not primary relevance, not secondary relevance, and not a relevance metric**: no recall, MRR, no-hit count, baseline, band, or "beats" cell is computed from it, and none is reserved as a later option. Where the quoted words of EV-04 and S-1 above call a literal mention "independent secondary evidence", they are read this way: the evidence is the descriptive count of the disagreements, and nothing that makes a passage relevant. (2) Probe T7 is a **diagnostic only**. Its output is not a relevance label, and it is not evidence that one retrieval method is better than another. (3) D13's numerical examples (UTI 15 key statements against 14 literal mentions, T2DM 9 against 8) came from a throwaway script and are **not reproducible** from the repository (D13 says so); they are historical and must not be presented as current validated results. (4) The polarity and experiencer breakdowns of O-3 remain permissible **only where explicit annotations exist in the key**; polarity, experiencer, and relevance are never inferred from a literal mention. The key's schema has the two fields, but the retrieval evaluation reads the key through `KeyedItem`, which carries neither and which the Owner has not asked to change; until it does, the comparison reports the strata as unavailable. That is a documented limitation, and it does not block the retrieval methods.
++
++*B. The write guard of D14 (the Owner's rules OQ-1 to OQ-4 of 2026-11-03, and the stages of `eval retrieval`).* D14 (accepted as design intent) says that a command refuses to run on a database named `medatlas` "unless an explicit override is set", and that every command M12 adds or extends and that writes is guarded. The Owner's later rules narrow both sentences, and the guard is built to the rules. (1) **`medatlas`, `medatlas_m11_run`, `postgres`, `template0`, and `template1` are always refused, and no confirmation or other setting overrides that:** the guard has no override. `MEDATLAS_CONFIRM_WRITE_TO_DATABASE` confirms a database in the evaluation namespace; it opens no other. Whether the name of that variable is accepted (D14 lists it as a `[gate]`, Proposed) is not decided by this addendum. (2) Only a database whose name, as libpq reads it from the URL, is a lower-case identifier (`[a-z][a-z0-9_]{0,62}`) that begins with `medatlas_eval_` and has at least one more character is eligible, and the confirmation must equal that name exactly: nothing is trimmed, no case is folded, and a prefix is not an authorisation. An empty, unreadable, or NUL-containing URL, or one that names no database, is refused. `MEDATLAS_STORAGE_DIR` is mandatory and must resolve, with symbolic links followed, to a place inside the operating system's temporary directory; there is no fallback to `.local/storage`. All of this is checked before any connection, directory, or file. (3) The guard covers **`eval retrieval` only** (OQ-4), which limits D14's "every command that M12 adds or extends and that writes"; no other command is guarded or changed. (4) `eval retrieval` runs the `parse` and `chunk` stages and, **only when `--methods` names `semantic` or `hybrid`, the `embed` stage**, with the fake, test-only embedder and no other: no provider, model, network, or external embedding service. Keyword search alone is the default and embeds nothing. Embedding happens only after the guard has passed and never inside a transaction (ADR-0014 amendment), and nothing falls back from semantic or hybrid search to keyword search. Item (4) is the Owner's decision on the proposal of planning record 6.36 (AR-3, S-6); the code is proposed and is not in the repository.
++
++*What follows, without being new decisions.* The proposal (planning record 6.37) changes no closed S4 or S5 module. **No authorisation of any kind is given by this addendum:** no query set is frozen, no evaluation is run, no database operation is allowed, and the proposed code is not applied.
+ 
+ ## Open items and gates
+ **Unresolved parameters and mechanisms:** P-15 (a scan limit, or a recorded decision that none is justified; waits for T5 and the owner's budget statement); P-18 (the SQL expressions of the array rules; T1 and T8); P-19 (the technique to re-create `parent_stage`; T2); E-1 (identifier collisions across providers). *(P-14, P-16, and P-17 were decided on 2026-11-02: see the second Addendum.)* **M12 closure item, kept visible (C-4, 2026-11-02):** D6 requires T1 to T4 recorded before T5 and T5 before P-15, and M12 cannot be declared complete without P-15 or a recorded decision that no additional limit is justified (Q2, Option 2). T1, T2, and T3 are recorded (planning record 6.24); **T4 has not been run and has never been authorised**, so T5, P-15, and completion are open. This chain does not block S5 documentation or S5 implementation.
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -35,7 +35,7 @@
+ | [0022](0022-provenance-explorer-and-integrity-checks.md) | The provenance explorer and the integrity checks | **Accepted (2026-10-23)**; written as Proposed on 2026-10-22 in M9. The owner approved the plan's decisions D1 to D5 on 2026-10-22 (not an acceptance) and accepted the ADR as a whole on 2026-10-23, after M9's final review and its documentation corrections: D5 hardening is deferred and gaps A to D are accepted as residual risks on the conditions in the ADR's *Amendments*. It does not say the database enforces them, and it does not close M9 |
+ | [0023](0023-synthetic-data-generator-and-evaluation-subjects.md) | The synthetic data generator, its answer key, and evaluation subjects | **Accepted (2026-10-23)**; written as Proposed the same day in M10. The owner answered the plan's three open questions (D1: the answer key is a versioned file, not a table; D2: evaluation subjects are kept out of four lists by default and their documents are never added to, moved, or given a new version; D3: volume is measured and reported, nothing changed) and, after the ADR was checked against the implementation, accepted it as a whole: D4 to D8 (the generator, the bounded trigger, `KeyOracle`, what `eval` scores, migration 0018) are covered. The review queue's linear cost and the timeline's cap of 500 are deferred. It does not say that a model reads these documents well, that CI has passed, or that 0018 is applied to the development database, and it changes no accepted ADR |
+ | [0024](0024-keyword-search-and-text-chunks.md) | Keyword search, text chunks, and the retrieval baseline | **Accepted (2026-10-24)**; written as Proposed the same day in M11. The owner answered the plan's five questions (PostgreSQL's built-in full-text search with the `simple` configuration; one named subject, with evaluation subjects searchable when named and no `purpose` parameter; the current revision's typed words of a fact; `GET /subjects/{id}/search`; a retrieval baseline made from the M10 answer keys), which authorised the work, and then accepted the ADR as a whole (D1 to D7, D3, D5, and D7 having been decided while building) with its documented limitations: ASCII-only case folding under the current locale, no Thai word segmentation, punctuation-dependent tokens, and passage links that open the latest parse without a parse-run identifier. It does not say that CI has passed, that migrations 0015 to 0019 are applied to the development database (it authorises no database operation), or that M11 is closed, and it changes no accepted ADR |
+-| [0025](0025-semantic-and-hybrid-retrieval.md) | Semantic and hybrid retrieval: embeddings, the `embed` stage, and fusion with keyword search | **Accepted in part (2026-11-02)**; written as Proposed on 2026-10-25 in M12. The owner accepted, as design intent, D1, D2 (with CD-1 to CD-5), D3 (except the sentence that a changed component version returns the existing run), D5, D6, D8, D10, D11, D12, and D14, and the parts of D7 and D9 not listed next. **Not accepted:** D4 (`SU`); D13 as a whole; in D7 the representation of the exact fused score; in D9 the placement of the P-12b fields, `passages.total` in hybrid mode, and the keyword half of hybrid. **Every parameter (P-ID), every gate item, P-14 to P-19, and E-1 remain Proposed or unresolved, except the values that the addenda list**; P-01 to P-06 may be built as adopted for drafting. It authorises no database operation, probe, N-1 run, evaluation, migration, commit, push, or change of infrastructure, and it changes no accepted ADR. **Addendum 2026-11-02:** P-07, P-13a, P-21a, P-21b (with A-7 = B1; the exclusion in D3 is lifted), and P-20 A were accepted later the same day. **Second addendum 2026-11-02 (after N-1 Gate 3):** P-09, P-12a, P-13b, P-13e, and P-13f were accepted; P-14 (`math.hypot` finite and in [1e-100, 1e100], at write and at read), P-16 (a fixed batch size defined in the implementation), and P-17 (M2) were decided; the placement of `coverage`, `embedder`, `test_only`, and semantic `passages.total` was decided; P-13d is not created; D4 as a section stays `SU`. **Later addenda 2026-11-02:** the S4 answers, and the S5 decisions D-01 to D-08 (P-10 and P-11 accepted as implementation parameters, not API parameters; the fused score, hybrid `passages.total`, `contributions`, the keyword half, the second positive-term check, an empty half, and marked words on hybrid hits decided; the items of D7 and D9 listed above as not accepted are, to that extent, decided). **Fifth addendum 2026-11-03:** the primary definition of relevance in D13 and O-3 is superseded by the Owner's EV-04 (the answer key is primary, a literal mention is secondary evidence), and the polarity and experiencer report stays, read from the key only; D13 stays not accepted. The record is in the ADR's *Acceptance record* |
++| [0025](0025-semantic-and-hybrid-retrieval.md) | Semantic and hybrid retrieval: embeddings, the `embed` stage, and fusion with keyword search | **Accepted in part (2026-11-02)**; written as Proposed on 2026-10-25 in M12. The owner accepted, as design intent, D1, D2 (with CD-1 to CD-5), D3 (except the sentence that a changed component version returns the existing run), D5, D6, D8, D10, D11, D12, and D14, and the parts of D7 and D9 not listed next. **Not accepted:** D4 (`SU`); D13 as a whole; in D7 the representation of the exact fused score; in D9 the placement of the P-12b fields, `passages.total` in hybrid mode, and the keyword half of hybrid. **Every parameter (P-ID), every gate item, P-14 to P-19, and E-1 remain Proposed or unresolved, except the values that the addenda list**; P-01 to P-06 may be built as adopted for drafting. It authorises no database operation, probe, N-1 run, evaluation, migration, commit, push, or change of infrastructure, and it changes no accepted ADR. **Addendum 2026-11-02:** P-07, P-13a, P-21a, P-21b (with A-7 = B1; the exclusion in D3 is lifted), and P-20 A were accepted later the same day. **Second addendum 2026-11-02 (after N-1 Gate 3):** P-09, P-12a, P-13b, P-13e, and P-13f were accepted; P-14 (`math.hypot` finite and in [1e-100, 1e100], at write and at read), P-16 (a fixed batch size defined in the implementation), and P-17 (M2) were decided; the placement of `coverage`, `embedder`, `test_only`, and semantic `passages.total` was decided; P-13d is not created; D4 as a section stays `SU`. **Later addenda 2026-11-02:** the S4 answers, and the S5 decisions D-01 to D-08 (P-10 and P-11 accepted as implementation parameters, not API parameters; the fused score, hybrid `passages.total`, `contributions`, the keyword half, the second positive-term check, an empty half, and marked words on hybrid hits decided; the items of D7 and D9 listed above as not accepted are, to that extent, decided). **Fifth addendum 2026-11-03:** the primary definition of relevance in D13 and O-3 is superseded by the Owner's EV-04 (the answer key is primary), and the polarity and experiencer report stays, read from the key only; D13 stays not accepted. **Sixth addendum 2026-11-03:** a literal mention is a descriptive count and not a relevance metric, probe T7 is a diagnostic only, and the final rules of the write guard and the stages of `eval retrieval` are recorded (D14 is not edited). The record is in the ADR's *Acceptance record* |
+ 
+ ADR-0006 to ADR-0011 are the technology decisions made in M1. They were written as `Proposed` and
+ accepted by the project owner on 2026-10-03, after being checked against the implemented foundation
+@@ -159,4 +159,4 @@
+ 
+ **Update 2026-11-02 (S5 decisions).** The owner accepted all eight S5 recommendations (planning record 6.30). ADR-0025 gained a fourth addendum: P-10 (RRF constant 60) and P-11 (list depth 100 per method) are accepted as implementation parameters, not API parameters, changed only by a dated ADR amendment and frozen before the S6 evaluation, which removes the contradiction between accepted D7 and SD-18; a hybrid fused score is the exact fraction converted to the nearest double without rounding; hybrid `passages.total` counts distinct passages placed within depth; hybrid hits carry `contributions` with each method's own rank and score; the keyword half is `passage_search_repo.search` extended with two columns; the positive-term check runs again at the start of the hybrid consistent read; an empty half does not change the mode; and only keyword-placed hybrid hits carry highlights. S5 is **not** started. The chain T4, T5, P-15 remains an open M12 closure item. No decision of an earlier ADR changed, and ADR-0014 needed no change.
+ 
+-**Update 2026-11-03 (S6 review).** The Owner resolved the conflict between EV-04 and O-3/ADR-0025 D13 (planning record 6.36, S-1): the answer key is the primary label for the primary retrieval metrics, a literal mention alone does not establish relevance and is independent secondary evidence, disagreements are reported, and the polarity and experiencer breakdowns of O-3 are kept wherever the answer key (or another approved annotation) supports them, never inferred from a mention. ADR-0025 gained a fifth addendum that says only this; D13 as a whole, its chance baseline and band, and the query set stay not accepted. The same instruction made the write guard of `eval retrieval` stricter than D14's wording ("unless an explicit override is set"): see the planning record (6.36, S-5), where it is surfaced and not recorded as an amendment of D14. No decision of an earlier ADR changed.
++**Update 2026-11-03 (S6 review).** The Owner resolved the conflict between EV-04 and O-3/ADR-0025 D13 (planning record 6.36, S-1): the answer key is the primary label for the primary retrieval metrics, a literal mention alone does not establish relevance, disagreements are reported, and the polarity and experiencer breakdowns of O-3 are kept wherever the answer key (or another approved annotation) supports them, never inferred from a mention. ADR-0025 gained a fifth addendum that says only this; D13 as a whole, its chance baseline and band, and the query set stay not accepted. The same instruction made the write guard of `eval retrieval` stricter than D14's wording ("unless an explicit override is set"): see the planning record (6.36, S-5), where it was surfaced. The Owner's third review (2026-11-03, planning record 6.37) settled it: the denied names have no override, and the ADR's sixth addendum records that, and that a literal mention is a count only and probe T7 a diagnostic only. D14's text is not edited. No decision of an earlier ADR changed.
+diff --git a/docs/reviews/M12-decisions.md b/docs/reviews/M12-decisions.md
+--- a/docs/reviews/M12-decisions.md
++++ b/docs/reviews/M12-decisions.md
+@@ -1392,13 +1392,60 @@
+ 
+ **Not done.** A database, the cluster, a migration, a model, the network, N-1, T4 to T6, T7 outside the two named datasets, the freeze of anything, G-EVAL, any evaluation, the AR-3 code in the repository, S7, M13; no stage, commit, push, merge, rebase, reset, stash, or clean.
+ 
++### 6.37 S6, the Owner's third review: literal mention and T7 settled, D14 and the stages of `eval retrieval` settled, AR-3 Option A revised as one consolidated diff (2026-11-03)
++
++**What was asked.** The instruction "MedAtlas M12 S6 — Consolidated Revision Pass (Option A)": record the Owner's decisions in the documents; make D14 and OQ-1 consistent; revise the AR-3 proposal and the O-5 guard so that `eval retrieval` may run `parse`, `chunk`, and `embed` with `FakeEmbedder` only; close the review gaps of 6.36; make the documentation say the same; and **prepare and propose, not apply**. No test was to be run, no cache made, and no database, model, or network touched.
++
++**The Owner's decisions (2026-11-03), recorded as given.**
++
++| ID | Decision | Where the proposal applies it |
++|---|---|---|
++| R-1 | T7 is diagnostic only. | ADR-0025 sixth addendum A(2); specification sections 3, 9, and Q-7; `EVALUATION.md` |
++| R-2 | A literal mention is count-only. No relevance metric may be derived from it. This closes Q-3 and replaces "only if the Owner approves one" in the fifth addendum. | ADR-0025 sixth addendum A(1) and the fifth addendum; specification; the query draft's description; `EVALUATION.md`; ADR index |
++| R-3 | AR-3 Option A is approved in principle, for review. | `docs/reviews/M12-S6-AR3-option-a-proposed-v2.diff` |
++| R-4 | `eval retrieval` may run `parse`, `chunk`, and `embed`, provided embedding uses `FakeEmbedder` only and every safeguard stays fail-closed. This settles S-6. | ADR sixth addendum B(4); code, tests, and documents of the diff |
++| R-5 | This is preparation and review: not authority to apply the diff, or for any database, evaluation, or Git operation. | nothing is applied |
++| R-6 | The five names are always refused and no confirmation overrides that; only `medatlas_eval_` plus at least one character is eligible; the confirmation is exact; empty, malformed, NUL-containing, or unparseable information is refused; the guard stays on `eval retrieval`. This settles S-5. | ADR sixth addendum B(1) to B(3); the guard's code is unchanged |
++
++**D14 and OQ-1: what the repository says.** D14's accepted wording is in the ADR (section D14, accepted as design intent in the Acceptance record of 2026-11-02): every command that M12 adds or extends and that writes "refuses to run on a database named `medatlas` unless an explicit override is set", the override's proposed name is `MEDATLAS_CONFIRM_WRITE_TO_DATABASE` (a `[gate]`, Proposed), and its value must equal the name of the database. The wording is not ambiguous. It conflicts with OQ-1 (no override for five names) and with OQ-4 (one command only), and the Owner's list in this pass decides for OQ-1 and OQ-4. The ADR's sixth addendum records that, in part B, and **edits no D14 text**. What no one has decided: whether the *name* of the variable is accepted (the `[gate]` stays). The guard (`platform/write_guard.py`) already does every item of the Owner's list, and its pure tests already cover each: no URL, an unreadable URL, a NUL in the text, a URL that names no database, a name that is not a lower-case identifier of 63 characters or fewer, each of the five names with every kind of confirmation, a name outside the namespace, a name that is only the namespace, a prefix as a confirmation, a confirmation with a space or another case, and the storage rules. **The proposal changes no logic of the guard**; it adds a docstring that says there is no override, and tests (a NUL written as an escape in four places, which libpq itself refuses; and every rejected invocation run once for each value of `--methods`).
++
++**The guard's call sequence with the `embed` stage (code proposed, not applied).** `main` parses the arguments (`--methods` is converted by a pure function; a wrong value is an argparse error, with no side effect) and reads the settings. In `_eval_retrieval`: (1) `require_confirmation`; (2) `require_scratch_storage`; (3) read the golden file; (4) `parameters_of_dataset`; (5) `_open_database`; (6) `BlobStore` on the path the guard returned; (7) `generate_batch`; (8) `_subjects_of`; (9) `FakeEmbedder()`, **only if** a method other than `keyword` was asked; (10) `prepare`, which parses and chunks, and, only if given the embedder, queues and runs `embed`; (11) `evaluate`. Items 3 to 11 follow items 1 and 2 in the source and in a test that records the order; nothing is connected, opened, created, queued, or embedded before them.
++
++**The second drain loop and older queued runs (kept as it is).** `worker_service.run_next` claims the oldest queued run of **any** stage and subject (`run_repo.claim_next` orders by `queued_at`), and a run whose stage has no handler in the caller's map is marked failed `component_unavailable`, not retryable. With an embedder `prepare` drains the queue twice: first with `parse` and `chunk`, then, once the `embed` runs are queued, with `embed` added. In a database made for this evaluation nothing older than the batch is queued. If something older is: an older `embed` run (say, from an interrupted earlier command) is failed by the first drain, because the handler is not there yet, and `start_embed` queues a new one (a failed run does not count); an older run of another stage with no handler is failed in either drain, as it was before `embed` was added. So the effect is extra *failed* rows in an evaluation database that was not fresh, never a run of an unexpected stage. The worker's behaviour is not changed; the explanation is in the docstring of `preparation.py`. (Adding the `embed` handler to the first map would avoid the failed embed run; it is not proposed, because the Owner asked to keep the worker's behaviour.)
++
++**The gaps of 6.36, closed in the diff (pure code and tests; none run).**
++- *Whole-statement SQL parity.* The scan and the coverage of the multi-subject repository are compared with the one-subject statements as whole texts (white space ignored) after the subject test is put back to one id; the SELECT lists, the joins, and the filters are therefore compared, not only the scope fragments.
++- *One population.* A pure test checks that the scan and the coverage share the scope fragment, the filter fragment, and the embedding joins; and `evaluate` now reads the passage count first and refuses the run unless the passages embedded by the model are exactly the passages the report counts (the scan reads each version's latest chunk run; the count reads every chunk; if a version was chunked twice they differ, and the run stops instead of asking the methods about a population the report does not describe).
++- *Snapshots.* Stated in the docstrings of `coverage_of`, `_require_complete_embeddings`, and `multi_subject_search`, and in `EVALUATION.md`: the coverage is read in a transaction of its own, before the queries, and each query reads its own snapshot; nothing writes between them in the one process, and nothing in the code enforces that.
++- *Order and ties within one database.* Two pure tests give the same rows to the semantic and the hybrid search in four arrangements (the order the database might return them in, and how they are split into batches) and require the same answer; one pair of passages ties on every key but its own id, and the id decides.
++- *Order across databases.* Stated in the same places: chunk ids are made by the database, so across two databases built from the same data the only case that can come out the other way round is a tie of every key before the last (the accepted amendment of ADR-0024 D5).
++- *No fallback.* A test shows that `evaluate` with `semantic` or `hybrid` and no embedder is refused before any query is asked, whatever else is in `methods`; another that keyword search alone never asks for the coverage or an embedder.
++
++**The strata.** The key's schema has `polarity` and `experiencer`, but the retrieval evaluation reads the key through `KeyedItem`, which carries neither. The Owner asked that `KeyedItem` not be changed and that no field be invented; so the comparison reports the strata as **unavailable**, in the specification (section 3, *Availability*), in the ADR addendum (A(4)), and in `EVALUATION.md`. It is a documented limitation and it does not block the retrieval methods. Q-8 (whether an omitted field is explicit) matters only once `KeyedItem` is changed.
++
++**The parity-test plan for a later G-DB (nothing written, nothing run; names are proposals).** Only `medatlas_test_<12 hex>` databases made and dropped by the harness; the cleanup and checks are those of 6.35.
++1. `tests/db/test_semantic_multi_repo.py`: (a) `scan_subjects([s])` returns the same chunk ids, vectors, and keys as `scan(s)`, for each of one, two, and three subjects (the one-element case is the parity property); (b) over two subjects it is the union of the two single scans; (c) a subject not named is absent; (d) only each version's latest succeeded chunk run; (e) only the configured model and an embed run that succeeded; (f) `coverage_subjects([s])` equals `coverage(s)`, and over several subjects it is the sum; (g) for every subject set `coverage.embedded` equals the number of rows the scan returns, and `embedded + not_embedded` equals the number of `text_chunk` rows in the latest chunk runs.
++2. `tests/db/test_multi_subject_search.py`: (a) for one subject, `search_subjects_by_meaning` returns the same chunk ids, scores, order, and total as `semantic_service.search_subject_by_meaning`, and `search_subjects_hybrid` the same chunk ids, scores, contributions, marked words, and total as `hybrid_service.search_subject_hybrid` with empty filters; (b) over several subjects the semantic order equals the merge of the one-subject rankings in the D6 order, and the hybrid answer equals `fusion.fuse` of the keyword list and the merged semantic list; (c) the embedder is called once per query, outside any transaction (a spy that calls `assert_no_transaction_open`); (d) the consistent read starts with `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` and does not see a row committed by another connection after it began; (e) a corrupt stored vector fails the request with no partial answer; (f) the same query twice, and on a second harness database loaded with the same documents in another order, gives the same ids except in the documented full tie; (g) a tie of every key before the chunk id is decided by the chunk id inside one database.
++3. `tests/db/test_retrieval_eval.py`: (a) `evaluate` with three methods on a small dataset written for the test (never a committed one): the keyword numbers equal the keyword-only numbers; (b) `prepare(embedder=...)` embeds everything, the coverage is complete, and a second call queues nothing; (c) the refusals: a passage not embedded, and `embedded != passages`; (d) the three `cli_env` tests with the namespace replaced (S-7); (e) the second drain: an older queued `embed` run is failed by the first drain and replaced, and an older queued run of a stage with no handler is failed `component_unavailable`.
++The rule of 6.36 stands: no database test asks the three methods of a committed dataset, because that would be an evaluation before the freeze.
++
++**Files of the proposal.** `docs/reviews/M12-S6-AR3-option-a-proposed-v2.diff` is one consolidated diff against the working tree as it is now, and supersedes `docs/reviews/M12-S6-AR3-option-a-proposed.diff`, which is left as it was. It changes: `backend/src/medatlas/__main__.py`, `evaluation/service/retrieval_eval.py`, `evaluation/type/retrieval.py`, `search/service/preparation.py`, `platform/write_guard.py` (docstring only), the new `search/repo/semantic_multi_repo.py` and `search/service/multi_subject_search.py`, the tests (`test_architecture_boundaries.py`, `test_write_guard.py`, and the new `test_multi_subject_search.py`, `test_retrieval_eval_methods.py`, `test_semantic_multi_repo.py`), `README.md`, `Makefile`, `.env.example`, `docs/EVALUATION.md`, ADR-0025 and the ADR index, this sheet, and the two comparison drafts. No S4 or S5 module changes.
++
++**Verification (static only; no test was run).** The proposal was built and edited in a copy outside the repository. In that copy: `ruff check`, `ruff format`, and strict `mypy` (424 files) are clean, run with caches turned off. `pytest` was **not** run, not even to collect: the new tests are checked by reading and by the type checker only, and none has ever executed. One local analysis was made: libpq's own parser was called on four URLs with `%00` (it connects to nothing) to learn that it refuses them, which the new test relies on. Then the diff was checked in four ways: it applies to a fresh copy of the repository's files and reproduces the edited copy byte for byte; `git apply --check` accepts it against the working tree (a check; nothing was applied); the working tree's status was the same before and after except for the new diff file, and the hashes of the files named in the report did not change; and no cache or generated file was made in the repository.
++
++**What is not claimed.** That any new test passes, or that the proposal works on PostgreSQL: the SQL parity is of text, not of rows, and the multi-subject searches have never read a database. That the pure test of the accepted path proves more than the order of the calls and which embedder is made. That the guard stops a wrong but valid `medatlas_eval_*` database that the Owner confirms, or a storage directory swapped for a link after the check. That the strata can be reported. That any method is better than another.
++
++**Choices made that the Owner may correct.** (1) The revision is a new file and the first proposal is kept; the Owner can delete either. (2) The document changes are inside the diff, not applied to the working tree: section 2 of the instruction says "update", and its section 7 says to keep proposed changes apart from the active tree and to produce one diff; the second reading was taken. (3) The ADR addendum is one record with two parts (A: relevance and T7; B: the guard), each marked with whether it is a decision. (4) The run is refused unless the embedded passages equal the counted passages exactly, which also refuses a version that was chunked twice. (5) The first drain is not given the `embed` handler. (6) The words "secondary evidence" remain only inside quotations of the Owner's earlier decisions (EV-04, S-1, and the sheet's records of them) and in the sixth addendum where it says how to read them; the fifth addendum's own sentences were changed. (7) The strata are reported as unavailable, not as a blocker.
++
++**Not done.** A database, the cluster, a migration, a model, the network, N-1, T4 to T7, the freeze of anything, G-EVAL, any evaluation, the application of the diff, S7, M13; no stage, commit, push, merge, rebase, reset, stash, or clean; no test run.
++
+ ## 7. Gates, probes, and analyses
+ 
+ | Gate | State |
+ |---|---|
+ | G-ADR | **Complete as of 2026-11-02 (6.22):** ADR-0025 accepted in part (E2) and the ADR-0014 amendment accepted in part (2026-10-26); items 3, 4, and 6 of the amendment are still Proposed. *The earlier state of this row follows, kept:* The owner chose the route (O-1 a). The exact text awaits Q1 and the other open items of section 6.1 (Q2, Q3, and Q4 were answered on 2026-10-25), and the owner's authorization to write the files. No ADR file exists. Acceptance authorizes nothing else |
+ | G-DB | **Granted four times (2026-11-02): S2 (scratch database and `medatlas_test_*`; spent, 6.24), S3 (`medatlas_test_*` only; spent, 6.26), S4 (`medatlas_test_*` only; spent, 6.29), and S5 (`medatlas_test_*` only, no migration; spent, 6.33). None exists for S6: the requests are listed in 6.34 (AR-3, AR-6) and not given; on 2026-11-02 the Owner answered that AR-3 and AR-6 are NOT authorised, and 6.35 holds the design for AR-3.** *(2026-11-03, 6.36: the Owner chose Option A for AR-3 and again did not authorise a G-DB; the exact proposed diff is in `docs/reviews/M12-S6-AR3-option-a-proposed.diff`, and AR-6 is still not authorised.)* *The earlier state of this row follows, kept:* **Not requested and not given.** Any database probe needs the owner's explicit authorization and a disposable scratch database whose name is not `medatlas`, reached by an explicit URL |
+-| G-EVAL | Not reached: needs T7's output, a draft of the actual query set, and the owner's review (O-3, O-8). No hash is frozen and no evaluation runs before then. *(2026-11-02, 6.34: the decisions EV-01 to EV-08 and the requests AR-2, AR-5 are listed; none is given, and no query set exists.)* *(Later the same day, 6.34 and 6.35: the Owner decided EV-01 to EV-08 and authorised preparation only. A draft query set and specification exist under `backend/fixtures/evaluation/`; nothing is frozen, no hash is approved, and no evaluation has run. G-EVAL is still not reached.)* *(2026-11-03, 6.36: the Owner resolved S-1 and S-2; the draft specification was rewritten; the query set is still a draft, and "K" = 10,000, the percentiles, the domain and seed strings, the secondary mention metric, and the wording are not approved.)* |
++| G-EVAL | Not reached: needs T7's output, a draft of the actual query set, and the owner's review (O-3, O-8). No hash is frozen and no evaluation runs before then. *(2026-11-02, 6.34: the decisions EV-01 to EV-08 and the requests AR-2, AR-5 are listed; none is given, and no query set exists.)* *(Later the same day, 6.34 and 6.35: the Owner decided EV-01 to EV-08 and authorised preparation only. A draft query set and specification exist under `backend/fixtures/evaluation/`; nothing is frozen, no hash is approved, and no evaluation has run. G-EVAL is still not reached.)* *(2026-11-03, 6.36: the Owner resolved S-1 and S-2; the draft specification was rewritten; the query set is still a draft, and "K" = 10,000, the percentiles, the domain and seed strings, the secondary mention metric, and the wording are not approved.)* *(2026-11-03, 6.37: the mention metric is no longer pending, because a literal mention is count-only and no metric is derived from it; T7 is a diagnostic and an input of no metric, so whether G-EVAL still waits for its output is for the Owner to say; the other items are still not approved.)* |
+ | G-INFRA | Nothing requested: no extension, dependency, CI change, or configuration change is needed |
+ | G-DEV-DB | No connection, backup, restore, or migration of the development database |
+ | G-NETWORK | No hosted model, external API, credential, or network call |
+@@ -1413,7 +1460,7 @@
+ | T4 | Server-side cursor versus `stream()`; text versus binary transfer; adaptation of a list of floats; exact float round trip | scratch database, partly a measurement | G-ADR; G-DB; T3 | the scan design; P-16 (assigned 2026-10-25); part of T5 |
+ | T5 | Latency and memory by scope size | scratch database, a measurement | T1 to T4 recorded; the budget statement (Q2); the external loader (O-4) | P-15; completion |
+ | T6 | Does the Python order of the hex content hash agree with the SQL order | scratch database | G-DB | the ordering claim in D6 |
+-| T7 | Key statements versus literal mentions per concept *(2026-11-02, 6.35: the script `backend/scripts/t7_key_vs_mentions.py` and its tests exist; the Owner authorised creating them and running them on invented notes only; it has not been run on the datasets and its output is not evidence)* *(2026-11-03, 6.36: the Owner authorised one run on the two committed datasets; it was run once, exit 0, and the output went to the Owner and is not recorded in the repository until reviewed)* | code only, no database (reads the committed datasets) | none | the review of the query set |
++| T7 | Key statements versus literal mentions per concept *(2026-11-03, 6.37: a diagnostic only, not a relevance label and not evidence that a method is better; it was run once on the two datasets under AR-2 and the output went to the Owner)* *(2026-11-02, 6.35: the script `backend/scripts/t7_key_vs_mentions.py` and its tests exist; the Owner authorised creating them and running them on invented notes only; it has not been run on the datasets and its output is not evidence)* *(2026-11-03, 6.36: the Owner authorised one run on the two committed datasets; it was run once, exit 0, and the output went to the Owner and is not recorded in the repository until reviewed)* | code only, no database (reads the committed datasets) | none | the review of the query set |
+ | T8 | Whether `-0 = 0`; how array equality treats lower bounds | scratch database (part of T1) | G-DB | the zero-vector test |
+ | N-1 | **Gate 3 executed once on 2026-11-02 (6.27): exit 0, transcript `/Users/bank/medatlas-analysis/m12-n1/n1_run1_transcript.txt` (SHA-256 `0d0b2ebd…cd11`); Gate 3 is spent. P-14 was then decided by the Owner (6.28: option (i), `math.hypot` in [1e-100, 1e100]); N-1 is supporting evidence only.** *The earlier state of this row follows, kept:* Numerical safety and the norm band | code and tests only, no database | criteria, margin for C5, and output format agreed on 2026-10-25 (6.4); authorized in principle, **not run**, and waits for the owner's separate instruction to run; a specification was drafted for review on 2026-10-26 (6.13), its proposals are listed for approval as N1-1 to N1-16 (6.14), and they were approved for analysis only on 2026-10-26 (6.15); N-1 is not authorised to run, and no harness exists; an execution plan is proposed in 6.16 and reviewed in 6.17 (three gates: create, review, execute); Gate 1 (create) was authorised on 2026-10-26 (6.18), Gate 2 (a read-only review) was given and done on 2026-10-26 with the verdict `PASS WITH BLOCKERS` and five N-1 decisions were recorded (6.19; updated in place 2026-10-26: this row first said that Gates 2 and 3 were not given), the script was edited on a later instruction (SHA-256 `59c2bbf673cafcf6e5a1a44c7048d680e3dbf60d59bd4dd3391e267d2934791f`, not compiled or run), a second Gate 2 review of the edited script was done on 2026-10-26 with the verdict `PASS WITH BLOCKERS` and two decisions were recorded (6.20; updated in place 2026-10-26: this row first said that the script was not edited), Gate 3 is not given, and N-1 has not run | P-14 |
+ 
+@@ -1498,7 +1545,8 @@
+ - [x] *(Added 2026-11-02, 6.29.)* S4 is implemented and `make check` passes; the G-DB for S4 is spent and the cluster is stopped. **Next: the Owner's decisions for S5 (6.29, "What waits for the Owner").** Do not start S5 or M13 without the Owner's instruction, and do not use a database without a new grant.
+ - [x] *(Added 2026-11-02, 6.28.)* S4 without a database is built (check (f), operator rule, phrase embedding, ranking, three web error strings). **Next: the Owner's answer on the open points of 6.28 and a G-DB for S4; then the `mode` parameter, the scan, the counts of `coverage`, the M2 helper, the response fields, and the web selector.** Do not begin database-dependent work, and do not start S5 or M13, without the Owner's instruction.
+ - [x] *(Added 2026-11-02, 6.35; answered 2026-11-03 in 6.36.)* **Next (was): the Owner's review of 6.35.** In order: the T7 script and the decision to run it on the datasets (6.35, T7); the O-5 guard and OQ-1 to OQ-4; the draft specification and queries (Q-1 to Q-7, S-1, S-2); then, for AR-3, the choice between options A and B and a G-DB that names the files. EV-01 to EV-08 are decided (6.34). Do not run T7 on a dataset, freeze or hash anything as approved, use a database, run T4 to T6, start S7 or M13, or stage or commit without the Owner's instruction.
+-- [ ] *(Added 2026-11-03, 6.36.)* **Next: the Owner's review of 6.36.** In order: the T7 output (given in the report of that step) and where its record goes (Q-7); the specification draft (Q-1 to Q-8) and the 24 queries; S-5 (D14 and OQ-1), S-6 (the `embed` stage reached from `eval retrieval`), and S-7; the proposed AR-3 diff (`docs/reviews/M12-S6-AR3-option-a-proposed.diff`) and, if approved, a G-DB that names the files and the commands. Do not freeze or approve any hash, run an evaluation, use a database, apply the diff, run T4 to T6, start S7 or M13, or stage or commit without the Owner's instruction.
++- [x] *(Added 2026-11-03, 6.36; answered 2026-11-03 in 6.37.)* **Next (was): the Owner's review of 6.36.** In order: the T7 output (given in the report of that step) and where its record goes (Q-7); the specification draft (Q-1 to Q-8) and the 24 queries; S-5 (D14 and OQ-1), S-6 (the `embed` stage reached from `eval retrieval`), and S-7; the proposed AR-3 diff (`docs/reviews/M12-S6-AR3-option-a-proposed.diff`) and, if approved, a G-DB that names the files and the commands. Do not freeze or approve any hash, run an evaluation, use a database, apply the diff, run T4 to T6, start S7 or M13, or stage or commit without the Owner's instruction.
++- [ ] *(Added 2026-11-03, 6.37.)* **Next: the Owner's review of 6.37.** In order: the consolidated diff (`docs/reviews/M12-S6-AR3-option-a-proposed-v2.diff`) and whether the document changes in it are to be applied; S-7 (the namespace that the database tests replace); whether the name of the confirmation variable is accepted (D14 `[gate]`); whether `KeyedItem` is to carry the key's `polarity` and `experiencer` (until then the strata are unavailable; Q-8 follows); Q-1, Q-2, Q-4 to Q-8 of the specification; where T7's output is recorded, if at all; and, if the diff is approved, an instruction to apply it and, separately, a G-DB that names the files and the commands. Do not freeze or approve any hash, run an evaluation or a test, use a database, apply the diff, run T4 to T6, start S7 or M13, or stage or commit without the Owner's instruction.
+ - [ ] Do not write the query-set file's hash or run any evaluation before the owner reviews the actual file (G-EVAL).
+ - [ ] No migration, implementation, commit, or push without its own authorization; no change of infrastructure, dependencies, or CI.
+ - [ ] When an owner answer arrives, update this file (and the memory note's pointer) in the same step; keep one canonical sheet.

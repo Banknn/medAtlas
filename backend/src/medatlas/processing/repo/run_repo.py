@@ -131,6 +131,33 @@ def find_live(
     return _to_run(row) if row else None
 
 
+def find_live_for_parent_and_model(
+    conn: Connection,
+    *,
+    stage: str,
+    document_version_id: UUID,
+    parent_run_id: UUID,
+    model: str,
+) -> ProcessingRun | None:
+    """The queued, running, or succeeded run of this stage for this version, parent run, and model,
+    whatever its component and component version (ADR-0025 P-21b). The oldest, if there are several.
+
+    `find_live` is stricter: it also matches the component and its version, as the database's
+    unique index does.
+    """
+    row = conn.execute(
+        f"""
+        SELECT {_COLUMNS} FROM processing_run
+        WHERE stage = %s AND document_version_id = %s AND parent_run_id = %s AND model = %s
+          AND status IN ('queued', 'running', 'succeeded')
+        ORDER BY queued_at, id
+        LIMIT 1
+        """,  # noqa: S608  (constant column list, no user input)
+        (stage, document_version_id, parent_run_id, model),
+    ).fetchone()
+    return _to_run(row) if row else None
+
+
 def latest_succeeded(
     conn: Connection, *, stage: str, document_version_id: UUID
 ) -> ProcessingRun | None:

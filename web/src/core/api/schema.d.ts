@@ -141,6 +141,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/versions/{version_id}/embed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Embed a chunked version (in the background)
+         * @description Queues the embedding of the chunks of the version's latest successful chunk run and returns the run with 202; the worker does it, so poll the run (`getProcessingRun`). The only embedder is a deterministic fake that compares patterns of characters and is for tests: its vectors say nothing about words, languages, or medicine. If an embedding of the same chunks by the same model is already queued, running, or done, that run is returned instead, whatever the version of the stage's code: with 202 while unfinished and 200 once it has succeeded. Refused with 409 if the document has no subject (`subject_required`) or the version has no successful chunk run (`chunk_required`).
+         */
+        post: operations["startDocumentVersionEmbedding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/versions/{version_id}/extract": {
         parameters: {
             query?: never;
@@ -596,7 +616,7 @@ export interface paths {
         };
         /**
          * Search one subject's documents and facts for words
-         * @description Finds, inside the named subject only, the **passages** of its chunked documents and the **facts** of its documents whose words contain the words of `q` (a plain phrase: words must all be present, `or` between words allows either, a minus before a word excludes it, and quotes ask for the words next to each other). Matching is by whole words, lower-cased, with no stemming and no synonyms. The two lists are ranked separately and never merged. Each hit says it was found by `keyword`, gives a score, and says where: a passage is a place in a document version (its segment and offsets), and a fact is returned exactly as the fact endpoints return it, with its state, certainty, and whether it is affirmed or negated. The matched words are given as ranges of the text, never as markup. A fact is matched on the words of its current revision only (a condition, an observation's name, value, unit, range and flag, a medication statement's substance, dose, route, frequency and the words of its status, a procedure, an event), never on the evidence quote, a time, or a concept. Facts a reviewer rejected are left out unless `verification_state` names `rejected`. A date range keeps the passages of versions whose recorded document date overlaps it and the facts whose stated period overlaps it (a period with no stated end is treated as continuing after its start), and never removes a version with no document date or a fact with no date. Passages are found only in versions that have been prepared for search (`startDocumentVersionChunking`). Refused with 422 if `q` has no word to look for.
+         * @description Finds, inside the named subject only, the **passages** of its chunked documents and the **facts** of its documents whose words contain the words of `q` (a plain phrase: words must all be present, `or` between words allows either, a minus before a word excludes it, and quotes ask for the words next to each other). Matching is by whole words, lower-cased, with no stemming and no synonyms. The two lists are ranked separately and never merged. Each hit says it was found by `keyword`, gives a score, and says where: a passage is a place in a document version (its segment and offsets), and a fact is returned exactly as the fact endpoints return it, with its state, certainty, and whether it is affirmed or negated. The matched words are given as ranges of the text, never as markup. A fact is matched on the words of its current revision only (a condition, an observation's name, value, unit, range and flag, a medication statement's substance, dose, route, frequency and the words of its status, a procedure, an event), never on the evidence quote, a time, or a concept. Facts a reviewer rejected are left out unless `verification_state` names `rejected`. A date range keeps the passages of versions whose recorded document date overlaps it and the facts whose stated period overlaps it (a period with no stated end is treated as continuing after its start), and never removes a version with no document date or a fact with no date. Passages are found only in versions that have been prepared for search (`startDocumentVersionChunking`). Refused with 422 if `q` has no word to look for. `mode=semantic` instead ranks the subject's embedded passages by how much their character patterns look like the phrase's, as the test-only fake embedder sees them: it understands no word, language, or medicine, and a similarity (a cosine, rounded to 6 decimals) is not a probability, a clinical measurement, or evidence of relevance. In that mode a passage hit has `method` `semantic` and marks no words, `passages` also carries `coverage` (how many passages in scope are embedded and how many are not), `embedder`, and `test_only`, and `passages.total` is the number of embedded passages in scope (there is no threshold). The facts list is the keyword list in every mode. A phrase with a search operator (a quotation mark, `or`, or a minus sign before a word) is refused with 422 `operators_not_supported`; a phrase whose vector is all zero with 422 `phrase_not_embeddable`; an embedder that cannot answer, or whose answer fails a check, with 503 `embedder_unavailable`. A request is answered in its mode or refused, never answered in another. `mode=hybrid` fuses the two: the keyword list (the same words, the same order) and the semantic list, by reciprocal rank fusion over the first 100 of each, with the exact fused score (the sum of 1 / (60 + rank) over the methods that placed the passage) as the hit's `score` and `contributions` giving each method's own rank and own score. `passages.total` is then the number of distinct passages that either list placed. A hit that only the semantic list placed has no `highlights` and no `matched_terms`. Hybrid mode is answered in hybrid mode even when one list is empty; `coverage` says what was embedded.
          */
         get: operations["searchSubject"];
         put?: never;
@@ -933,6 +953,25 @@ export interface components {
             polarity: "affirmed" | "negated";
         };
         /**
+         * ContributionResponse
+         * @description One method's part in placing a hybrid hit (ADR-0025 D7, S5 decision D-04).
+         *
+         *     `rank` is the 1-based position of the passage in that method's own result order, and `score` is
+         *     that method's own score for it: `ts_rank_cd` for `keyword`, the similarity for `semantic`. It is
+         *     not a term of the fusion.
+         */
+        ContributionResponse: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "keyword" | "semantic";
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+        };
+        /**
          * CreateAssignmentRequest
          * @description An explicit user action. `reassign` needs a reason; nothing here is ever inferred.
          */
@@ -1155,6 +1194,26 @@ export interface components {
             size_bytes: number;
             /** Version Number */
             version_number: number;
+        };
+        /**
+         * EmbeddedCoverageResponse
+         * @description How many of the passages in scope have an embedding by the embedder, and how many do not.
+         */
+        EmbeddedCoverageResponse: {
+            /** Embedded */
+            embedded: number;
+            /** Not Embedded */
+            not_embedded: number;
+        };
+        /**
+         * EmbedderResponse
+         * @description The embedder that made the comparison.
+         */
+        EmbedderResponse: {
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
         };
         /**
          * EventFactResponse
@@ -1421,6 +1480,109 @@ export interface components {
             end: number;
             /** Start */
             start: number;
+        };
+        /**
+         * HybridPassageHitResponse
+         * @description A passage of a hybrid answer that the keyword method placed (and the semantic method may
+         *     have placed as well): the same fields, and the words that matched, as ranges of `text`.
+         */
+        HybridPassageHitResponse: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** Contributions */
+            contributions: components["schemas"]["ContributionResponse"][];
+            document: components["schemas"]["SearchDocumentResponse"];
+            /** End Offset */
+            end_offset: number;
+            /** Highlights */
+            highlights: components["schemas"]["HighlightResponse"][];
+            /** Matched Terms */
+            matched_terms: string[];
+            /**
+             * Method
+             * @constant
+             */
+            method: "hybrid";
+            /** Score */
+            score: number;
+            /**
+             * Segment Id
+             * Format: uuid
+             */
+            segment_id: string;
+            /** Segment Ordinal */
+            segment_ordinal: number;
+            /** Segment Path */
+            segment_path: string;
+            /** Start Offset */
+            start_offset: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * HybridPassageResultsResponse
+         * @description The passages of a search by both methods (`mode=hybrid`).
+         *
+         *     `total` is the number of distinct passages that either method placed within its depth (S5
+         *     decision D-03); it is not the number of keyword matches, and the fusion never sees a passage
+         *     beyond the depth of both lists. `coverage`, `embedder`, and `test_only` are as in semantic mode.
+         */
+        HybridPassageResultsResponse: {
+            coverage: components["schemas"]["EmbeddedCoverageResponse"];
+            embedder: components["schemas"]["EmbedderResponse"];
+            /** Items */
+            items: (components["schemas"]["HybridPassageHitResponse"] | components["schemas"]["HybridSemanticOnlyPassageHitResponse"])[];
+            /** Test Only */
+            test_only: boolean;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /**
+         * HybridSemanticOnlyPassageHitResponse
+         * @description A passage of a hybrid answer that only the semantic method placed.
+         *
+         *     `score` is the fused score: the exact sum of `1 / (60 + rank)` over the methods that placed the
+         *     passage, converted to the nearest double with no rounding; equal scores are exact ties, and the
+         *     order is by the exact fraction (S5 decision D-02). `contributions` lists the methods that placed
+         *     it, keyword first. A passage that no keyword match placed has **no** `highlights` and **no**
+         *     `matched_terms` (S5 decision D-08): the fields are not part of this type.
+         */
+        HybridSemanticOnlyPassageHitResponse: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** Contributions */
+            contributions: components["schemas"]["ContributionResponse"][];
+            document: components["schemas"]["SearchDocumentResponse"];
+            /** End Offset */
+            end_offset: number;
+            /**
+             * Method
+             * @constant
+             */
+            method: "hybrid";
+            /** Score */
+            score: number;
+            /**
+             * Segment Id
+             * Format: uuid
+             */
+            segment_id: string;
+            /** Segment Ordinal */
+            segment_ordinal: number;
+            /** Segment Path */
+            segment_path: string;
+            /** Start Offset */
+            start_offset: number;
+            /** Text */
+            text: string;
         };
         /**
          * IntegrityCheckResponse
@@ -1972,10 +2134,14 @@ export interface components {
         };
         /**
          * PassageHitResponse
-         * @description A piece of a document's own text that contains the words searched for.
+         * @description A piece of a document's own text that was found by words (`keyword`) or by a likeness of
+         *     character patterns (`semantic`).
          *
          *     `text` is exactly the segment's text at `start_offset` to `end_offset`; `highlights` are
-         *     ranges of `text`, in characters, never markup.
+         *     ranges of `text`, in characters, never markup. For a `semantic` hit `score` is a similarity
+         *     (a cosine, rounded to 6 decimals): not a probability, a clinical measurement, or evidence of
+         *     relevance. A `semantic` hit marks no words and lists no matched terms, because it was not
+         *     found by any.
          */
         PassageHitResponse: {
             /**
@@ -1992,9 +2158,9 @@ export interface components {
             matched_terms: string[];
             /**
              * Method
-             * @constant
+             * @enum {string}
              */
-            method: "keyword";
+            method: "keyword" | "semantic";
             /** Score */
             score: number;
             /**
@@ -2189,7 +2355,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "parse" | "extract" | "normalize" | "chunk";
+            stage: "parse" | "extract" | "normalize" | "chunk" | "embed";
             /** Started At */
             started_at: string | null;
             /**
@@ -2338,7 +2504,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "parse" | "extract" | "normalize" | "chunk";
+            stage: "parse" | "extract" | "normalize" | "chunk" | "embed";
             /** Started At */
             started_at: string | null;
             /**
@@ -2458,7 +2624,8 @@ export interface components {
          */
         SearchResponse: {
             facts: components["schemas"]["FactResultsResponse"];
-            passages: components["schemas"]["PassageResultsResponse"];
+            /** Passages */
+            passages: components["schemas"]["PassageResultsResponse"] | components["schemas"]["SemanticPassageResultsResponse"] | components["schemas"]["HybridPassageResultsResponse"];
             /**
              * Subject Id
              * Format: uuid
@@ -2499,6 +2666,26 @@ export interface components {
             path: string;
             /** Text */
             text: string;
+        };
+        /**
+         * SemanticPassageResultsResponse
+         * @description The passages of a search by meaning (`mode=semantic`), with what a reader needs to weigh.
+         *
+         *     `total` is the number of passages in scope that have an embedding (the same number as
+         *     `coverage.embedded`), because there is no threshold: every one of them has a similarity.
+         *     `test_only` is true when the embedder is a test-only one, as the only embedder of M12 is.
+         */
+        SemanticPassageResultsResponse: {
+            coverage: components["schemas"]["EmbeddedCoverageResponse"];
+            embedder: components["schemas"]["EmbedderResponse"];
+            /** Items */
+            items: components["schemas"]["PassageHitResponse"][];
+            /** Test Only */
+            test_only: boolean;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
         };
         /** SubjectPageResponse */
         SubjectPageResponse: {
@@ -3291,6 +3478,65 @@ export interface operations {
             };
         };
     };
+    startDocumentVersionEmbedding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Already embedded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingRunResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     startDocumentVersionExtraction: {
         parameters: {
             query?: never;
@@ -4014,7 +4260,7 @@ export interface operations {
         parameters: {
             query?: {
                 document_version_id?: string | null;
-                stage?: ("parse" | "extract" | "normalize" | "chunk") | null;
+                stage?: ("parse" | "extract" | "normalize" | "chunk" | "embed") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -4364,6 +4610,8 @@ export interface operations {
                 date_to?: string | null;
                 /** @description At most this many of each list */
                 limit?: number;
+                /** @description How passages are found: `keyword` (the default), `semantic`, or `hybrid` */
+                mode?: "keyword" | "semantic" | "hybrid";
             };
             header?: never;
             path: {
@@ -4393,6 +4641,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

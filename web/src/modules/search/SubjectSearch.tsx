@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
 import { ProblemError } from "@/core/api/problem";
 import { useErrorMessage } from "@/core/api/useErrorMessage";
+import { isSemantic } from "./api";
 import {
   filtersFromParams,
   isNarrowed,
@@ -21,6 +22,7 @@ import {
 } from "./filters";
 import { useSearch } from "./hooks";
 import { SearchFiltersRow } from "./SearchFiltersRow";
+import { SearchModeChoice } from "./SearchModeChoice";
 import { SearchResultsView } from "./SearchResultsView";
 import styles from "./SubjectSearch.module.css";
 
@@ -31,7 +33,9 @@ import styles from "./SubjectSearch.module.css";
  * changes; while a changed search loads, the previous answer stays on screen, dimmed.
  *
  * It is always inside the subject named: there is no search across subjects. A match says the words
- * are there. Nothing here says that anything is so, and nothing here is advice.
+ * are there. Nothing here says that anything is so, and nothing here is advice. The mode chooses
+ * how passages are found, by words or by the likeness of character patterns, and the hint under the
+ * words says what the mode in use does and does not do.
  */
 export function SubjectSearch({ subjectId }: { subjectId: string }) {
   const { t } = useTranslation();
@@ -60,13 +64,30 @@ export function SubjectSearch({ subjectId }: { subjectId: string }) {
 
   const data = search.data;
   const refused = search.error instanceof ProblemError && search.error.status === 422;
-  const empty = data !== undefined && data.passages.total === 0 && data.facts.total === 0;
+  // An embedder that cannot answer is a problem to retry, and it has its own wording.
+  const embedderDown =
+    search.error instanceof ProblemError && search.error.code === "embedder_unavailable";
+  // A search by meaning explains an empty answer by its coverage, so it never uses the plain one.
+  const empty =
+    data !== undefined &&
+    !isSemantic(data.passages) &&
+    data.passages.total === 0 &&
+    data.facts.total === 0;
 
   return (
     <div className={styles.search}>
       <search>
         <form className={styles.form} onSubmit={submit}>
-          <Field label={t("search.form.label")} hint={t("search.form.hint")}>
+          <Field
+            label={t("search.form.label")}
+            hint={
+              applied.mode === "hybrid"
+                ? t("search.form.hintHybrid")
+                : applied.mode === "semantic"
+                  ? t("search.form.hintSemantic")
+                  : t("search.form.hint")
+            }
+          >
             {(control) => (
               <div className={styles.row}>
                 <input
@@ -93,6 +114,11 @@ export function SubjectSearch({ subjectId }: { subjectId: string }) {
         </form>
       </search>
 
+      <SearchModeChoice
+        mode={filters.mode}
+        onChange={(mode) => change((current) => ({ ...current, mode }), true)}
+      />
+
       <SearchFiltersRow
         filters={filters}
         onChange={(update) => change(update)}
@@ -107,7 +133,10 @@ export function SubjectSearch({ subjectId }: { subjectId: string }) {
         refused ? (
           <Message tone="error">{errorMessage(search.error)}</Message>
         ) : (
-          <ErrorState message={t("search.error")} onRetry={() => void search.refetch()} />
+          <ErrorState
+            message={embedderDown ? errorMessage(search.error) : t("search.error")}
+            onRetry={() => void search.refetch()}
+          />
         )
       ) : empty ? (
         <EmptyState
@@ -128,7 +157,7 @@ export function SubjectSearch({ subjectId }: { subjectId: string }) {
           }
         />
       ) : data ? (
-        <SearchResultsView results={data} stale={search.isPlaceholderData} />
+        <SearchResultsView results={data} stale={search.isPlaceholderData} mode={applied.mode} />
       ) : null}
     </div>
   );

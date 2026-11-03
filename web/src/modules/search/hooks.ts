@@ -2,10 +2,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import {
   getDocumentSubject,
   listChunkRuns,
+  listEmbedRuns,
   type SearchQuery,
   searchSubject,
   startChunking,
+  startEmbedding,
 } from "./api";
+import { embedState } from "./embedState";
 import { PREPARE_POLL_INTERVAL_MS } from "./polling";
 import { prepareState } from "./prepareState";
 
@@ -52,5 +55,28 @@ export function useDocumentSubject(documentId: string) {
   return useQuery({
     queryKey: ["documents", documentId, "search-subject"],
     queryFn: ({ signal }) => getDocumentSubject(documentId, signal),
+  });
+}
+
+const embedKey = (documentId: string, versionId: string) =>
+  ["documents", documentId, "versions", versionId, "embed-runs"] as const;
+
+/** A version's embeddings, asked for again every few seconds for as long as one is unfinished. */
+export function useEmbedRuns(documentId: string, versionId: string) {
+  return useQuery({
+    queryKey: embedKey(documentId, versionId),
+    queryFn: ({ signal }) => listEmbedRuns(versionId, signal),
+    refetchInterval: (query) =>
+      query.state.data && embedState(query.state.data, []).active
+        ? PREPARE_POLL_INTERVAL_MS
+        : false,
+  });
+}
+
+export function useStartEmbedding(documentId: string, versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => startEmbedding(documentId, versionId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: embedKey(documentId, versionId) }),
   });
 }

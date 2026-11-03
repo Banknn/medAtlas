@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from medatlas.platform.db import Connection, Database
 
-RunStage = Literal["parse", "extract", "normalize", "chunk"]
+RunStage = Literal["parse", "extract", "normalize", "chunk", "embed"]
 RunStatus = Literal["queued", "running", "succeeded", "failed"]
 # The whole stored error. A closed set, so no document text can end up in a run record.
 RunErrorCode = Literal[
@@ -48,7 +48,8 @@ class ProcessingRun:
     finished_at: datetime | None
     error_code: RunErrorCode | None
     # What a run that works on another run's output, and with a model, was queued for. All None for
-    # a parse. `parent_run_id` is the parse whose segments are the input of an extraction.
+    # a parse. `parent_run_id` is the run whose output is its input: a parse for an extraction or a
+    # chunking, a chunk run for an embedding (which names a provider and a model, and no prompt).
     parent_run_id: UUID | None = None
     prompt_version_id: UUID | None = None
     provider: str | None = None

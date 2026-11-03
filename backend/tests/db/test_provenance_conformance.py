@@ -22,6 +22,7 @@ from uuid import uuid4
 
 import pytest
 
+from medatlas.ai.client.fake_embedder import FakeEmbedder
 from medatlas.ai.client.fake_provider import FakeProvider
 from medatlas.ai.service import invocation_service, prompt_service, structured_output
 from medatlas.ai.type.invocation import StructuredResult
@@ -32,6 +33,7 @@ from medatlas.fact.type.fact import ConditionRevisionContent, Fact
 from medatlas.platform.actor import get_actor
 from medatlas.platform.db import Database
 from medatlas.processing.type.run import ProcessingRun
+from medatlas.search.service import embed_stage
 from medatlas.verification.service import verification_service
 from medatlas.verification.type.verification import DecisionRequest
 from tests import extraction_support as extraction
@@ -43,8 +45,10 @@ from tests.db.extraction_helpers import (
     queue_extraction,
     run_extract,
 )
+from tests.db.search_helpers import chunked_document, make_subject, run_worker
 
 ARCHITECTURE_DOC = Path(__file__).resolve().parents[3] / "docs" / "AI-ARCHITECTURE.md"
+EMBED_NOTE = b"# Visit\n\nChest pain on exertion.\n\nNo fever."
 
 # Section 13 questions answered by stored links, and the test below that follows them.
 ANSWERED = {
@@ -344,3 +348,69 @@ def test_was_it_verified_or_corrected_and_by_whom(db: Database, extraction_scene
     assert revisions[0]["created_by_user_id"] is None
     assert revisions[1]["created_by_run_id"] is None  # ... and the reviewer's correction
     assert revisions[1]["created_by_user_id"] is not None
+
+
+# --- a vector (ADR-0014 amendment, item 6) -------------------------------------------------------
+# An embedding is not a model's answer to a prompt, so it leaves no `ai_invocation`. The ten
+# questions are answered for it through its run and its row.
+
+
+def test_a_vector_answers_the_questions_through_its_run_and_its_row(
+    db: Database, store: BlobStore
+) -> None:
+    document, chunk_run = chunked_document(db, store, make_subject(db), EMBED_NOTE)
+    invocations_before = _count(db, "ai_invocation")
+    started = embed_stage.start_embed(db, document.id, document.latest_version.id, FakeEmbedder())
+    run_worker(db, store)
+    with db.transaction() as conn:
+        rows = conn.execute(
+            """
+            SELECT e.created_at, e.model, e.dimension, e.vector,
+                   r.id AS run_id, r.stage, r.component_name, r.component_version, r.provider,
+                   r.model AS run_model, r.prompt_version_id, r.status, r.started_at, r.finished_at,
+                   r.parent_run_id, r.error_code,
+                   c.start_offset, c.end_offset, c.text, s.path, s.text AS segment_text,
+                   v.id AS version_id, v.document_id
+            FROM embedding AS e
+            JOIN processing_run AS r ON r.id = e.processing_run_id
+            JOIN text_chunk AS c ON c.id = e.text_chunk_id
+            JOIN segment AS s ON s.id = c.segment_id
+            JOIN document_version AS v ON v.id = c.document_version_id
+            """
+        ).fetchall()
+    assert rows
+    for row in rows:
+        # which document, section, and location: chunk -> segment -> version -> document
+        assert row["document_id"] == document.id
+        assert row["version_id"] == document.latest_version.id
+        assert row["segment_text"][row["start_offset"] : row["end_offset"]] == row["text"]
+        assert row["path"]
+        # which method; which model and provider (the run's, and the row says the same)
+        assert (row["stage"], row["component_name"], row["component_version"]) == (
+            "embed",
+            "embed_chunks",
+            "1",
+        )
+        assert (row["provider"], row["run_model"]) == ("fake-embedding", "fake-char-pattern@1")
+        assert row["model"] == row["run_model"]
+        # which prompt: none, because an embedding has none; which run it read: the chunk run
+        assert row["prompt_version_id"] is None
+        assert (row["run_id"], row["parent_run_id"]) == (started.run.id, chunk_run.id)
+        # what was provided as input: the chunk's text, which is the segment's text at its offsets
+        assert row["text"]
+        # what came back: the vector itself, in the row (there is no payload to purge)
+        assert len(row["vector"]) == row["dimension"] == 256
+        # did it pass validation: the run succeeded (a run that failed a check left no row)
+        assert (row["status"], row["error_code"]) == ("succeeded", None)
+        # when
+        assert row["started_at"] <= row["finished_at"]
+        assert row["created_at"] is not None
+    # a vector is derived data: nothing is verified or corrected, and no model call was recorded
+    assert _count(db, "ai_invocation") == invocations_before
+
+
+def _count(db: Database, table: str) -> int:
+    with db.transaction() as conn:
+        row = conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()  # noqa: S608  (constant)
+    assert row is not None
+    return int(row["n"])

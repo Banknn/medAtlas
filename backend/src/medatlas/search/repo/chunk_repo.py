@@ -5,6 +5,7 @@ from uuid import UUID
 
 from medatlas.platform.db import Connection
 from medatlas.search.type.chunking import ChunkRow
+from medatlas.search.type.embedding import ChunkText
 
 
 def insert_all(
@@ -31,3 +32,17 @@ def insert_all(
                 for row in rows
             ],
         )
+
+
+def list_texts(conn: Connection, run_id: UUID) -> list[ChunkText]:
+    """The chunks of one `chunk` run with their text, in reading order (the segment's place in the
+    parse, then the offset), so that the same run is always embedded in the same batches."""
+    rows = conn.execute(
+        """
+        SELECT c.id, c.text FROM text_chunk AS c JOIN segment AS s ON s.id = c.segment_id
+        WHERE c.processing_run_id = %s
+        ORDER BY s.ordinal, c.start_offset, c.id
+        """,
+        (run_id,),
+    ).fetchall()
+    return [ChunkText(id=row["id"], text=row["text"]) for row in rows]

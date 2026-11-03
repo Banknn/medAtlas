@@ -60,6 +60,12 @@ class Settings:
     ai_recordings_file: Path = DEFAULT_RECORDINGS_FILE
     anthropic_api_key: str | None = field(default=None, repr=False)
     anthropic_base_url: str = DEFAULT_ANTHROPIC_BASE_URL
+    # The opt-in of a command that writes to a database by itself (platform/write_guard.py, ADR-0025
+    # D14): the name of the database it may write to. Unset means the command refuses.
+    confirm_write_to_database: str | None = None
+    # `MEDATLAS_STORAGE_DIR` as it was written, or None if it was not set. `storage_dir` falls back
+    # to the default; a command that must not use the default (the write guard) reads this.
+    storage_dir_given: str | None = None
 
     @property
     def ai_run_model(self) -> str | None:
@@ -139,4 +145,6 @@ class Settings:
             ai_recordings_file=Path(read("AI_RECORDINGS_FILE") or DEFAULT_RECORDINGS_FILE),
             anthropic_api_key=anthropic_api_key,
             anthropic_base_url=read("ANTHROPIC_BASE_URL") or DEFAULT_ANTHROPIC_BASE_URL,
+            confirm_write_to_database=read("CONFIRM_WRITE_TO_DATABASE") or None,
+            storage_dir_given=read("STORAGE_DIR") or None,
         )

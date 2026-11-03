@@ -15,6 +15,7 @@ import uvicorn
 from psycopg_pool import PoolTimeout
 
 from medatlas.ai.client.anthropic_provider import AnthropicConfigError, AnthropicProvider
+from medatlas.ai.client.fake_embedder import FakeEmbedder
 from medatlas.ai.client.replay_provider import RecordingFileError, ReplayProvider
 from medatlas.ai.service import invocation_service
 from medatlas.ai.type.prompt import PromptChangedError
@@ -23,7 +24,7 @@ from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import parse_service
 from medatlas.evaluation.service import dataset_service, eval_service, retrieval_eval, smoke_task
 from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
-from medatlas.evaluation.type.retrieval import RetrievalEvalError
+from medatlas.evaluation.type.retrieval import METHODS, Method, RetrievalEvalError
 from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
 from medatlas.extraction.service.oracle_model import KeyOracle
 from medatlas.extraction.type.golden import GoldenFileError
@@ -40,11 +41,19 @@ from medatlas.platform.db import Database
 from medatlas.platform.errors import AppError
 from medatlas.platform.logging import configure_logging
 from medatlas.platform.terminal import escape_for_terminal
+from medatlas.platform.write_guard import (
+    CONFIRM_VARIABLE,
+    EVALUATION_NAMESPACE,
+    STORAGE_VARIABLE,
+    WriteGuardError,
+    require_confirmation,
+    require_scratch_storage,
+)
 from medatlas.processing.service import worker_service
 from medatlas.processing.type.run import Stage, StageHandler
 from medatlas.provenance.service import integrity_service
 from medatlas.provenance.type.integrity import DEFAULT_LIMIT, IntegrityReport
-from medatlas.search.service import chunk_service, preparation
+from medatlas.search.service import chunk_service, embed_stage, preparation
 from medatlas.subject.service import subject_service
 from medatlas.synthetic.service import batch_service, fixture_service
 from medatlas.synthetic.type.generator import (
@@ -170,12 +179,28 @@ def main(argv: list[str] | None = None) -> int:
     eval_retrieval = eval_commands.add_parser(
         "retrieval",
         help=(
-            "score keyword search on the queries a generated dataset's answer key gives "
+            "score retrieval on the queries a generated dataset's answer key gives: keyword "
+            "search by default, and semantic or hybrid search only if --methods names them "
             "(makes or finds the dataset's evaluation batch in the database, then parses and "
-            "chunks it)"
+            "chunks it, and embeds the chunks with the fake, test-only embedder only for --methods "
+            "semantic or hybrid); it writes, so it refuses unless MEDATLAS_DATABASE_URL names a "
+            f"{EVALUATION_NAMESPACE}* database, MEDATLAS_CONFIRM_WRITE_TO_DATABASE is exactly "
+            "that name, and MEDATLAS_STORAGE_DIR is an absolute path inside the temporary directory"
         ),
     )
     eval_retrieval.add_argument("--golden-file", type=Path, required=True)
+    eval_retrieval.add_argument(
+        "--methods",
+        type=_methods,
+        default=("keyword",),
+        help=(
+            "which methods answer, separated by commas: keyword, semantic, hybrid (default: "
+            "keyword, which embeds nothing). Naming semantic or hybrid explicitly turns on the "
+            "embed stage, with the fake, test-only embedder and no other (no model, provider, "
+            "or network), in the same guarded database; those methods are asked in the words "
+            "form only, and nothing falls back to keyword search"
+        ),
+    )
     review = commands.add_parser(
         "review", help="reviewer decisions as evaluation data (development)"
     )
@@ -605,15 +630,45 @@ def _eval_extraction(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _methods(text: str) -> tuple[Method, ...]:
+    """The methods named in `--methods`, once each, in the order of `METHODS`."""
+    named = text.split(",")
+    if any(name not in METHODS for name in named) or len(set(named)) != len(named):
+        raise argparse.ArgumentTypeError(
+            f"choose from {', '.join(METHODS)}, separated by commas, each at most once"
+        )
+    return tuple(method for method in METHODS if method in named)
+
+
 def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
-    """Score keyword search on the queries an answer key gives, and print the report.
+    """Score retrieval on the queries an answer key gives, and print the report.
 
     The dataset must be a generated one: its name says the parameters of the batch it is the key
     of (`synthetic-seed1-6x4-noise0`). That batch is made as an evaluation batch, or found if it
     exists, its documents are parsed and chunked here, and every query the key gives is run through
-    the real search over the batch's subjects. Output is counts and rates, never a query or a
-    document's words.
+    the real keyword search over the batch's subjects. Only if `--methods` names `semantic` or
+    `hybrid` (never the default) are the chunks also embedded here, by the fake, test-only embedder
+    and no other, and those methods asked too; nothing falls back to keyword search. Output is
+    counts and rates, never a query or a document's words.
+
+    It writes (the batch, its documents, their blobs, and, for those methods, `embed` runs and
+    embeddings), so it first asks the write guard (ADR-0025 D14): nothing is read, opened, created,
+    or written until the database is an evaluation database that the confirmation names, and the
+    storage is a directory inside the temporary directory that was set on purpose.
     """
+    try:
+        require_confirmation(settings.database_url, settings.confirm_write_to_database)
+        storage_dir = require_scratch_storage(settings.storage_dir_given)
+    except WriteGuardError as error:
+        print(f"error: refusing to write: {error}", file=sys.stderr)
+        print(
+            f"to allow it: name a database that starts with {EVALUATION_NAMESPACE} in "
+            f"MEDATLAS_DATABASE_URL, set {CONFIRM_VARIABLE} to exactly that name, and set "
+            f"{STORAGE_VARIABLE} to an absolute path inside the operating system's temporary "
+            "directory",
+            file=sys.stderr,
+        )
+        return 2
     try:
         golden = golden_eval.read_golden_file(args.golden_file)
     except GoldenFileError as error:
@@ -628,13 +683,18 @@ def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
         return 1
     db = _open_database(settings)
     try:
-        store = BlobStore(settings.storage_dir)
+        store = BlobStore(storage_dir)
         made = batch_service.generate_batch(
             db, store, get_actor(), parameters, max_bytes=settings.max_upload_bytes
         )
         subject_ids = _subjects_of(db, made.batch.id)
-        preparation.prepare(db, store, subject_ids)
-        report = retrieval_eval.evaluate(db, subject_ids, golden)
+        # The fake, test-only embedder, and only when a method that searches by meaning is asked
+        # for: without one, `prepare` runs the `parse` and `chunk` stages and no other.
+        embedder = FakeEmbedder() if any(m != "keyword" for m in args.methods) else None
+        preparation.prepare(db, store, subject_ids, embedder=embedder)
+        report = retrieval_eval.evaluate(
+            db, subject_ids, golden, methods=args.methods, embedder=embedder
+        )
     except (AppError, RetrievalEvalError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -749,6 +809,7 @@ def _worker(settings: Settings) -> int:
         "extract": extract_stage.make_stage(provider, model=model),
         "normalize": normalize_stage.make_stage(provider, model=model),
         "chunk": chunk_service.stage_handler(),
+        "embed": embed_stage.make_stage(FakeEmbedder()),
     }
     stop = threading.Event()
 

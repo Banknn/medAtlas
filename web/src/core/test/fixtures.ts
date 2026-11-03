@@ -789,3 +789,105 @@ export function searchResults(
     facts: { items: facts, total: factsTotal, truncated: factsTotal > facts.length },
   } satisfies Schemas["SearchResponse"];
 }
+
+/** What a search by meaning answers with: the passages carry a coverage and the embedder. */
+export function semanticResults(
+  passages: Schemas["PassageHitResponse"][] = [],
+  facts: Schemas["FactHitResponse"][] = [],
+  overrides: { embedded?: number; notEmbedded?: number } = {},
+) {
+  const embedded = overrides.embedded ?? passages.length;
+  return {
+    subject_id: "s-1",
+    passages: {
+      items: passages,
+      total: embedded,
+      truncated: embedded > passages.length,
+      coverage: { embedded, not_embedded: overrides.notEmbedded ?? 0 },
+      embedder: { provider: "fake-embedding", model: "fake-char-pattern@1" },
+      test_only: true,
+    },
+    facts: { items: facts, total: facts.length, truncated: false },
+  } satisfies Schemas["SearchResponse"];
+}
+
+/** A passage found by meaning: a similarity, no marked words. */
+export function semanticHit(overrides: Partial<Schemas["PassageHitResponse"]> = {}) {
+  return passageHit({
+    method: "semantic",
+    score: 0.912345,
+    highlights: [],
+    matched_terms: [],
+    ...overrides,
+  });
+}
+
+/** A passage of a search by both methods that the keyword method placed (and meaning may have too). */
+export function hybridHit(overrides: Partial<Schemas["HybridPassageHitResponse"]> = {}) {
+  return {
+    chunk_id: "c-1",
+    method: "hybrid" as const,
+    score: 0.032266,
+    text: "Admitted with chest pain on exertion.",
+    segment_id: "seg-1",
+    segment_path: "s1/p2",
+    segment_ordinal: 2,
+    start_offset: 0,
+    end_offset: 37,
+    document: searchDocument(),
+    contributions: [
+      { method: "keyword" as const, rank: 1, score: 0.42 },
+      { method: "semantic" as const, rank: 2, score: 0.912345 },
+    ],
+    highlights: [{ start: 14, end: 24 }],
+    matched_terms: ["chest", "pain"],
+    ...overrides,
+  } satisfies Schemas["HybridPassageHitResponse"];
+}
+
+/** A passage of a search by both methods that only meaning placed: no highlights, no matched terms. */
+export function hybridMeaningHit(
+  overrides: Partial<Schemas["HybridSemanticOnlyPassageHitResponse"]> = {},
+) {
+  return {
+    chunk_id: "c-2",
+    method: "hybrid" as const,
+    score: 0.016129,
+    text: "Swelling of both ankles.",
+    segment_id: "seg-2",
+    segment_path: "s1/p3",
+    segment_ordinal: 3,
+    start_offset: 0,
+    end_offset: 24,
+    document: searchDocument(),
+    contributions: [{ method: "semantic" as const, rank: 3, score: 0.5 }],
+    ...overrides,
+  } satisfies Schemas["HybridSemanticOnlyPassageHitResponse"];
+}
+
+/** What a search by both methods answers with; `total` is the passages the fusion considered. */
+export function hybridResults(
+  passages: (
+    | Schemas["HybridPassageHitResponse"]
+    | Schemas["HybridSemanticOnlyPassageHitResponse"]
+  )[] = [],
+  facts: Schemas["FactHitResponse"][] = [],
+  overrides: { total?: number; embedded?: number; notEmbedded?: number } = {},
+) {
+  const total = overrides.total ?? passages.length;
+  return {
+    subject_id: "s-1",
+    passages: {
+      items: passages,
+      total,
+      truncated: total > passages.length,
+      coverage: {
+        embedded: overrides.embedded ?? passages.length,
+        not_embedded: overrides.notEmbedded ?? 0,
+      },
+      embedder: { provider: "fake-embedding", model: "fake-char-pattern@1" },
+      test_only: true,
+    },
+    facts: { items: facts, total: facts.length, truncated: false },
+  } satisfies Schemas["SearchResponse"];
+}

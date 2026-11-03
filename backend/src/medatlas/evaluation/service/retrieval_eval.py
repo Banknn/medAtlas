@@ -16,6 +16,14 @@ contains the words and how the ranking orders passages that contain them. They c
 lost to an abbreviation or a synonym (the key labels a statement by the words it was written with),
 and they say nothing about real notes. The text is generated, English, and from short lists.
 M12's semantic retrieval is to be compared on the same queries.
+
+By default the real keyword search answers, as in M11, and nothing is embedded. With `semantic` or
+`hybrid` named in `methods` (the command's `--methods`, never a default) the chunks must also have
+been embedded by the embedder given (in the command, the fake, test-only one and no other: ADR-0025,
+sixth addendum), and those methods are asked the same queries in the words form only, because they
+refuse the quoted phrase form. A method is never answered by another. The report says which method
+each line is of, and how many of the passages it counts were embedded (all of them, or the run is
+refused).
 """
 
 from collections import defaultdict
@@ -23,10 +31,12 @@ from collections.abc import Sequence
 from hashlib import sha256
 from uuid import UUID
 
+from medatlas.ai.type.embedding import EmbeddingProvider
 from medatlas.evaluation.type.retrieval import (
     CUTOFFS,
     MODES,
     LabelledQuery,
+    Method,
     Metrics,
     Mode,
     ModeReport,
@@ -39,7 +49,8 @@ from medatlas.extraction.service import golden_eval
 from medatlas.extraction.type.golden import GoldenDocument, GoldenFile, Kind
 from medatlas.fact.service.proposal_key import normalise
 from medatlas.platform.db import Database
-from medatlas.search.service import preparation, search_service
+from medatlas.search.service import multi_subject_search, preparation, search_service
+from medatlas.search.type.search import PassageHit
 
 DEPTH = max(CUTOFFS)
 
@@ -123,11 +134,11 @@ def metrics_of(scores: Sequence[QueryScore]) -> Metrics:
     )
 
 
-def mode_report(mode: Mode, scores: Sequence[QueryScore]) -> ModeReport:
+def mode_report(mode: Mode, scores: Sequence[QueryScore], method: Method = "keyword") -> ModeReport:
     by_kind: dict[Kind, Metrics] = {}
     for kind in sorted({s.query.kind for s in scores}):
         by_kind[kind] = metrics_of([s for s in scores if s.query.kind == kind])
-    return ModeReport(mode=mode, overall=metrics_of(scores), by_kind=by_kind)
+    return ModeReport(mode=mode, overall=metrics_of(scores), by_kind=by_kind, method=method)
 
 
 # --- the database: preparing and asking -----------------------------------------------------------
@@ -152,23 +163,94 @@ def documents_by_key(
     return found
 
 
+def _asked(methods: Sequence[Method], modes: Sequence[Mode]) -> list[tuple[Method, Mode]]:
+    """Which (method, form) pairs are asked, in order. Semantic and hybrid search refuse the quoted
+    phrase form, so they are asked in the words form only."""
+    return [
+        (method, mode)
+        for method in methods
+        for mode in modes
+        if method == "keyword" or mode == "words"
+    ]
+
+
+def _require_complete_embeddings(
+    db: Database, subject_ids: Sequence[UUID], embedder: EmbeddingProvider | None, passages: int
+) -> int:
+    """How many passages are embedded, or `RetrievalEvalError` unless they are exactly `passages`.
+
+    Semantic and hybrid search rank only embedded passages, so a partial embedding would measure
+    the coverage and not the method. `passages` is the number the report prints as the candidate
+    universe; the embedded passages (the latest chunk run of each version) must be exactly those,
+    so that every method is asked about one population and the report says which.
+
+    The coverage is read in a transaction of its own, before the queries, and each query then reads
+    its own snapshot. Nothing writes between them in this process once `prepare` has returned, and
+    nothing in the code enforces that.
+    """
+    if embedder is None:
+        raise RetrievalEvalError("semantic and hybrid search need an embedder")
+    coverage = multi_subject_search.coverage_of(db, subject_ids, embedder)
+    if coverage.embedded == 0 or coverage.not_embedded != 0:
+        raise RetrievalEvalError("the passages are not all embedded by the embedder's model")
+    if coverage.embedded != passages:
+        raise RetrievalEvalError("the embedded passages are not the passages the report counts")
+    return coverage.embedded
+
+
+def _passages(
+    db: Database,
+    subject_ids: Sequence[UUID],
+    text: str,
+    method: Method,
+    embedder: EmbeddingProvider | None,
+) -> list[PassageHit]:
+    """The method's best `DEPTH` passages for the phrase, in its order."""
+    if method == "keyword":
+        return search_service.search_passages(db, subject_ids, text, limit=DEPTH).items
+    if embedder is None:
+        raise RetrievalEvalError("semantic and hybrid search need an embedder")
+    if method == "semantic":
+        return multi_subject_search.search_subjects_by_meaning(
+            db, subject_ids, text, limit=DEPTH, embedder=embedder
+        ).items
+    return [
+        hit.passage
+        for hit in multi_subject_search.search_subjects_hybrid(
+            db, subject_ids, text, limit=DEPTH, embedder=embedder
+        ).items
+    ]
+
+
 def evaluate(
     db: Database,
     subject_ids: Sequence[UUID],
     golden: GoldenFile,
     *,
     modes: Sequence[Mode] = MODES,
+    methods: Sequence[Method] = ("keyword",),
+    embedder: EmbeddingProvider | None = None,
 ) -> RetrievalReport:
-    """Run every labelled query of the file over the subjects' chunked documents and score them."""
+    """Run every labelled query of the file over the subjects' chunked documents and score them.
+
+    By default only keyword search is asked, as in M11. With `semantic` or `hybrid` in `methods`
+    the passages must all be embedded by `embedder` first (`RetrievalEvalError` otherwise), and a
+    method is never answered by another: nothing falls back to keyword search.
+    """
     key_of = documents_by_key(db, subject_ids, golden)
+    passages = _passage_count(db, list(key_of))
+    embedded = (
+        _require_complete_embeddings(db, subject_ids, embedder, passages)
+        if any(method != "keyword" for method in methods)
+        else None
+    )
     queries = labelled_queries(golden.documents)
-    scores: dict[Mode, list[QueryScore]] = {mode: [] for mode in modes}
+    asked = _asked(methods, modes)
+    scores: dict[tuple[Method, Mode], list[QueryScore]] = {pair: [] for pair in asked}
     for query in queries:
-        for mode in modes:
-            hits = search_service.search_passages(
-                db, subject_ids, query.text(mode), limit=DEPTH
-            ).items
-            scores[mode].append(
+        for method, mode in asked:
+            hits = _passages(db, subject_ids, query.text(mode), method, embedder)
+            scores[(method, mode)].append(
                 score_query(
                     query,
                     [
@@ -186,9 +268,11 @@ def evaluate(
         dataset=golden.name,
         version=golden.version,
         documents=len(key_of),
-        passages=_passage_count(db, list(key_of)),
+        passages=passages,
         queries=len(queries),
-        modes=tuple(mode_report(mode, scores[mode]) for mode in modes),
+        modes=tuple(mode_report(mode, scores[(method, mode)], method) for method, mode in asked),
+        embedded_passages=embedded,
+        embedder_model=embedder.model if embedded is not None and embedder is not None else None,
     )
 
 
@@ -219,12 +303,24 @@ def format_report(report: RetrievalReport) -> list[str]:
         f"retrieval baseline: {report.dataset} v{report.version} "
         f"({report.documents} documents, {report.passages} passages, {report.queries} queries)"
     ]
+    if report.embedded_passages is not None:
+        lines.append(f"embedded: {report.embedded_passages} of {report.passages} passages")
     for mode in report.modes:
-        lines.append(f"mode {mode.mode}")
+        lines.append(
+            f"mode {mode.mode}" if mode.method == "keyword" else f"mode {mode.mode}, {mode.method}"
+        )
         lines.append(_line("all", mode.overall))
         lines.extend(_line(kind, metrics) for kind, metrics in mode.by_kind.items())
-    lines.append(
-        "note: the queries are the answer key's own words, so these numbers are an exact-keyword "
-        "baseline over invented text, and say nothing about synonyms, abbreviations, or real notes"
-    )
+    if any(mode.method != "keyword" for mode in report.modes):
+        lines.append(
+            "note: the queries are the answer key's own words, so every method is asked for words "
+            "the passages contain; semantic and hybrid search use the test-only embedder, and "
+            "these numbers say nothing about real semantic quality, synonyms, or real notes"
+        )
+    else:
+        lines.append(
+            "note: the queries are the answer key's own words, so these numbers are an "
+            "exact-keyword baseline over invented text, and say nothing about synonyms, "
+            "abbreviations, or real notes"
+        )
     return lines

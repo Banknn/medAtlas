@@ -332,12 +332,15 @@ def test_the_pipeline_does_not_import_the_generator_or_its_answer_key_reader() -
 
 
 def test_search_reads_documents_facts_and_subjects_and_depends_on_no_other() -> None:
-    """Search is chunks of documents and a read of facts (ADR-0024). It reads parses through
-    `document`, finds facts through `fact`, asks `subject` whether a subject exists, and queues and
-    runs its stage through `processing`. It knows nothing of answer keys: the retrieval evaluation
-    that reads one is in `evaluation`, which calls search.
+    """Search is chunks of documents and a read of facts (ADR-0024), and, since M12, their
+    embeddings. It reads parses through `document`, finds facts through `fact`, asks `subject`
+    whether a subject exists, queues and runs its stages through `processing`, and uses the
+    embedding contract and its reply checks of `ai` (ARCHITECTURE section 3.3, ADR-0025). It knows
+    nothing of answer keys: the retrieval evaluation that reads one is in `evaluation`, which calls
+    search.
     """
     assert set(_modules_imported_by("search")) <= {
+        "ai",
         "document",
         "fact",
         "subject",
@@ -373,9 +376,28 @@ def test_no_module_but_evaluation_depends_on_search() -> None:
     assert not violations, violations
 
 
-def test_search_writes_one_table_and_only_its_own() -> None:
-    """The module owns `text_chunk` (DATA-MODEL 3.16) and writes nothing else: it finds facts and
-    never changes one."""
+def test_the_internal_multi_subject_variants_are_reached_by_the_evaluation_only() -> None:
+    """ADR-0025 D9: the internal variants are unreachable from the API. The evaluation asks every
+    query across the subjects of a batch through `multi_subject_search`, which reads through
+    `semantic_multi_repo`; no controller, no `app`, and no other service imports either."""
+    internal = (
+        "medatlas.search.service.multi_subject_search",
+        "medatlas.search.repo.semantic_multi_repo",
+    )
+    importers = sorted(
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if any(name.startswith(internal) for name in _imports(path))
+    )
+    assert importers == [
+        "evaluation/service/retrieval_eval.py",
+        "search/service/multi_subject_search.py",
+    ]
+
+
+def test_search_writes_its_own_tables_and_no_other() -> None:
+    """The module owns `text_chunk` and `embedding` (DATA-MODEL 3.16) and writes nothing else: it
+    finds facts and never changes one."""
     writes = re.compile(
         r"\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|ALTER\s+TABLE)\s+(\w+)",
         re.IGNORECASE,
@@ -385,4 +407,4 @@ def test_search_writes_one_table_and_only_its_own() -> None:
         for path in sorted((PACKAGE / "search").rglob("*.py"))
         for match in writes.finditer(path.read_text())
     }
-    assert tables <= {"text_chunk"}, tables
+    assert tables <= {"text_chunk", "embedding"}, tables

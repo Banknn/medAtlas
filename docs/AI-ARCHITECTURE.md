@@ -111,7 +111,7 @@ Conceptual capabilities (not a final signature):
 
 - **`generate_structured(prompt, output_schema, parameters)`** → typed result or a typed failure
   (unparseable, refused, provider error). Includes provider-reported model id and usage.
-- **`embed(texts, model)`** → vectors plus model id and dimension.
+- **`embed(request)`**, on the sibling protocol `EmbeddingProvider` and not on `Provider` (M12, [ADR-0014](adr/0014-ai-provider-interface-and-invocation-recording.md) amendment) → vectors plus model id and dimension, or a typed failure.
 - Optional later: **`generate_text`** (for drafting answers), **`generate_with_tools`** (agent steps).
 
 Rules:
@@ -154,7 +154,7 @@ ProviderResult = Completion(text, model, input_tokens?, output_tokens?)   # the 
 - Expected problems are returned, not raised. An adapter that raises anyway is recorded as a `provider_error`
   (`adapter_error`) without its message. `ProviderFailure.code` is `unavailable` or `no_recorded_response` for now;
   real adapters add codes when they exist.
-- `embeddings` is declared (both offline providers say `false`) and there is **no `embed` method** until M12.
+- `embeddings` is declared (all providers say `false`): embedding is not requested through `Provider`. `EmbeddingProvider` (`ai/type/embedding.py`) is a sibling protocol with its own `embed(request)`, and one instance serves one model. The only embedder is the deterministic, test-only **fake** (`ai/client/fake_embedder.py`, model `fake-char-pattern@1`): it compares patterns of characters and understands no word, language, or medicine. There is no replay embedder and no hosted one (M12). The checks every reply must pass before a vector is used or stored are in `ai/service/embedding_check.py` (one vector per text; the model asked for; one dimension of at least 1 that every vector has, and that stays the same across a run; finite numbers; no all-zero vector; a norm, by `math.hypot`, that is finite and in [1e-100, 1e100], which is P-14, decided by the owner on 2026-11-02; the ranking step of the semantic scan, `search/service/semantic_rank.py`, checks it again for every stored vector it reads, but the scan that feeds it is not built yet). The bounds of the dimension (P-08) are not decided, so they are not checked.
   `generate_text` and `generate_with_tools` are not declared either.
 - **Fake** (`ai/client/fake_provider.py`): scripted answers keyed by the SHA-256 of the rendered input, handed out in
   order, so a test can fail once and then succeed; an unscripted input gets `no_recorded_response`.
@@ -342,12 +342,12 @@ a status comes with its words, and a time's quote and date words are in the note
   retrieved chunk resolves to `source_span`s.
   **Built in M11** ([ADR-0024](adr/0024-keyword-search-and-text-chunks.md), accepted 2026-10-24): a chunk is a piece of one segment's text (at most 2,000 characters, cut at a line break, a sentence end, or a space), with its
   offsets in characters, made by the deterministic `chunk` stage (no model) and enforced by the database to be exactly the segment's text at those offsets.
-- Embeddings come from the provider interface's `embed`. The model id and version are stored per vector;
+- Embeddings come from an `EmbeddingProvider`'s `embed`. The model id and version are stored per vector;
   changing models creates a new embedding set and triggers re-evaluation. Embeddings are derived,
   rebuildable data and are as sensitive as the text they encode.
 - Vector storage and index technology is an ADR (default proposal: PostgreSQL with a vector extension,
   to keep one inspectable store).
-- **Not built (M12):** embeddings, vector storage, and everything in this section that depends on them. M11 builds the chunks and the keyword branch only.
+- **Built so far in M12** ([ADR-0025](adr/0025-semantic-and-hybrid-retrieval.md), accepted in part 2026-11-02): the embedding contract and the fake embedder, the `embedding` table (a plain `double precision[]`; no vector extension and no index), and the manual `embed` stage with `POST /api/v1/documents/{document_id}/versions/{version_id}/embed`. **Not built yet:** retrieval over embeddings (semantic and hybrid), and everything in this section that depends on it. M11 built the chunks and the keyword branch.
 
 ### 8.2 Retrieval
 
@@ -587,6 +587,8 @@ provider, model, and prompt name and version, "what was provided as input" only 
 with the call's outcome and reason codes and whether its payload is kept, cleared, or never kept; **the payload itself is never returned** (rule: raw output is internal-only, section 13.1). It does not say which call
 produced a fact, because that is not recorded. The checks report what they examined and what they did not (concept mappings, the stored bytes of a document, a segment against a fresh parse); a check that
 cannot run is `not_run`, never a pass.
+
+**Implemented (M12, S3): a vector.** An embedding is not a model's answer to a prompt, so it leaves no `ai_invocation` (ADR-0014 amendment, item 6: a foreign key and a trigger of migration 0011 refuse to link an invocation to a run that has no prompt, and a test shows it). The ten questions are answered through the `embed` run and the `embedding` row: the location is chunk → segment → version → document; the method is the run's stage, component, and version; the model and provider are the run's, and the row repeats the model; the prompt is none; the input is the chunk's text, which is the segment's text at its offsets; what came back is the vector in the row (there is no payload to keep or purge); validation is the run's status and error code, since a run that failed a check left no row; when is the run's times and the row's `created_at`; a vector is derived data and is neither verified nor corrected. `tests/db/test_provenance_conformance.py` follows these links for a vector. `input_tokens` of a reply has no column and is not stored.
 
 Observability for AI pipelines records stage, model, prompt version, validation outcome, duration, error
 class, and verification state, and never medical text, in logs or metrics.

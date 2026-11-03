@@ -89,6 +89,16 @@ def create_assignment(
             # A run over a parse with no text made no chunks, and still blocks: it was made for
             # this subject.
             versions = document_version_repo.list_for_document(conn, document_id)
+            # Embeddings (M12) are derived from chunks, so an embed run is asked about first: the
+            # more specific reason is given. A run with no rows still blocks.
+            if run_service.any_succeeded(
+                conn, stage="embed", document_version_ids=[v.id for v in versions]
+            ):
+                raise AppError(
+                    "document_has_embeddings",
+                    "The document has been embedded for search, so its subject cannot change",
+                    status_code=409,
+                )
             if run_service.any_succeeded(
                 conn, stage="chunk", document_version_ids=[v.id for v in versions]
             ):

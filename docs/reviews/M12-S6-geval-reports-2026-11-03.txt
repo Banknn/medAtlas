@@ -1,0 +1,76 @@
+M12 S6, G-EVAL: the reports printed by `eval retrieval --methods keyword,semantic,hybrid` (2026-11-03)
+================================================================================================
+Counts and rates only (the command prints no query and no word of a note). One disposable database,
+medatlas_eval_m12, on the project cluster (port 54329), dropped afterwards; the fake embedder
+fake-char-pattern@1; no model, no network. Each report below is the output of the first run on its
+dataset and is byte for byte the output of the second. They are diagnostics of how three methods
+answer the M11 control queries (the key's own words, asked of semantic and hybrid search in the
+words form only). They are not a comparison, not a statement of quality, and no chance baseline or
+band was computed. The sheet (docs/reviews/M12-decisions.md, section 6.40) has the commands and the
+conditions of the run. Each dataset stands alone and the two are never added.
+
+----- report: dataset noise0; SHA-256 of the report text below: a635967331b90b63980c5cd8c8f13ccc6f426f8943006d814170845bde79fe3c -----
+retrieval baseline: synthetic-seed1-6x4-noise0 v1 (24 documents, 140 passages, 41 queries)
+embedded: 140 of 140 passages
+mode phrase
+  all              41 queries  recall@1 1.000  recall@5 0.995  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       11 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     13 queries  recall@1 1.000  recall@5 0.985  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words
+  all              41 queries  recall@1 1.000  recall@5 0.995  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       11 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     13 queries  recall@1 1.000  recall@5 0.985  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, semantic
+  all              41 queries  recall@1 0.902  recall@5 0.878  recall@10 0.949  MRR 0.932  no hit 0
+  conditions       11 queries  recall@1 0.909  recall@5 0.970  recall@10 0.947  MRR 0.932  no hit 0
+  events            3 queries  recall@1 0.667  recall@5 0.750  recall@10 1.000  MRR 0.733  no hit 0
+  medications       7 queries  recall@1 0.857  recall@5 0.886  recall@10 0.917  MRR 0.929  no hit 0
+  observations     13 queries  recall@1 0.923  recall@5 0.760  recall@10 0.928  MRR 0.942  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, hybrid
+  all              41 queries  recall@1 1.000  recall@5 0.995  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       11 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     13 queries  recall@1 1.000  recall@5 0.985  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+note: the queries are the answer key's own words, so every method is asked for words the passages contain; semantic and hybrid search use the test-only embedder, and these numbers say nothing about real semantic quality, synonyms, or real notes
+
+----- report: dataset noise3; SHA-256 of the report text below: 012a338e8144b0cbc187daeea7a169a0126616d03853662534e80bfe2ea6932e -----
+retrieval baseline: synthetic-seed1-6x4-noise3 v1 (24 documents, 197 passages, 55 queries)
+embedded: 197 of 197 passages
+mode phrase
+  all              55 queries  recall@1 1.000  recall@5 0.996  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       23 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 1.000  recall@5 0.987  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words
+  all              55 queries  recall@1 1.000  recall@5 0.996  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       23 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 1.000  recall@5 0.987  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, semantic
+  all              55 queries  recall@1 0.782  recall@5 0.705  recall@10 0.729  MRR 0.806  no hit 8
+  conditions       23 queries  recall@1 0.652  recall@5 0.555  recall@10 0.581  MRR 0.696  no hit 6
+  events            3 queries  recall@1 0.667  recall@5 0.667  recall@10 0.833  MRR 0.704  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 0.857  recall@10 0.879  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 0.800  recall@5 0.733  recall@10 0.738  MRR 0.813  no hit 2
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, hybrid
+  all              55 queries  recall@1 1.000  recall@5 0.990  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       23 queries  recall@1 1.000  recall@5 0.986  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 1.000  recall@5 0.987  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+note: the queries are the answer key's own words, so every method is asked for words the passages contain; semantic and hybrid search use the test-only embedder, and these numbers say nothing about real semantic quality, synonyms, or real notes

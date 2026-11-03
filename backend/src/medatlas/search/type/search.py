@@ -30,6 +30,12 @@ MAX_LIMIT = 100
 MAX_QUERY_CHARS = 200
 
 Method = Literal["keyword"]
+# How a passage was found. A fact hit is always `keyword` (ADR-0025 A-4 = A: the shared `Method`
+# and `FactHitResponse.method` do not change). `hybrid` joins this type with the hybrid mode (S5).
+PassageMethod = Literal["keyword", "semantic"]
+# What a search is asked to do (ADR-0025 P-12a). A passage hit of `keyword` or `semantic` mode says
+# so in `PassageHitResponse.method`; a hit of `hybrid` mode says `hybrid` in its own types below.
+SearchMode = Literal["keyword", "semantic", "hybrid"]
 # The words of a fact that a search matches (ADR-0024, D4): the typed content of its current
 # revision, and nothing else. Never the evidence quote, the time phrase, or a concept mapping.
 FactField = Literal[
@@ -148,14 +154,18 @@ class SearchDocumentResponse(BaseModel):
 
 
 class PassageHitResponse(BaseModel):
-    """A piece of a document's own text that contains the words searched for.
+    """A piece of a document's own text that was found by words (`keyword`) or by a likeness of
+    character patterns (`semantic`).
 
     `text` is exactly the segment's text at `start_offset` to `end_offset`; `highlights` are
-    ranges of `text`, in characters, never markup.
+    ranges of `text`, in characters, never markup. For a `semantic` hit `score` is a similarity
+    (a cosine, rounded to 6 decimals): not a probability, a clinical measurement, or evidence of
+    relevance. A `semantic` hit marks no words and lists no matched terms, because it was not
+    found by any.
     """
 
     chunk_id: UUID
-    method: Method
+    method: PassageMethod
     score: float
     text: str
     highlights: list[HighlightResponse]
@@ -166,6 +176,50 @@ class PassageHitResponse(BaseModel):
     start_offset: int
     end_offset: int
     document: SearchDocumentResponse
+
+
+class ContributionResponse(BaseModel):
+    """One method's part in placing a hybrid hit (ADR-0025 D7, S5 decision D-04).
+
+    `rank` is the 1-based position of the passage in that method's own result order, and `score` is
+    that method's own score for it: `ts_rank_cd` for `keyword`, the similarity for `semantic`. It is
+    not a term of the fusion.
+    """
+
+    method: Literal["keyword", "semantic"]
+    rank: int
+    score: float
+
+
+class HybridSemanticOnlyPassageHitResponse(BaseModel):
+    """A passage of a hybrid answer that only the semantic method placed.
+
+    `score` is the fused score: the exact sum of `1 / (60 + rank)` over the methods that placed the
+    passage, converted to the nearest double with no rounding; equal scores are exact ties, and the
+    order is by the exact fraction (S5 decision D-02). `contributions` lists the methods that placed
+    it, keyword first. A passage that no keyword match placed has **no** `highlights` and **no**
+    `matched_terms` (S5 decision D-08): the fields are not part of this type.
+    """
+
+    chunk_id: UUID
+    method: Literal["hybrid"]
+    score: float
+    text: str
+    segment_id: UUID
+    segment_path: str
+    segment_ordinal: int
+    start_offset: int
+    end_offset: int
+    document: SearchDocumentResponse
+    contributions: list[ContributionResponse]
+
+
+class HybridPassageHitResponse(HybridSemanticOnlyPassageHitResponse):
+    """A passage of a hybrid answer that the keyword method placed (and the semantic method may
+    have placed as well): the same fields, and the words that matched, as ranges of `text`."""
+
+    highlights: list[HighlightResponse]
+    matched_terms: list[str]
 
 
 class FieldMatchResponse(BaseModel):
@@ -195,6 +249,49 @@ class PassageResultsResponse(BaseModel):
     truncated: bool
 
 
+class EmbeddedCoverageResponse(BaseModel):
+    """How many of the passages in scope have an embedding by the embedder, and how many do not."""
+
+    embedded: int
+    not_embedded: int
+
+
+class EmbedderResponse(BaseModel):
+    """The embedder that made the comparison."""
+
+    provider: str
+    model: str
+
+
+class SemanticPassageResultsResponse(PassageResultsResponse):
+    """The passages of a search by meaning (`mode=semantic`), with what a reader needs to weigh.
+
+    `total` is the number of passages in scope that have an embedding (the same number as
+    `coverage.embedded`), because there is no threshold: every one of them has a similarity.
+    `test_only` is true when the embedder is a test-only one, as the only embedder of M12 is.
+    """
+
+    coverage: EmbeddedCoverageResponse
+    embedder: EmbedderResponse
+    test_only: bool
+
+
+class HybridPassageResultsResponse(BaseModel):
+    """The passages of a search by both methods (`mode=hybrid`).
+
+    `total` is the number of distinct passages that either method placed within its depth (S5
+    decision D-03); it is not the number of keyword matches, and the fusion never sees a passage
+    beyond the depth of both lists. `coverage`, `embedder`, and `test_only` are as in semantic mode.
+    """
+
+    items: list[HybridPassageHitResponse | HybridSemanticOnlyPassageHitResponse]
+    total: int
+    truncated: bool
+    coverage: EmbeddedCoverageResponse
+    embedder: EmbedderResponse
+    test_only: bool
+
+
 class FactResultsResponse(BaseModel):
     items: list[FactHitResponse]
     total: int
@@ -206,5 +303,8 @@ class SearchResponse(BaseModel):
     listed than matched, so the reader must narrow the search."""
 
     subject_id: UUID
-    passages: PassageResultsResponse
+    # In keyword mode this is the plain list (the response is what M11 gave); in semantic mode it
+    # also carries `coverage`, `embedder`, and `test_only`, which keyword mode does not emit; in
+    # hybrid mode it carries the same three and its hits are of the hybrid types.
+    passages: PassageResultsResponse | SemanticPassageResultsResponse | HybridPassageResultsResponse
     facts: FactResultsResponse

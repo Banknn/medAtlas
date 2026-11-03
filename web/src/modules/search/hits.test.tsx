@@ -1,6 +1,14 @@
 import { screen, within } from "@testing-library/react";
 import { setLanguage } from "@/core/i18n";
-import { fact, factHit, passageHit, searchDocument } from "@/core/test/fixtures";
+import {
+  fact,
+  factHit,
+  hybridHit,
+  hybridMeaningHit,
+  passageHit,
+  searchDocument,
+  semanticHit,
+} from "@/core/test/fixtures";
 import { renderWithProviders } from "@/core/test/render";
 import { FactHit } from "./FactHit";
 import { PassageHit } from "./PassageHit";
@@ -48,6 +56,89 @@ describe("PassageHit", () => {
     expect(inside.getByText("Found by keyword: whole words, no stemming.")).toBeInTheDocument();
     expect(inside.getByText("Score 0.424.")).toBeInTheDocument();
     expect(inside.getByText(/Words matched/)).toHaveTextContent("chest, pain");
+  });
+
+  it("shows a passage found by meaning as written, with no word marked and a similarity", () => {
+    const { container } = renderWithProviders(
+      <ul>
+        <PassageHit hit={semanticHit({ score: 0.912345 })} />
+      </ul>,
+    );
+    expect(container.querySelector("mark")).toBeNull();
+    expect(container).toHaveTextContent("Admitted with chest pain on exertion.");
+    const why = screen.getByText("Why it matched").closest("details");
+    expect(why).not.toBeNull();
+    const inside = within(why as HTMLElement);
+    expect(
+      inside.getByText(/Found by a likeness of character patterns, not by words/),
+    ).toBeInTheDocument();
+    expect(
+      inside.getByText(/does not understand words, languages, or medicine/),
+    ).toBeInTheDocument();
+    expect(inside.getByText(/^Similarity 0\.912345\./)).toHaveTextContent(
+      "not a probability, a clinical measurement, or evidence of relevance",
+    );
+    expect(inside.queryByText(/Words matched/)).not.toBeInTheDocument();
+    expect(inside.queryByText(/^Score/)).not.toBeInTheDocument();
+  });
+
+  it("shows a passage that both methods placed with its words marked, its combined score, and each method's part", () => {
+    const { container } = renderWithProviders(
+      <ul>
+        <PassageHit hit={hybridHit()} />
+      </ul>,
+    );
+    expect(container.querySelector("mark")).toHaveTextContent("chest pain");
+    const why = screen.getByText("Why it matched").closest("details");
+    expect(why).not.toBeNull();
+    const inside = within(why as HTMLElement);
+    expect(inside.getByText(/Found by combining two lists/)).toBeInTheDocument();
+    expect(inside.getByText(/^Combined score 0\.032266000\./)).toHaveTextContent(
+      "not a probability, a clinical measurement, or evidence of relevance",
+    );
+    const parts = within(inside.getByRole("list")).getAllByRole("listitem");
+    expect(parts.map((part) => part.textContent)).toEqual([
+      "Words: rank 1, score 0.42",
+      "Meaning: rank 2, similarity 0.912345",
+    ]);
+    expect(inside.getByText(/Words matched/)).toHaveTextContent("chest, pain");
+  });
+
+  it("shows a passage that only meaning placed without marked words or a list of them", () => {
+    const { container } = renderWithProviders(
+      <ul>
+        <PassageHit hit={hybridMeaningHit()} />
+      </ul>,
+    );
+    expect(container.querySelector("mark")).toBeNull();
+    expect(container).toHaveTextContent("Swelling of both ankles.");
+    const why = screen.getByText("Why it matched").closest("details") as HTMLElement;
+    const parts = within(within(why).getByRole("list")).getAllByRole("listitem");
+    expect(parts.map((part) => part.textContent)).toEqual(["Meaning: rank 3, similarity 0.500000"]);
+    expect(within(why).queryByText(/Words matched/)).not.toBeInTheDocument();
+  });
+
+  it("shows a passage that only the keyword method placed with one contribution and its words", () => {
+    renderWithProviders(
+      <ul>
+        <PassageHit
+          hit={hybridHit({ contributions: [{ method: "keyword", rank: 4, score: 0.3 }] })}
+        />
+      </ul>,
+    );
+    const why = screen.getByText("Why it matched").closest("details") as HTMLElement;
+    const parts = within(within(why).getByRole("list")).getAllByRole("listitem");
+    expect(parts.map((part) => part.textContent)).toEqual(["Words: rank 4, score 0.3"]);
+    expect(within(why).getByText(/Words matched/)).toBeInTheDocument();
+  });
+
+  it("shows the combined score with nine decimals, so two different scores never look equal", () => {
+    renderWithProviders(
+      <ul>
+        <PassageHit hit={hybridMeaningHit({ score: 1 / 61 })} />
+      </ul>,
+    );
+    expect(screen.getByText(/^Combined score 0\.016393443\./)).toBeInTheDocument();
   });
 
   it("gives the document date in a few words, not the explanation of relative times", () => {

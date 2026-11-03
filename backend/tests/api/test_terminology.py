@@ -557,4 +557,4 @@ def test_a_mapping_can_be_verified_rejected_or_reopened_and_nothing_else(
 
 def test_the_stage_of_a_run_may_now_be_normalize(client: TestClient) -> None:
     stage = _schemas(client)["ProcessingRunResponse"]["properties"]["stage"]
-    assert stage["enum"] == ["parse", "extract", "normalize", "chunk"]
+    assert stage["enum"] == ["parse", "extract", "normalize", "chunk", "embed"]

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from medatlas import __version__
+from medatlas.ai.client.fake_embedder import FakeEmbedder
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.controller import document_controller
 from medatlas.extraction.controller import extraction_controller, normalization_controller
@@ -57,6 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.db = db
     app.state.blob_store = BlobStore(settings.storage_dir)  # touches no files until first use
+    # The only embedder is the deterministic, test-only fake (ADR-0025 D2, D5): no setting picks it.
+    app.state.embedder = FakeEmbedder()
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health_controller.router, prefix=API_PREFIX)

@@ -1,5 +1,11 @@
 import type { VerificationState } from "@/components/fact/types";
-import { DOCUMENT_TYPES, type DocumentType, type SearchQuery } from "./api";
+import {
+  DOCUMENT_TYPES,
+  type DocumentType,
+  SEARCH_MODES,
+  type SearchMode,
+  type SearchQuery,
+} from "./api";
 
 /**
  * What a search is narrowed to, kept in the address (so a search can be shared and the back button
@@ -19,6 +25,8 @@ export const STATE_CHOICES: readonly StateChoice[] = [
 export interface SearchFilters {
   /** The words searched for, as the person wrote them (white space is folded by the server). */
   q: string;
+  /** How passages are found. It is not a filter: it changes how, not what, is looked at. */
+  mode: SearchMode;
   /** Empty means every document type. */
   types: readonly DocumentType[];
   state: StateChoice;
@@ -29,6 +37,7 @@ export interface SearchFilters {
 
 export const NO_FILTERS: SearchFilters = {
   q: "",
+  mode: "keyword",
   types: [],
   state: "notRejected",
   from: "",
@@ -60,13 +69,16 @@ export function filtersFromParams(params: URLSearchParams): SearchFilters {
     const value = params.get(name) ?? "";
     return isRealDay(value) ? value : "";
   };
-  return { q: params.get("q") ?? "", types, state, from: day("from"), to: day("to") };
+  const asked = params.get("mode");
+  const mode: SearchMode = SEARCH_MODES.find((choice) => choice === asked) ?? "keyword";
+  return { q: params.get("q") ?? "", mode, types, state, from: day("from"), to: day("to") };
 }
 
 /** The address for some filters; nothing set is the empty address. */
 export function paramsFromFilters(filters: SearchFilters): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.q.trim() !== "") params.set("q", filters.q);
+  if (filters.mode !== "keyword") params.set("mode", filters.mode);
   for (const type of filters.types) params.append("type", type);
   if (filters.state !== "notRejected") params.set("state", filters.state);
   if (filters.from) params.set("from", filters.from);
@@ -77,6 +89,7 @@ export function paramsFromFilters(filters: SearchFilters): URLSearchParams {
 export function queryFromFilters(filters: SearchFilters): SearchQuery {
   return {
     q: filters.q.trim(),
+    mode: filters.mode,
     documentTypes: filters.types,
     states: STATES_OF[filters.state],
     from: filters.from || undefined,

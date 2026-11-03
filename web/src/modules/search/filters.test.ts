@@ -16,6 +16,7 @@ describe("search filters", () => {
   it("round-trips through the address", () => {
     const filters = {
       q: "chest pain",
+      mode: "keyword" as const,
       types: ["lab_report", "note"] as const,
       state: "confirmed" as const,
       from: "2024-01-01",
@@ -26,6 +27,32 @@ describe("search filters", () => {
       "q=chest+pain&type=lab_report&type=note&state=confirmed&from=2024-01-01&to=2024-12-31",
     );
     expect(filtersFromParams(params)).toEqual(filters);
+  });
+
+  it("keeps the mode in the address only when it is not the default", () => {
+    const semantic = { ...NO_FILTERS, q: "edema", mode: "semantic" as const };
+    expect(paramsFromFilters(semantic).toString()).toBe("q=edema&mode=semantic");
+    expect(filtersFromParams(new URLSearchParams("q=edema&mode=semantic"))).toEqual(semantic);
+    expect(paramsFromFilters({ ...semantic, mode: "keyword" }).toString()).toBe("q=edema");
+  });
+
+  it("accepts the three modes the API offers", () => {
+    for (const mode of ["keyword", "semantic", "hybrid"] as const) {
+      expect(filtersFromParams(new URLSearchParams({ q: "a", mode })).mode).toBe(mode);
+    }
+    const hybrid = { ...NO_FILTERS, q: "edema", mode: "hybrid" as const };
+    expect(paramsFromFilters(hybrid).toString()).toBe("q=edema&mode=hybrid");
+  });
+
+  it("ignores a mode it does not offer, and searches by words", () => {
+    for (const mode of ["Hybrid", "Semantic", "", "meaning", "both"]) {
+      expect(filtersFromParams(new URLSearchParams({ q: "a", mode })).mode).toBe("keyword");
+    }
+  });
+
+  it("does not count the mode as a filter that narrows", () => {
+    expect(isNarrowed({ ...NO_FILTERS, mode: "semantic" })).toBe(false);
+    expect(queryFromFilters({ ...NO_FILTERS, q: "a", mode: "semantic" }).mode).toBe("semantic");
   });
 
   it("leaves the default out of the address", () => {

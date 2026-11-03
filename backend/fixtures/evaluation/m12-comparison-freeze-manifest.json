@@ -1,0 +1,118 @@
+{
+  "synthetic": true,
+  "name": "m12-comparison-freeze-manifest",
+  "manifest_version": 1,
+  "frozen_on": "2026-11-03",
+  "status": "FROZEN. The files below are never edited; a change is a new version made through the Owner. This file holds the SHA-256 of the others and cannot hold its own.",
+  "approval": {
+    "basis": "the Owner's instruction 'Execute M12 S6 AR-3 v4 Through M12 S7' of 2026-11-03, which authorises 'Perform the approved query freeze' and says 'Follow the existing M12 specification and decision sheet'",
+    "values_adopted_as_proposed": [
+      "K",
+      "percentiles",
+      "DOMAIN",
+      "SEED",
+      "the 24 queries and their wording",
+      "the candidate universe",
+      "the report of the absent_concept check",
+      "Q-1 to Q-7 as proposed in section 12 of the specification"
+    ],
+    "decided_earlier": [
+      "EV-01 to EV-08",
+      "S-1",
+      "S-2",
+      "ADR-0025 sixth addendum (a literal mention is count-only; T7 is a diagnostic only)",
+      "Q-8 (strata only from explicit annotations; unavailable in S6)"
+    ],
+    "recorded_in": "docs/reviews/M12-decisions.md, section 6.40"
+  },
+  "files": [
+    {
+      "path": "backend/fixtures/evaluation/m12-comparison-queries-v1.json",
+      "sha256": "7380a25f213d0ae3291ae6508aaf118f8f42932789d72c9c845545481700cbbc"
+    },
+    {
+      "path": "backend/fixtures/evaluation/m12-comparison-specification-v1.md",
+      "sha256": "6b882163a15f2d47c2c7d944599dd3dd7c74019fbd66e2a7c42d6dc7e3469b0d"
+    },
+    {
+      "path": "backend/fixtures/evaluation/m12-comparison-resolution-v1.json",
+      "sha256": "17134b628cd54bd53922f99114a12df5ee7c4c4f61abfe38a8cd0e08e58d1e34"
+    }
+  ],
+  "inputs": {
+    "datasets": [
+      {
+        "path": "backend/fixtures/evaluation/synthetic-seed1-6x4-noise0.json",
+        "name": "synthetic-seed1-6x4-noise0",
+        "version": 1,
+        "sha256": "ae07d426ab94868b38b3d429805dccf77b5a7a182ef6846c464deb2fa142f489",
+        "documents": 24,
+        "passages": 140
+      },
+      {
+        "path": "backend/fixtures/evaluation/synthetic-seed1-6x4-noise3.json",
+        "name": "synthetic-seed1-6x4-noise3",
+        "version": 1,
+        "sha256": "84aa83f3d89191b25f23237af8fd79c17547415225d63c21035fbe0587c26459",
+        "documents": 24,
+        "passages": 197
+      }
+    ],
+    "generator": "template generator",
+    "generator_version": 1
+  },
+  "tools": {
+    "resolver_script": {
+      "path": "backend/scripts/m12_resolve_comparison_set.py",
+      "version": 1,
+      "sha256": "2a6578a10b49ae37bc1468a5c748363b04903f9fc62d93926beaf3476a550c5f"
+    },
+    "t7_script": {
+      "path": "backend/scripts/t7_key_vs_mentions.py",
+      "version": 1,
+      "sha256": "d7f893921f88034d2d406ee81ab058fc034ae90c98df6ea6d9f5a31e4b797435",
+      "use": "a diagnostic only",
+      "output_recorded_in_the_repository": false
+    }
+  },
+  "parameters": {
+    "k_permutations": 10000,
+    "percentiles": [
+      2.5,
+      97.5
+    ],
+    "percentile_method": "nearest rank",
+    "domain": "medatlas-m12-chance-band-v1",
+    "seed": "m12-comparison-1",
+    "cutoffs": [
+      1,
+      5,
+      10
+    ],
+    "depth": 10,
+    "fusion_constant": 60,
+    "fusion_depth": 100,
+    "embedder_model": "fake-char-pattern@1"
+  },
+  "evidence": {
+    "evaluation_of_2026-11-03": {
+      "what": "eval retrieval --methods keyword,semantic,hybrid on each dataset, in the disposable database medatlas_eval_m12 (dropped afterwards); the M11 control queries only",
+      "report_sha256": {
+        "synthetic-seed1-6x4-noise0": "a635967331b90b63980c5cd8c8f13ccc6f426f8943006d814170845bde79fe3c",
+        "synthetic-seed1-6x4-noise3": "012a338e8144b0cbc187daeea7a169a0126616d03853662534e80bfe2ea6932e"
+      },
+      "recorded_in": "docs/reviews/M12-S6-geval-reports-2026-11-03.txt (the two reports, verbatim), and docs/reviews/M12-decisions.md, section 6.40 (the commands and the conditions)",
+      "reports_file": {
+        "path": "docs/reviews/M12-S6-geval-reports-2026-11-03.txt",
+        "sha256": "86235b6781e3b58c34022905fcb0213fc5da293fd951637355a46b3682696a90"
+      }
+    },
+    "resolution": "m12-comparison-resolution-v1.json, made by the resolver script from the frozen queries and the two datasets; the passage counts equal those the database test pins (140 and 197)"
+  },
+  "comparison_run": false,
+  "not_done": [
+    "the chance baseline, the band, and the 'beats' cells are not computed: there is no code for them",
+    "the comparison set was not asked of any method",
+    "no result about whether a method beats another is claimed"
+  ]
+}

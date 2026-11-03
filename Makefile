@@ -75,7 +75,7 @@ eval-synthetic: ## Run the generated datasets through the pipeline with a perfec
 	cd backend && uv run python -m medatlas eval extraction --oracle --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
 
 .PHONY: eval-retrieval
-eval-retrieval: ## Score keyword search on the queries the two checked-in generated datasets give (makes their evaluation batches, then parses and chunks them; needs migrate)
+eval-retrieval: ## Score keyword search on the queries the two checked-in generated datasets give (makes their evaluation batches, then parses and chunks them; keyword search only: semantic and hybrid need --methods, by hand, and then the guarded embed stage with the fake test-only embedder; needs migrate; refuses unless the database is named medatlas_eval_*, MEDATLAS_CONFIRM_WRITE_TO_DATABASE is exactly that name, and MEDATLAS_STORAGE_DIR is an absolute path inside the temporary directory)
 	cd backend && uv run python -m medatlas eval retrieval --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise0.json
 	cd backend && uv run python -m medatlas eval retrieval --golden-file fixtures/evaluation/synthetic-seed1-6x4-noise3.json
 

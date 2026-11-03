@@ -208,14 +208,15 @@ def test_runs_are_paged(app_client: TestClient) -> None:
 
 def test_bad_run_list_parameters_are_validation_errors(app_client: TestClient) -> None:
     for params in (
-        {"stage": "embed"},  # a stage that does not exist yet (M12)
+        {"stage": "not_a_stage"},
         {"limit": 0},
         {"limit": 101},
         {"document_version_id": "x"},
     ):
         response = app_client.get(f"{API}/processing-runs", params=params)
         assert response.status_code == 422, params
-    assert app_client.get(f"{API}/processing-runs", params={"stage": "chunk"}).status_code == 200
+    for stage in ("chunk", "embed"):
+        assert app_client.get(f"{API}/processing-runs", params={"stage": stage}).status_code == 200
     bad_cursor = app_client.get(f"{API}/processing-runs", params={"cursor": "not-a-cursor"})
     assert (bad_cursor.status_code, bad_cursor.json()["code"]) == (422, "invalid_cursor")
 

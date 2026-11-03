@@ -61,6 +61,47 @@ def enqueue(
     return EnqueuedRun(run=queued, created=True)
 
 
+def enqueue_once_per_parent_and_model(
+    conn: Connection,
+    *,
+    stage: str,
+    document_version_id: UUID,
+    component_name: str,
+    component_version: str,
+    parent_run_id: UUID,
+    provider: str,
+    model: str,
+) -> EnqueuedRun:
+    """Queue a run, unless one is queued, running, or done for the same version, parent run, and
+    model, whatever its component or its version (ADR-0025 P-21b).
+
+    This is the exception to `enqueue`, whose idea of "the same work" includes the component's
+    version. For a stage whose output is unique per input and model (an embedding is), a new
+    version of the code is not new work: only a new parent run or a new model is. The caller
+    serialises requests, as for `enqueue`.
+    """
+    existing = run_repo.find_live_for_parent_and_model(
+        conn,
+        stage=stage,
+        document_version_id=document_version_id,
+        parent_run_id=parent_run_id,
+        model=model,
+    )
+    if existing is not None:
+        return EnqueuedRun(run=existing, created=False)
+    queued = run_repo.insert_queued(
+        conn,
+        stage=stage,
+        document_version_id=document_version_id,
+        component_name=component_name,
+        component_version=component_version,
+        parent_run_id=parent_run_id,
+        provider=provider,
+        model=model,
+    )
+    return EnqueuedRun(run=queued, created=True)
+
+
 def latest_succeeded(
     conn: Connection, *, stage: str, document_version_id: UUID
 ) -> ProcessingRun | None:

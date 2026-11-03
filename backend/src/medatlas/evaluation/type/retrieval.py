@@ -16,6 +16,10 @@ from medatlas.extraction.type.golden import Kind
 # with no quotes (all present, in any order). A person types either.
 Mode = Literal["phrase", "words"]
 MODES: tuple[Mode, ...] = ("phrase", "words")
+# The method that answers: keyword search (M11), search by meaning, or both fused (ADR-0025). The
+# last two refuse the phrase form (it is quoted), so they are asked in the words form only.
+Method = Literal["keyword", "semantic", "hybrid"]
+METHODS: tuple[Method, ...] = ("keyword", "semantic", "hybrid")
 CUTOFFS: tuple[int, ...] = (1, 5, 10)
 
 
@@ -64,6 +68,7 @@ class ModeReport:
     mode: Mode
     overall: Metrics
     by_kind: dict[Kind, Metrics]
+    method: Method = "keyword"
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,10 @@ class RetrievalReport:
     passages: int
     queries: int
     modes: tuple[ModeReport, ...]
+    # Set when semantic or hybrid search was asked: how many passages were embedded (all of them,
+    # or the run is refused) and by which model.
+    embedded_passages: int | None = None
+    embedder_model: str | None = None
 
 
 class RetrievalEvalError(Exception):

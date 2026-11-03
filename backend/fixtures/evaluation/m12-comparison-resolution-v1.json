@@ -1,0 +1,1525 @@
+{
+  "datasets": [
+    {
+      "dataset": "synthetic-seed1-6x4-noise0",
+      "dataset_sha256": "ae07d426ab94868b38b3d429805dccf77b5a7a182ef6846c464deb2fa142f489",
+      "dataset_version": 1,
+      "documents": 24,
+      "passages": 140,
+      "queries": [
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q001",
+          "mentions": {
+            "both": 1,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 1,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 1
+        },
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q002",
+          "mentions": {
+            "both": 1,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 1,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 1
+        },
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q003",
+          "mentions": {
+            "both": 6,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 6,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 6
+        },
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q004",
+          "mentions": {
+            "both": 6,
+            "key_only": 0,
+            "mention_only": 2
+          },
+          "places": 6,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-02-lab",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-02-lab",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "p6",
+              1
+            ],
+            [
+              "syn-0004-02-lab",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-02-lab",
+              "p4",
+              1
+            ],
+            [
+              "syn-0006-02-lab",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 6
+        },
+        {
+          "class": "morphology",
+          "dropped": true,
+          "id": "m12-q005",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "morphology",
+          "dropped": false,
+          "id": "m12-q006",
+          "mentions": {
+            "both": 8,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 8,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 8
+        },
+        {
+          "class": "morphology",
+          "dropped": true,
+          "id": "m12-q007",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "morphology",
+          "dropped": true,
+          "id": "m12-q008",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "morphology",
+          "dropped": false,
+          "id": "m12-q009",
+          "mentions": {
+            "both": 3,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 3,
+          "relevant_in_each_place": [
+            [
+              "syn-0005-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 3
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q010",
+          "mentions": {
+            "both": 8,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 8,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 8
+        },
+        {
+          "class": "misspelling",
+          "dropped": true,
+          "id": "m12-q011",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q012",
+          "mentions": {
+            "both": 8,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 8,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0002-03-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-03-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 8
+        },
+        {
+          "class": "misspelling",
+          "dropped": true,
+          "id": "m12-q013",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q014",
+          "mentions": {
+            "both": 9,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 9,
+          "relevant_in_each_place": [
+            [
+              "syn-0003-01-visit",
+              "p5",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "p7",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p5",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "p5",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "p7",
+              1
+            ],
+            [
+              "syn-0005-04-referral",
+              "p5",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p5",
+              1
+            ],
+            [
+              "syn-0006-03-visit",
+              "p5",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p5",
+              1
+            ]
+          ],
+          "relevant_passages": 9
+        },
+        {
+          "class": "abbreviation",
+          "dropped": false,
+          "id": "m12-q015",
+          "mentions": {
+            "both": 8,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 8,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 8
+        },
+        {
+          "class": "abbreviation",
+          "dropped": true,
+          "id": "m12-q016",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "abbreviation",
+          "dropped": false,
+          "id": "m12-q017",
+          "mentions": {
+            "both": 1,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 1,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-03-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 1
+        },
+        {
+          "class": "abbreviation",
+          "dropped": false,
+          "id": "m12-q018",
+          "mentions": {
+            "both": 6,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 6,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0001-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-03-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 6
+        },
+        {
+          "class": "lay_restatement",
+          "dropped": false,
+          "id": "m12-q019",
+          "mentions": {
+            "both": 8,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 8,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 8
+        },
+        {
+          "class": "lay_restatement",
+          "dropped": false,
+          "id": "m12-q020",
+          "mentions": {
+            "both": 1,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 1,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-01-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 1
+        },
+        {
+          "class": "lay_restatement",
+          "dropped": false,
+          "id": "m12-q021",
+          "mentions": {
+            "both": 1,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 1,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-03-visit",
+              "p3",
+              1
+            ]
+          ],
+          "relevant_passages": 1
+        },
+        {
+          "class": "absent_concept",
+          "id": "m12-q022",
+          "passages_holding_the_words": 0
+        },
+        {
+          "class": "absent_concept",
+          "id": "m12-q023",
+          "passages_holding_the_words": 0
+        },
+        {
+          "class": "absent_concept",
+          "id": "m12-q024",
+          "passages_holding_the_words": 0
+        }
+      ]
+    },
+    {
+      "dataset": "synthetic-seed1-6x4-noise3",
+      "dataset_sha256": "84aa83f3d89191b25f23237af8fd79c17547415225d63c21035fbe0587c26459",
+      "dataset_version": 1,
+      "documents": 24,
+      "passages": 197,
+      "queries": [
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q001",
+          "mentions": {
+            "both": 6,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 6,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0002-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 6
+        },
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q002",
+          "mentions": {
+            "both": 6,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 6,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0002-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 6
+        },
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q003",
+          "mentions": {
+            "both": 9,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 9,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 9
+        },
+        {
+          "class": "spelling_variant",
+          "dropped": false,
+          "id": "m12-q004",
+          "mentions": {
+            "both": 5,
+            "key_only": 0,
+            "mention_only": 1
+          },
+          "places": 5,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-02-lab",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0003-02-lab",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-02-lab",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0005-02-lab",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0006-02-lab",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 5
+        },
+        {
+          "class": "morphology",
+          "dropped": false,
+          "id": "m12-q005",
+          "mentions": {
+            "both": 4,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 4,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 4
+        },
+        {
+          "class": "morphology",
+          "dropped": false,
+          "id": "m12-q006",
+          "mentions": {
+            "both": 2,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 2,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 2
+        },
+        {
+          "class": "morphology",
+          "dropped": false,
+          "id": "m12-q007",
+          "mentions": {
+            "both": 3,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 3,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 3
+        },
+        {
+          "class": "morphology",
+          "dropped": true,
+          "id": "m12-q008",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "morphology",
+          "dropped": false,
+          "id": "m12-q009",
+          "mentions": {
+            "both": 9,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 9,
+          "relevant_in_each_place": [
+            [
+              "syn-0003-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0005-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 9
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q010",
+          "mentions": {
+            "both": 2,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 2,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 2
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q011",
+          "mentions": {
+            "both": 15,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 15,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0001-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0002-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0005-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 15
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q012",
+          "mentions": {
+            "both": 8,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 8,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-03-visit",
+              "s1/s1/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 8
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q013",
+          "mentions": {
+            "both": 11,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 11,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0004-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p3",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 11
+        },
+        {
+          "class": "misspelling",
+          "dropped": false,
+          "id": "m12-q014",
+          "mentions": {
+            "both": 9,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 9,
+          "relevant_in_each_place": [
+            [
+              "syn-0003-01-visit",
+              "s1/s3/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s5/p1",
+              1
+            ],
+            [
+              "syn-0003-04-referral",
+              "p5",
+              1
+            ],
+            [
+              "syn-0005-01-visit",
+              "s1/s3/p1",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "s1/s5/p1",
+              1
+            ],
+            [
+              "syn-0005-04-referral",
+              "p5",
+              1
+            ],
+            [
+              "syn-0006-01-visit",
+              "p5",
+              1
+            ],
+            [
+              "syn-0006-03-visit",
+              "s1/s3/p1",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p5",
+              1
+            ]
+          ],
+          "relevant_passages": 9
+        },
+        {
+          "class": "abbreviation",
+          "dropped": false,
+          "id": "m12-q015",
+          "mentions": {
+            "both": 2,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 2,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 2
+        },
+        {
+          "class": "abbreviation",
+          "dropped": false,
+          "id": "m12-q016",
+          "mentions": {
+            "both": 3,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 3,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0006-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 3
+        },
+        {
+          "class": "abbreviation",
+          "dropped": true,
+          "id": "m12-q017",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "abbreviation",
+          "dropped": false,
+          "id": "m12-q018",
+          "mentions": {
+            "both": 1,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 1,
+          "relevant_in_each_place": [
+            [
+              "syn-0005-04-referral",
+              "p4",
+              1
+            ]
+          ],
+          "relevant_passages": 1
+        },
+        {
+          "class": "lay_restatement",
+          "dropped": false,
+          "id": "m12-q019",
+          "mentions": {
+            "both": 2,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 2,
+          "relevant_in_each_place": [
+            [
+              "syn-0002-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 2
+        },
+        {
+          "class": "lay_restatement",
+          "dropped": false,
+          "id": "m12-q020",
+          "mentions": {
+            "both": 6,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 6,
+          "relevant_in_each_place": [
+            [
+              "syn-0001-04-referral",
+              "p4",
+              1
+            ],
+            [
+              "syn-0002-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0002-03-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0003-03-discharge",
+              "s1/s2/p1",
+              1
+            ],
+            [
+              "syn-0004-01-visit",
+              "s1/s1/p1",
+              1
+            ],
+            [
+              "syn-0005-03-discharge",
+              "s1/s2/p1",
+              1
+            ]
+          ],
+          "relevant_passages": 6
+        },
+        {
+          "class": "lay_restatement",
+          "dropped": true,
+          "id": "m12-q021",
+          "mentions": {
+            "both": 0,
+            "key_only": 0,
+            "mention_only": 0
+          },
+          "places": 0,
+          "relevant_in_each_place": [],
+          "relevant_passages": 0
+        },
+        {
+          "class": "absent_concept",
+          "id": "m12-q022",
+          "passages_holding_the_words": 0
+        },
+        {
+          "class": "absent_concept",
+          "id": "m12-q023",
+          "passages_holding_the_words": 0
+        },
+        {
+          "class": "absent_concept",
+          "id": "m12-q024",
+          "passages_holding_the_words": 0
+        }
+      ]
+    }
+  ],
+  "note": "counts only; each dataset is resolved on its own and never added to another; strata are unavailable in M12 S6; mentions are descriptive counts, not relevance",
+  "queries_file": "m12-comparison-queries-v1.json",
+  "queries_sha256": "7380a25f213d0ae3291ae6508aaf118f8f42932789d72c9c845545481700cbbc",
+  "resolution_version": 1
+}

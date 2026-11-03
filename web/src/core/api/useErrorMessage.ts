@@ -47,6 +47,14 @@ const problemKeys = {
   batch_not_found: "errors.problem.batch_not_found",
   invalid_query: "errors.problem.invalid_query",
   document_has_chunks: "errors.problem.document_has_chunks",
+  chunk_required: "errors.problem.chunk_required",
+  document_has_embeddings: "errors.problem.document_has_embeddings",
+  // Semantic search (ADR-0025 P-13b, P-13e, P-13f). The Thai of every string added for semantic
+  // search, these three and the ones under `search.mode`, `search.semantic`, and `search.embed`, is
+  // unreviewed (D11).
+  operators_not_supported: "errors.problem.operators_not_supported",
+  phrase_not_embeddable: "errors.problem.phrase_not_embeddable",
+  embedder_unavailable: "errors.problem.embedder_unavailable",
 } as const;
 
 function isKnownCode(code: string): code is keyof typeof problemKeys {

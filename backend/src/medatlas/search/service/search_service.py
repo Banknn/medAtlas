@@ -1,4 +1,4 @@
-"""Keyword search inside one subject (ADR-0024).
+"""Keyword search inside one subject (ADR-0024). Search by meaning is `semantic_service`.
 
 A search finds the **passages** of a subject's chunked documents and the **facts** of its documents
 whose words contain the words asked for, and says where each is and why it matched. It chooses
@@ -57,6 +57,15 @@ def clean_query(raw: str) -> str:
     return text
 
 
+def check_date_range(filters: SearchFilters) -> None:
+    """Raise `invalid_date_range` (422) for a range that ends before it starts. Every mode checks it
+    before it looks the subject up."""
+    if filters.date_from and filters.date_to and filters.date_from > filters.date_to:
+        raise AppError(
+            "invalid_date_range", "The date range ends before it starts", status_code=422
+        )
+
+
 def search_subject(
     db: Database,
     subject_id: UUID,
@@ -73,14 +82,11 @@ def search_subject(
     naming it is what scopes the search, as it scopes a subject's timeline (ADR-0023, D2).
     """
     phrase = clean_query(query)
-    if filters.date_from and filters.date_to and filters.date_from > filters.date_to:
-        raise AppError(
-            "invalid_date_range", "The date range ends before it starts", status_code=422
-        )
+    check_date_range(filters)
     subject_service.get_subject(db, subject_id)
     with db.transaction() as conn:
-        _require_a_word(conn, phrase)
-        passages = _passages(
+        require_a_word(conn, phrase)
+        passages = passage_hits(
             conn,
             passage_search_repo.search(
                 conn,
@@ -94,7 +100,7 @@ def search_subject(
             phrase,
             highlight=True,
         )
-        facts = _facts(
+        facts = facts_of(
             conn,
             fact_search_repo.search(
                 conn,
@@ -121,8 +127,8 @@ def search_passages(
     """
     phrase = clean_query(query)
     with db.transaction() as conn:
-        _require_a_word(conn, phrase)
-        return _passages(
+        require_a_word(conn, phrase)
+        return passage_hits(
             conn,
             passage_search_repo.search(
                 conn,
@@ -138,12 +144,12 @@ def search_passages(
         )
 
 
-def _require_a_word(conn: Connection, phrase: str) -> None:
+def require_a_word(conn: Connection, phrase: str) -> None:
     if not query_repo.has_positive_term(conn, phrase):
         raise AppError("invalid_query", "Include at least one word to look for", status_code=422)
 
 
-def _document(row: dict[str, Any]) -> DocumentRef:
+def document_ref(row: dict[str, Any]) -> DocumentRef:
     recorded = row["document_date"]
     return DocumentRef(
         document_id=row["document_id"],
@@ -159,7 +165,7 @@ def _document(row: dict[str, Any]) -> DocumentRef:
     )
 
 
-def _passages(
+def passage_hits(
     conn: Connection, rows: list[dict[str, Any]], phrase: str, *, highlight: bool
 ) -> PassageResults:
     marked: dict[UUID, str] = {}
@@ -193,13 +199,13 @@ def _passages(
                 segment_ordinal=row["segment_ordinal"],
                 start_offset=row["start_offset"],
                 end_offset=row["end_offset"],
-                document=_document(row),
+                document=document_ref(row),
             )
         )
     return PassageResults(items=hits, total=rows[0]["total_count"] if rows else 0)
 
 
-def _facts(conn: Connection, rows: list[dict[str, Any]], phrase: str) -> FactResults:
+def facts_of(conn: Connection, rows: list[dict[str, Any]], phrase: str) -> FactResults:
     if not rows:
         return FactResults(items=[], total=0)
     entries = {
@@ -238,7 +244,7 @@ def _facts(conn: Connection, rows: list[dict[str, Any]], phrase: str) -> FactRes
                 entry=entry,
                 matched_fields=tuple(matches),
                 matched_terms=tuple(terms),
-                document=_document(row),
+                document=document_ref(row),
             )
         )
     return FactResults(items=hits, total=rows[0]["total_count"])

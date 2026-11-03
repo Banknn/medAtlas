@@ -1,0 +1,1651 @@
+diff --git a/backend/src/medatlas/__main__.py b/backend/src/medatlas/__main__.py
+--- a/backend/src/medatlas/__main__.py
++++ b/backend/src/medatlas/__main__.py
+@@ -24,7 +24,7 @@
+ from medatlas.document.service import parse_service
+ from medatlas.evaluation.service import dataset_service, eval_service, retrieval_eval, smoke_task
+ from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
+-from medatlas.evaluation.type.retrieval import RetrievalEvalError
++from medatlas.evaluation.type.retrieval import METHODS, Method, RetrievalEvalError
+ from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
+ from medatlas.extraction.service.oracle_model import KeyOracle
+ from medatlas.extraction.type.golden import GoldenFileError
+@@ -187,6 +187,16 @@
+         ),
+     )
+     eval_retrieval.add_argument("--golden-file", type=Path, required=True)
++    eval_retrieval.add_argument(
++        "--methods",
++        type=_methods,
++        default=("keyword",),
++        help=(
++            "which methods answer, separated by commas: keyword, semantic, hybrid (default: "
++            "keyword). Semantic and hybrid embed the documents with the test-only embedder first "
++            "and are asked in the words form only"
++        ),
++    )
+     review = commands.add_parser(
+         "review", help="reviewer decisions as evaluation data (development)"
+     )
+@@ -616,6 +626,16 @@
+     return 0
+ 
+ 
++def _methods(text: str) -> tuple[Method, ...]:
++    """The methods named in `--methods`, once each, in the order of `METHODS`."""
++    named = text.split(",")
++    if any(name not in METHODS for name in named) or len(set(named)) != len(named):
++        raise argparse.ArgumentTypeError(
++            f"choose from {', '.join(METHODS)}, separated by commas, each at most once"
++        )
++    return tuple(method for method in METHODS if method in named)
++
++
+ def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
+     """Score keyword search on the queries an answer key gives, and print the report.
+ 
+@@ -662,8 +682,13 @@
+             db, store, get_actor(), parameters, max_bytes=settings.max_upload_bytes
+         )
+         subject_ids = _subjects_of(db, made.batch.id)
+-        preparation.prepare(db, store, subject_ids)
+-        report = retrieval_eval.evaluate(db, subject_ids, golden)
++        # The fake, test-only embedder, and only when a method that searches by meaning is asked
++        # for: without one, `prepare` runs the `parse` and `chunk` stages and no other.
++        embedder = FakeEmbedder() if any(m != "keyword" for m in args.methods) else None
++        preparation.prepare(db, store, subject_ids, embedder=embedder)
++        report = retrieval_eval.evaluate(
++            db, subject_ids, golden, methods=args.methods, embedder=embedder
++        )
+     except (AppError, RetrievalEvalError) as error:
+         print(f"error: {error}", file=sys.stderr)
+         return 1
+diff --git a/backend/src/medatlas/evaluation/service/retrieval_eval.py b/backend/src/medatlas/evaluation/service/retrieval_eval.py
+--- a/backend/src/medatlas/evaluation/service/retrieval_eval.py
++++ b/backend/src/medatlas/evaluation/service/retrieval_eval.py
+@@ -23,10 +23,12 @@
+ from hashlib import sha256
+ from uuid import UUID
+ 
++from medatlas.ai.type.embedding import EmbeddingProvider
+ from medatlas.evaluation.type.retrieval import (
+     CUTOFFS,
+     MODES,
+     LabelledQuery,
++    Method,
+     Metrics,
+     Mode,
+     ModeReport,
+@@ -39,7 +41,8 @@
+ from medatlas.extraction.type.golden import GoldenDocument, GoldenFile, Kind
+ from medatlas.fact.service.proposal_key import normalise
+ from medatlas.platform.db import Database
+-from medatlas.search.service import preparation, search_service
++from medatlas.search.service import multi_subject_search, preparation, search_service
++from medatlas.search.type.search import PassageHit
+ 
+ DEPTH = max(CUTOFFS)
+ 
+@@ -123,11 +126,11 @@
+     )
+ 
+ 
+-def mode_report(mode: Mode, scores: Sequence[QueryScore]) -> ModeReport:
++def mode_report(mode: Mode, scores: Sequence[QueryScore], method: Method = "keyword") -> ModeReport:
+     by_kind: dict[Kind, Metrics] = {}
+     for kind in sorted({s.query.kind for s in scores}):
+         by_kind[kind] = metrics_of([s for s in scores if s.query.kind == kind])
+-    return ModeReport(mode=mode, overall=metrics_of(scores), by_kind=by_kind)
++    return ModeReport(mode=mode, overall=metrics_of(scores), by_kind=by_kind, method=method)
+ 
+ 
+ # --- the database: preparing and asking -----------------------------------------------------------
+@@ -152,23 +155,84 @@
+     return found
+ 
+ 
++def _asked(methods: Sequence[Method], modes: Sequence[Mode]) -> list[tuple[Method, Mode]]:
++    """Which (method, form) pairs are asked, in order. Semantic and hybrid search refuse the quoted
++    phrase form, so they are asked in the words form only."""
++    return [
++        (method, mode)
++        for method in methods
++        for mode in modes
++        if method == "keyword" or mode == "words"
++    ]
++
++
++def _require_complete_embeddings(
++    db: Database, subject_ids: Sequence[UUID], embedder: EmbeddingProvider | None
++) -> int:
++    """How many passages are embedded, or `RetrievalEvalError` if any is not (or there is none).
++
++    Semantic and hybrid search rank only embedded passages, so a partial embedding would measure
++    the coverage and not the method.
++    """
++    if embedder is None:
++        raise RetrievalEvalError("semantic and hybrid search need an embedder")
++    coverage = multi_subject_search.coverage_of(db, subject_ids, embedder)
++    if coverage.embedded == 0 or coverage.not_embedded != 0:
++        raise RetrievalEvalError("the passages are not all embedded by the embedder's model")
++    return coverage.embedded
++
++
++def _passages(
++    db: Database,
++    subject_ids: Sequence[UUID],
++    text: str,
++    method: Method,
++    embedder: EmbeddingProvider | None,
++) -> list[PassageHit]:
++    """The method's best `DEPTH` passages for the phrase, in its order."""
++    if method == "keyword":
++        return search_service.search_passages(db, subject_ids, text, limit=DEPTH).items
++    if embedder is None:
++        raise RetrievalEvalError("semantic and hybrid search need an embedder")
++    if method == "semantic":
++        return multi_subject_search.search_subjects_by_meaning(
++            db, subject_ids, text, limit=DEPTH, embedder=embedder
++        ).items
++    return [
++        hit.passage
++        for hit in multi_subject_search.search_subjects_hybrid(
++            db, subject_ids, text, limit=DEPTH, embedder=embedder
++        ).items
++    ]
++
++
+ def evaluate(
+     db: Database,
+     subject_ids: Sequence[UUID],
+     golden: GoldenFile,
+     *,
+     modes: Sequence[Mode] = MODES,
++    methods: Sequence[Method] = ("keyword",),
++    embedder: EmbeddingProvider | None = None,
+ ) -> RetrievalReport:
+-    """Run every labelled query of the file over the subjects' chunked documents and score them."""
++    """Run every labelled query of the file over the subjects' chunked documents and score them.
++
++    By default only keyword search is asked, as in M11. With `semantic` or `hybrid` in `methods`
++    the passages must all be embedded by `embedder` first (`RetrievalEvalError` otherwise).
++    """
+     key_of = documents_by_key(db, subject_ids, golden)
++    embedded = (
++        _require_complete_embeddings(db, subject_ids, embedder)
++        if any(method != "keyword" for method in methods)
++        else None
++    )
+     queries = labelled_queries(golden.documents)
+-    scores: dict[Mode, list[QueryScore]] = {mode: [] for mode in modes}
++    asked = _asked(methods, modes)
++    scores: dict[tuple[Method, Mode], list[QueryScore]] = {pair: [] for pair in asked}
+     for query in queries:
+-        for mode in modes:
+-            hits = search_service.search_passages(
+-                db, subject_ids, query.text(mode), limit=DEPTH
+-            ).items
+-            scores[mode].append(
++        for method, mode in asked:
++            hits = _passages(db, subject_ids, query.text(mode), method, embedder)
++            scores[(method, mode)].append(
+                 score_query(
+                     query,
+                     [
+@@ -188,7 +252,9 @@
+         documents=len(key_of),
+         passages=_passage_count(db, list(key_of)),
+         queries=len(queries),
+-        modes=tuple(mode_report(mode, scores[mode]) for mode in modes),
++        modes=tuple(mode_report(mode, scores[(method, mode)], method) for method, mode in asked),
++        embedded_passages=embedded,
++        embedder_model=embedder.model if embedded is not None and embedder is not None else None,
+     )
+ 
+ 
+@@ -219,12 +285,24 @@
+         f"retrieval baseline: {report.dataset} v{report.version} "
+         f"({report.documents} documents, {report.passages} passages, {report.queries} queries)"
+     ]
++    if report.embedded_passages is not None:
++        lines.append(f"embedded: {report.embedded_passages} of {report.passages} passages")
+     for mode in report.modes:
+-        lines.append(f"mode {mode.mode}")
++        lines.append(
++            f"mode {mode.mode}" if mode.method == "keyword" else f"mode {mode.mode}, {mode.method}"
++        )
+         lines.append(_line("all", mode.overall))
+         lines.extend(_line(kind, metrics) for kind, metrics in mode.by_kind.items())
+-    lines.append(
+-        "note: the queries are the answer key's own words, so these numbers are an exact-keyword "
+-        "baseline over invented text, and say nothing about synonyms, abbreviations, or real notes"
+-    )
++    if any(mode.method != "keyword" for mode in report.modes):
++        lines.append(
++            "note: the queries are the answer key's own words, so every method is asked for words "
++            "the passages contain; semantic and hybrid search use the test-only embedder, and "
++            "these numbers say nothing about real semantic quality, synonyms, or real notes"
++        )
++    else:
++        lines.append(
++            "note: the queries are the answer key's own words, so these numbers are an "
++            "exact-keyword baseline over invented text, and say nothing about synonyms, "
++            "abbreviations, or real notes"
++        )
+     return lines
+diff --git a/backend/src/medatlas/evaluation/type/retrieval.py b/backend/src/medatlas/evaluation/type/retrieval.py
+--- a/backend/src/medatlas/evaluation/type/retrieval.py
++++ b/backend/src/medatlas/evaluation/type/retrieval.py
+@@ -16,6 +16,10 @@
+ # with no quotes (all present, in any order). A person types either.
+ Mode = Literal["phrase", "words"]
+ MODES: tuple[Mode, ...] = ("phrase", "words")
++# The method that answers: keyword search (M11), search by meaning, or both fused (ADR-0025). The
++# last two refuse the phrase form (it is quoted), so they are asked in the words form only.
++Method = Literal["keyword", "semantic", "hybrid"]
++METHODS: tuple[Method, ...] = ("keyword", "semantic", "hybrid")
+ CUTOFFS: tuple[int, ...] = (1, 5, 10)
+ 
+ 
+@@ -64,6 +68,7 @@
+     mode: Mode
+     overall: Metrics
+     by_kind: dict[Kind, Metrics]
++    method: Method = "keyword"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -74,6 +79,10 @@
+     passages: int
+     queries: int
+     modes: tuple[ModeReport, ...]
++    # Set when semantic or hybrid search was asked: how many passages were embedded (all of them,
++    # or the run is refused) and by which model.
++    embedded_passages: int | None = None
++    embedder_model: str | None = None
+ 
+ 
+ class RetrievalEvalError(Exception):
+diff --git a/backend/src/medatlas/search/repo/semantic_multi_repo.py b/backend/src/medatlas/search/repo/semantic_multi_repo.py
+new file mode 100644
+--- /dev/null
++++ b/backend/src/medatlas/search/repo/semantic_multi_repo.py
+@@ -0,0 +1,138 @@
++"""SQL for finding passages by meaning across several subjects at once: for the evaluation only.
++
++The retrieval evaluation asks every query across the subjects of a batch it made (ADR-0025 D13), and
++`semantic_search_repo` takes one subject. These two functions are `scan` and `coverage` with the
++subject test changed from one id to a list; nothing in the API reaches them (ADR-0025 D9, "the
++internal variants are unreachable from the API"; a boundary test pins that).
++
++The scope (the latest succeeded chunk run of each version) and the filters are not written out a
++second time: they are the fragments of `semantic_search_repo`, with the one subject test rewritten,
++so the two cannot drift apart. The module refuses to load if a fragment is no longer shaped as that
++rewrite expects, rather than search a different scope. The SELECT lists are written out here, as
++`semantic_search_repo` writes its own.
++
++The scan has **no SQL ordering of rows that carry vectors** (D6), as there.
++"""
++
++from collections.abc import Iterator, Sequence
++from datetime import date
++from typing import Any
++from uuid import UUID
++
++from medatlas.platform.db import Connection
++from medatlas.search.repo import semantic_search_repo
++from medatlas.search.type.embedding import SCAN_BATCH_SIZE
++from medatlas.search.type.semantic import Coverage, ScanRow
++
++_ONE_SUBJECT = "= %(subject)s"
++_SUBJECT_LIST = "= ANY(%(subjects)s::uuid[])"
++
++
++def _for_subjects(fragment: str) -> str:
++    """`fragment` with its single subject test applied to a list of subjects instead."""
++    if fragment.count(_ONE_SUBJECT) != 1:
++        raise RuntimeError("semantic_search_repo no longer tests the subject the way this expects")
++    rewritten = fragment.replace(_ONE_SUBJECT, _SUBJECT_LIST)
++    if "%(subject)s" in rewritten:
++        raise RuntimeError("semantic_search_repo names the subject somewhere this does not rewrite")
++    return rewritten
++
++
++# The private names are the closed module's own fragments; reading them is the point (see above).
++_CURRENT_RUNS = _for_subjects(semantic_search_repo._CURRENT_RUNS)
++_FILTERS = _for_subjects(semantic_search_repo._FILTERS)
++
++
++def _scope(
++    subject_ids: Sequence[UUID],
++    model: str,
++    document_types: Sequence[str] | None,
++    date_from: date | None,
++    date_to: date | None,
++) -> dict[str, Any]:
++    if not subject_ids:
++        raise ValueError("a search across subjects needs at least one subject")
++    return {
++        "subjects": list(subject_ids),
++        "model": model,
++        "types": list(document_types) if document_types is not None else None,
++        "date_from": date_from,
++        "date_to": date_to,
++    }
++
++
++def scan_subjects(
++    conn: Connection,
++    *,
++    subject_ids: Sequence[UUID],
++    model: str,
++    document_types: Sequence[str] | None,
++    date_from: date | None,
++    date_to: date | None,
++    batch_size: int = SCAN_BATCH_SIZE,
++) -> Iterator[list[ScanRow]]:
++    """The embedded passages of these subjects in scope with their vectors, in no order.
++
++    As `semantic_search_repo.scan`: a named server-side cursor, `batch_size` rows at a time, to be
++    consumed inside the transaction that made it. Raises `ValueError` for no subject.
++    """
++    scope = _scope(subject_ids, model, document_types, date_from, date_to)
++    with conn.cursor(name="semantic_scan_subjects") as cursor:
++        cursor.execute(
++            f"""
++            WITH {_CURRENT_RUNS}
++            SELECT c.id AS chunk_id, e.vector, d.created_at, v.version_number,
++                   s.ordinal AS segment_ordinal, c.start_offset, v.content_hash
++            FROM text_chunk AS c
++            JOIN current_runs AS cr ON cr.run_id = c.processing_run_id
++            JOIN embedding AS e ON e.text_chunk_id = c.id AND e.model = %(model)s
++            JOIN processing_run AS er ON er.id = e.processing_run_id AND er.status = 'succeeded'
++            JOIN segment AS s ON s.id = c.segment_id
++            JOIN document_version AS v ON v.id = c.document_version_id
++            JOIN document AS d ON d.id = v.document_id
++            WHERE {_FILTERS}
++            """,  # noqa: S608  (constant fragments, values are bound parameters)
++            scope,
++        )
++        while rows := cursor.fetchmany(batch_size):
++            yield [
++                ScanRow(
++                    chunk_id=row["chunk_id"],
++                    vector=row["vector"],
++                    created_at=row["created_at"],
++                    version_number=row["version_number"],
++                    segment_ordinal=row["segment_ordinal"],
++                    start_offset=row["start_offset"],
++                    content_hash=row["content_hash"],
++                )
++                for row in rows
++            ]
++
++
++def coverage_subjects(
++    conn: Connection,
++    *,
++    subject_ids: Sequence[UUID],
++    model: str,
++    document_types: Sequence[str] | None,
++    date_from: date | None,
++    date_to: date | None,
++) -> Coverage:
++    """How many passages in scope the model has embedded, and how many it has not: all subjects."""
++    row = conn.execute(
++        f"""
++        WITH {_CURRENT_RUNS}
++        SELECT count(*) FILTER (WHERE er.id IS NOT NULL) AS embedded,
++               count(*) FILTER (WHERE er.id IS NULL) AS not_embedded
++        FROM text_chunk AS c
++        JOIN current_runs AS cr ON cr.run_id = c.processing_run_id
++        JOIN document_version AS v ON v.id = c.document_version_id
++        JOIN document AS d ON d.id = v.document_id
++        LEFT JOIN embedding AS e ON e.text_chunk_id = c.id AND e.model = %(model)s
++        LEFT JOIN processing_run AS er ON er.id = e.processing_run_id AND er.status = 'succeeded'
++        WHERE {_FILTERS}
++        """,  # noqa: S608  (constant fragments, values are bound parameters)
++        _scope(subject_ids, model, document_types, date_from, date_to),
++    ).fetchone()
++    assert row is not None  # noqa: S101  (an aggregate query always returns one row)
++    return Coverage(embedded=row["embedded"], not_embedded=row["not_embedded"])
+diff --git a/backend/src/medatlas/search/service/multi_subject_search.py b/backend/src/medatlas/search/service/multi_subject_search.py
+new file mode 100644
+--- /dev/null
++++ b/backend/src/medatlas/search/service/multi_subject_search.py
+@@ -0,0 +1,201 @@
++"""Search by meaning and by both methods across several subjects: for the evaluation only.
++
++The retrieval evaluation asks every query across the subjects of a batch it made, and the
++application's search is always one subject (`semantic_service`, `hybrid_service`). These are those
++two searches with the subject test applied to a list, as `search_service.search_passages` is for
++keyword search: the caller names the subjects, so the scope is explicit, and nothing in the API
++reaches them (ADR-0025 D9, "the internal variants are unreachable from the API"; a boundary test
++pins that). They return passages only: no facts, no filters, no marked words except where the
++one-subject hybrid search has them, and the coverage is asked for separately (`coverage_of`).
++
++They do the steps of the one-subject searches in their order, so a request is refused by the same
++rule at the same step:
++
++1. the phrase (`clean_query`: `422 invalid_query`);
++2. the operator check (`422 operators_not_supported`), before any database access and before the
++   phrase reaches the embedder;
++3. the positive-term check, in a short transaction of its own that has closed before the embedder is
++   called (`422 invalid_query`);
++4. the embedding, outside any transaction (ADR-0014; `503 embedder_unavailable`, or `422
++   phrase_not_embeddable`);
++5. one consistent read (P-17 = M2): `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` as
++   its first statement, then, for hybrid, the positive-term check again (D-06), the keyword half
++   with its limit set to the depth (D-05), the scan, and the winners' fields.
++
++There is no fallback to another method and no partial answer: a stored vector that fails a check
++fails the request (`StoredVectorError`). Ranking and fusion are `semantic_rank` and `fusion`,
++unchanged; only the scan is the multi-subject one.
++"""
++
++import logging
++from collections.abc import Sequence
++from dataclasses import dataclass
++from uuid import UUID
++
++from medatlas.ai.type.embedding import EmbeddingProvider
++from medatlas.platform.db import Connection, Database
++from medatlas.search.repo import passage_search_repo, semantic_multi_repo, semantic_search_repo
++from medatlas.search.service import (
++    fusion,
++    hybrid_service,
++    operator_rule,
++    phrase_embedding,
++    search_service,
++    semantic_rank,
++    semantic_service,
++)
++from medatlas.search.type.hybrid import FUSION_DEPTH, HybridHit
++from medatlas.search.type.search import PassageHit, PassageResults
++from medatlas.search.type.semantic import Coverage, RankedPassage
++
++logger = logging.getLogger(__name__)
++
++
++@dataclass(frozen=True)
++class HybridPassages:
++    """The best passages of a hybrid answer across subjects, and how many the fusion placed."""
++
++    items: list[HybridHit]
++    total: int
++
++
++def _require_subjects(subject_ids: Sequence[UUID]) -> None:
++    if not subject_ids:
++        raise ValueError("a search across subjects needs at least one subject")
++
++
++def coverage_of(db: Database, subject_ids: Sequence[UUID], embedder: EmbeddingProvider) -> Coverage:
++    """How many passages of these subjects the embedder's model has embedded, and how many not."""
++    _require_subjects(subject_ids)
++    with db.transaction() as conn:
++        semantic_search_repo.begin_consistent_read(conn)
++        return semantic_multi_repo.coverage_subjects(
++            conn,
++            subject_ids=subject_ids,
++            model=embedder.model,
++            document_types=None,
++            date_from=None,
++            date_to=None,
++        )
++
++
++def _rank_subjects(
++    conn: Connection,
++    *,
++    subject_ids: Sequence[UUID],
++    vector: Sequence[float],
++    embedder: EmbeddingProvider,
++) -> list[RankedPassage]:
++    """Every embedded passage of the subjects, ordered by similarity to `vector` (D6).
++
++    Call it inside the consistent read. The keys of the order (ADR-0024 D5 as amended) do not
++    depend on the subject, so this is the order of the union of the subjects' passages.
++    """
++    try:
++        return semantic_rank.rank(
++            vector,
++            semantic_multi_repo.scan_subjects(
++                conn,
++                subject_ids=subject_ids,
++                model=embedder.model,
++                document_types=None,
++                date_from=None,
++                date_to=None,
++            ),
++        )
++    except semantic_rank.StoredVectorError as error:
++        logger.error(
++            "a stored vector failed a check during a semantic scan",
++            extra={"fields": {"chunk_id": str(error.chunk_id), "check": error.check}},
++        )
++        raise
++
++
++def _vector_of(
++    db: Database, subject_ids: Sequence[UUID], query: str, embedder: EmbeddingProvider
++) -> tuple[str, tuple[float, ...]]:
++    """Steps 1 to 4: the cleaned phrase and its vector, before any consistent read."""
++    _require_subjects(subject_ids)
++    phrase = search_service.clean_query(query)
++    operator_rule.require_no_operator(phrase)
++    with db.transaction() as conn:
++        search_service.require_a_word(conn, phrase)
++    return phrase, phrase_embedding.embed_phrase(phrase, embedder)
++
++
++def search_subjects_by_meaning(
++    db: Database,
++    subject_ids: Sequence[UUID],
++    query: str,
++    *,
++    limit: int,
++    embedder: EmbeddingProvider,
++) -> PassageResults:
++    """The `limit` passages of these subjects most like `query`, and how many there are."""
++    _, vector = _vector_of(
++        db, subject_ids, query, embedder
++    )  # no word is marked, no fact looked for
++    with db.transaction() as conn:
++        semantic_search_repo.begin_consistent_read(conn)
++        ranked = _rank_subjects(conn, subject_ids=subject_ids, vector=vector, embedder=embedder)
++        best = ranked[:limit]
++        rows = semantic_search_repo.passages(conn, [passage.chunk_id for passage in best])
++    hits = [
++        semantic_service.meaning_hit(rows[passage.chunk_id], passage.similarity) for passage in best
++    ]
++    return PassageResults(items=hits, total=len(ranked))
++
++
++def search_subjects_hybrid(
++    db: Database,
++    subject_ids: Sequence[UUID],
++    query: str,
++    *,
++    limit: int,
++    embedder: EmbeddingProvider,
++) -> HybridPassages:
++    """The `limit` best passages of these subjects by both methods, and how many were placed."""
++    phrase, vector = _vector_of(db, subject_ids, query, embedder)
++    with db.transaction() as conn:
++        semantic_search_repo.begin_consistent_read(conn)
++        search_service.require_a_word(conn, phrase)  # D-06: again, inside the consistent read
++        keyword_rows = passage_search_repo.search(
++            conn,
++            subject_ids=subject_ids,
++            query=phrase,
++            document_types=None,
++            date_from=None,
++            date_to=None,
++            limit=FUSION_DEPTH,
++        )
++        ranked = _rank_subjects(conn, subject_ids=subject_ids, vector=vector, embedder=embedder)
++        fused = fusion.fuse(
++            hybrid_service.keyword_placements(keyword_rows), fusion.semantic_placements(ranked)
++        )
++        best = fused[:limit]
++
++        # As the one-subject search: a passage the keyword method placed has all its fields and its
++        # matched words are marked (D-08); the others come from the winners' query, with no word
++        # marked, because no word found them.
++        keyword_row_of = {row["chunk_id"]: row for row in keyword_rows}
++        keyword_hits: dict[UUID, PassageHit] = {
++            hit.chunk_id: hit
++            for hit in search_service.passage_hits(
++                conn,
++                [keyword_row_of[item.chunk_id] for item in best if item.chunk_id in keyword_row_of],
++                phrase,
++                highlight=True,
++            ).items
++        }
++        meaning_rows = semantic_search_repo.passages(
++            conn, [item.chunk_id for item in best if item.chunk_id not in keyword_row_of]
++        )
++
++    items: list[HybridHit] = []
++    for item in best:
++        passage = keyword_hits.get(item.chunk_id)
++        if passage is None:
++            meaning = next(c for c in item.contributions if c.method == "semantic")
++            passage = semantic_service.meaning_hit(meaning_rows[item.chunk_id], meaning.score)
++        items.append(HybridHit(passage=passage, score=item.score, contributions=item.contributions))
++    return HybridPassages(items=items, total=len(fused))
+diff --git a/backend/src/medatlas/search/service/preparation.py b/backend/src/medatlas/search/service/preparation.py
+--- a/backend/src/medatlas/search/service/preparation.py
++++ b/backend/src/medatlas/search/service/preparation.py
+@@ -4,19 +4,26 @@
+ every document of some subjects until nothing is left to do. The retrieval evaluation uses it so
+ that it measures the same stages the application runs, not a copy of them; asking for work already
+ done queues nothing.
++
++By default it runs the `parse` and `chunk` stages and no other. Given an embedder it also queues and
++runs the `embed` stage for every chunked version (ADR-0025 D3), so that semantic and hybrid search
++have something to search; this is the only way the evaluation reaches that stage, and the command
++asks its write guard before it gets here (planning record 6.36, OQ-4).
+ """
+ 
+ from collections.abc import Sequence
+ from dataclasses import dataclass
++from typing import Any
+ from uuid import UUID
+ 
++from medatlas.ai.type.embedding import EmbeddingProvider
+ from medatlas.document.client.blob_store import BlobStore
+ from medatlas.document.service import document_service, parse_service
+ from medatlas.document.type.document import Document
+ from medatlas.platform.db import Database
+ from medatlas.processing.service import worker_service
+-from medatlas.processing.type.run import StageHandler
+-from medatlas.search.service import chunk_service
++from medatlas.processing.type.run import Stage, StageHandler
++from medatlas.search.service import chunk_service, embed_stage
+ 
+ _PAGE = 100
+ 
+@@ -51,10 +58,19 @@
+     ]
+ 
+ 
+-def prepare(db: Database, store: BlobStore, subject_ids: Sequence[UUID]) -> int:
+-    """Parse and chunk every document of these subjects, and return how many documents there are."""
++def prepare(
++    db: Database,
++    store: BlobStore,
++    subject_ids: Sequence[UUID],
++    *,
++    embedder: EmbeddingProvider | None = None,
++) -> int:
++    """Parse and chunk every document of these subjects, and return how many documents there are.
++
++    With an `embedder` the chunks are also embedded by it, once (a second call queues nothing).
++    """
+     documents = [d for subject_id in subject_ids for d in _documents_of(db, subject_id)]
+-    handlers: dict[str, StageHandler] = {
++    handlers: dict[str, Stage[Any] | StageHandler] = {
+         "parse": parse_service.stage_handler(store),
+         "chunk": chunk_service.stage_handler(),
+     }
+@@ -66,4 +82,10 @@
+         chunk_service.start_chunk(db, document.id, document.latest_version.id)
+     while worker_service.run_next(db, handlers):
+         pass
++    if embedder is not None:
++        handlers["embed"] = embed_stage.make_stage(embedder)
++        for document in documents:
++            embed_stage.start_embed(db, document.id, document.latest_version.id, embedder)
++        while worker_service.run_next(db, handlers):
++            pass
+     return len(documents)
+diff --git a/backend/tests/test_architecture_boundaries.py b/backend/tests/test_architecture_boundaries.py
+--- a/backend/tests/test_architecture_boundaries.py
++++ b/backend/tests/test_architecture_boundaries.py
+@@ -376,6 +376,25 @@
+     assert not violations, violations
+ 
+ 
++def test_the_internal_multi_subject_variants_are_reached_by_the_evaluation_only() -> None:
++    """ADR-0025 D9: the internal variants are unreachable from the API. The evaluation asks every
++    query across the subjects of a batch through `multi_subject_search`, which reads through
++    `semantic_multi_repo`; no controller, no `app`, and no other service imports either."""
++    internal = (
++        "medatlas.search.service.multi_subject_search",
++        "medatlas.search.repo.semantic_multi_repo",
++    )
++    importers = sorted(
++        path.relative_to(PACKAGE).as_posix()
++        for path in PACKAGE.rglob("*.py")
++        if any(name.startswith(internal) for name in _imports(path))
++    )
++    assert importers == [
++        "evaluation/service/retrieval_eval.py",
++        "search/service/multi_subject_search.py",
++    ]
++
++
+ def test_search_writes_its_own_tables_and_no_other() -> None:
+     """The module owns `text_chunk` and `embedding` (DATA-MODEL 3.16) and writes nothing else: it
+     finds facts and never changes one."""
+diff --git a/backend/tests/unit/test_multi_subject_search.py b/backend/tests/unit/test_multi_subject_search.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/unit/test_multi_subject_search.py
+@@ -0,0 +1,472 @@
++"""The search across subjects does the steps of the one-subject searches, in their order (pure).
++
++`multi_subject_search` is for the evaluation (ADR-0025 D13) and is a list-of-subjects version of
++`semantic_service` and `hybrid_service`. Whether its SQL returns what the one-subject SQL returns is
++a question for a database (the parity tests of the database suite). What can be checked without one
++is everything around the SQL, with a fake database and fake repositories: which step refuses which
++phrase and how early, that the embedder is called outside any transaction and before the consistent
++read, that the multi-subject scan and not the one-subject scan is used, how the rows of several
++subjects are ordered and fused, and that a failure ends the request with no partial answer.
++
++Nothing here opens a connection: the "database" is an object that counts its transactions.
++"""
++
++from collections.abc import Iterator, Sequence
++from contextlib import contextmanager
++from datetime import UTC, datetime
++from typing import Any, cast
++from uuid import UUID, uuid4
++
++import pytest
++
++from medatlas.ai.client.fake_embedder import FakeEmbedder
++from medatlas.platform.db import Database
++from medatlas.platform.errors import AppError
++from medatlas.search.repo import passage_search_repo, semantic_multi_repo, semantic_search_repo
++from medatlas.search.service import (
++    multi_subject_search,
++    phrase_embedding,
++    search_service,
++    semantic_rank,
++)
++from medatlas.search.type.hybrid import FUSION_DEPTH
++from medatlas.search.type.search import DocumentRef, PassageHit, PassageResults
++from medatlas.search.type.semantic import Coverage, ScanRow
++
++SUBJECTS = [uuid4(), uuid4()]
++WHEN = datetime(2026, 1, 1, tzinfo=UTC)
++QUERY_VECTOR = (1.0, 0.0, 0.0)
++EMBEDDER = FakeEmbedder()
++
++
++class _Conn:
++    """What a transaction hands out. The fakes below never use it."""
++
++
++class _FakeDatabase:
++    """A database that is only a count of the transactions open, and a log of when they open."""
++
++    def __init__(self, log: list[str]) -> None:
++        self.log = log
++        self.open = 0
++
++    @contextmanager
++    def transaction(self) -> Iterator[_Conn]:
++        self.open += 1
++        self.log.append("transaction opens")
++        try:
++            yield _Conn()
++        finally:
++            self.open -= 1
++            self.log.append("transaction closes")
++
++
++def _scan_row(chunk_id: UUID, vector: Sequence[float], start: int = 0) -> ScanRow:
++    return ScanRow(
++        chunk_id=chunk_id,
++        vector=vector,
++        created_at=WHEN,
++        version_number=1,
++        segment_ordinal=0,
++        start_offset=start,
++        content_hash="h" * 64,
++    )
++
++
++def _passage_row(chunk_id: UUID, text: str = "text") -> dict[str, Any]:
++    """The fields the winners' query gives for a passage (`semantic_search_repo.passages`)."""
++    return {
++        "chunk_id": chunk_id,
++        "text": text,
++        "start_offset": 0,
++        "end_offset": len(text),
++        "segment_id": uuid4(),
++        "segment_path": "p1",
++        "segment_ordinal": 0,
++        "version_id": uuid4(),
++        "version_number": 1,
++        "file_name": "note.txt",
++        "document_date": None,
++        "document_date_precision": None,
++        "document_id": uuid4(),
++        "document_type": "note",
++    }
++
++
++class _World:
++    """Fakes for everything the search reaches, and the log of what was called, in order."""
++
++    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
++        self.log: list[str] = []
++        self.db = _FakeDatabase(self.log)
++        self.scan_batches: list[list[ScanRow]] = []
++        self.keyword_rows: list[dict[str, Any]] = []
++        self.passage_rows: dict[UUID, dict[str, Any]] = {}
++        self.embed_open: list[int] = []
++        self.scanned_with: dict[str, Any] = {}
++        self.keyword_with: dict[str, Any] = {}
++        self.fetched: list[list[UUID]] = []
++        patch = monkeypatch.setattr
++
++        def require_a_word(_conn: Any, _phrase: str) -> None:
++            self.log.append("positive-term check")
++
++        def embed_phrase(_phrase: str, _embedder: Any) -> tuple[float, ...]:
++            self.embed_open.append(self.db.open)
++            self.log.append("embed")
++            return QUERY_VECTOR
++
++        def begin(_conn: Any) -> None:
++            self.log.append("consistent read")
++
++        def scan_subjects(_conn: Any, **kwargs: Any) -> Iterator[list[ScanRow]]:
++            self.scanned_with = kwargs
++            self.log.append("scan subjects")
++            yield from self.scan_batches
++
++        def passages(_conn: Any, chunk_ids: Sequence[UUID]) -> dict[UUID, dict[str, Any]]:
++            self.fetched.append(list(chunk_ids))
++            self.log.append("winners' fields")
++            return {i: self.passage_rows[i] for i in chunk_ids}
++
++        def keyword_search(_conn: Any, **kwargs: Any) -> list[dict[str, Any]]:
++            self.keyword_with = kwargs
++            self.log.append("keyword half")
++            return self.keyword_rows
++
++        def passage_hits(
++            _conn: Any, rows: list[dict[str, Any]], _phrase: str, *, highlight: bool
++        ) -> PassageResults:
++            assert highlight is True  # as the one-subject hybrid search marks the keyword hits
++            self.log.append("keyword hits")
++            return PassageResults(
++                items=[
++                    PassageHit(
++                        chunk_id=row["chunk_id"],
++                        score=float(row["score"]),
++                        text=row["text"],
++                        highlights=(),
++                        matched_terms=("kw",),
++                        segment_id=row["segment_id"],
++                        segment_path=row["segment_path"],
++                        segment_ordinal=row["segment_ordinal"],
++                        start_offset=row["start_offset"],
++                        end_offset=row["end_offset"],
++                        document=DocumentRef(
++                            document_id=row["document_id"],
++                            version_id=row["version_id"],
++                            version_number=row["version_number"],
++                            file_name=row["file_name"],
++                            document_type=row["document_type"],
++                            document_date=None,
++                        ),
++                    )
++                    for row in rows
++                ],
++                total=len(rows),
++            )
++
++        def coverage_subjects(_conn: Any, **kwargs: Any) -> Coverage:
++            self.scanned_with = kwargs
++            self.log.append("coverage")
++            return Coverage(embedded=4, not_embedded=1)
++
++        def tripwire(name: str) -> Any:
++            def fail(*_args: Any, **_kwargs: Any) -> Any:
++                raise AssertionError(f"the one-subject {name} must not be used across subjects")
++
++            return fail
++
++        patch(search_service, "require_a_word", require_a_word)
++        patch(phrase_embedding, "embed_phrase", embed_phrase)
++        patch(semantic_search_repo, "begin_consistent_read", begin)
++        patch(semantic_search_repo, "passages", passages)
++        patch(semantic_search_repo, "scan", tripwire("scan"))
++        patch(semantic_search_repo, "coverage", tripwire("coverage"))
++        patch(semantic_multi_repo, "scan_subjects", scan_subjects)
++        patch(semantic_multi_repo, "coverage_subjects", coverage_subjects)
++        patch(passage_search_repo, "search", keyword_search)
++        patch(search_service, "passage_hits", passage_hits)
++
++    @property
++    def database(self) -> Database:
++        return cast(Database, self.db)
++
++
++@pytest.fixture
++def world(monkeypatch: pytest.MonkeyPatch) -> _World:
++    return _World(monkeypatch)
++
++
++class _PoisonedEmbedder(FakeEmbedder):
++    def embed(self, request: Any) -> Any:
++        raise AssertionError("the embedder must not be called")
++
++
++def _ids(count: int) -> list[UUID]:
++    return [uuid4() for _ in range(count)]
++
++
++# --- what is refused, and how early --------------------------------------------------------------
++
++
++@pytest.mark.parametrize("function", ["semantic", "hybrid"])
++@pytest.mark.parametrize("phrase", ['"two words"', "-fever", "fever -cough"])
++def test_a_phrase_with_an_operator_is_refused_before_any_database_access_or_embedding(
++    world: _World, function: str, phrase: str
++) -> None:
++    search = (
++        multi_subject_search.search_subjects_by_meaning
++        if function == "semantic"
++        else multi_subject_search.search_subjects_hybrid
++    )
++    with pytest.raises(AppError) as refused:
++        search(world.database, SUBJECTS, phrase, limit=10, embedder=_PoisonedEmbedder())
++    assert refused.value.code == "operators_not_supported"
++    assert world.log == []
++
++
++@pytest.mark.parametrize("function", ["semantic", "hybrid"])
++@pytest.mark.parametrize("phrase", ["", "   ", "a\x07b"])
++def test_an_unusable_phrase_is_refused_by_the_same_rule_before_the_database(
++    world: _World, function: str, phrase: str
++) -> None:
++    search = (
++        multi_subject_search.search_subjects_by_meaning
++        if function == "semantic"
++        else multi_subject_search.search_subjects_hybrid
++    )
++    with pytest.raises(AppError) as refused:
++        search(world.database, SUBJECTS, phrase, limit=10, embedder=_PoisonedEmbedder())
++    assert refused.value.code == "invalid_query"
++    assert world.log == []
++
++
++def test_no_subject_is_a_mistake_of_the_caller_not_an_empty_answer(world: _World) -> None:
++    for call in (
++        lambda: multi_subject_search.search_subjects_by_meaning(
++            world.database, [], "fever", limit=10, embedder=EMBEDDER
++        ),
++        lambda: multi_subject_search.search_subjects_hybrid(
++            world.database, [], "fever", limit=10, embedder=EMBEDDER
++        ),
++        lambda: multi_subject_search.coverage_of(world.database, [], EMBEDDER),
++    ):
++        with pytest.raises(ValueError, match="at least one subject"):
++            call()
++    assert world.log == []
++
++
++def test_a_phrase_with_no_word_to_look_for_never_reaches_the_embedder(
++    world: _World, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    def refuse(_conn: Any, _phrase: str) -> None:
++        world.log.append("positive-term check")
++        raise AppError("invalid_query", "Include at least one word to look for", status_code=422)
++
++    monkeypatch.setattr(search_service, "require_a_word", refuse)
++    with pytest.raises(AppError) as refused:
++        multi_subject_search.search_subjects_by_meaning(
++            world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++        )
++    assert refused.value.code == "invalid_query"
++    assert world.log == ["transaction opens", "positive-term check", "transaction closes"]
++    assert world.embed_open == []
++
++
++@pytest.mark.parametrize("function", ["semantic", "hybrid"])
++def test_a_failed_embedding_ends_the_request_before_the_consistent_read(
++    world: _World, monkeypatch: pytest.MonkeyPatch, function: str
++) -> None:
++    def unavailable(_phrase: str, _embedder: Any) -> tuple[float, ...]:
++        world.log.append("embed")
++        raise AppError("embedder_unavailable", "Search by meaning is unavailable", status_code=503)
++
++    monkeypatch.setattr(phrase_embedding, "embed_phrase", unavailable)
++    search = (
++        multi_subject_search.search_subjects_by_meaning
++        if function == "semantic"
++        else multi_subject_search.search_subjects_hybrid
++    )
++    with pytest.raises(AppError) as failed:
++        search(world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER)
++    assert failed.value.code == "embedder_unavailable"
++    assert world.log == [
++        "transaction opens",
++        "positive-term check",
++        "transaction closes",
++        "embed",
++    ]  # no consistent read, no scan, nothing falls back to keyword search
++
++
++# --- the order of the steps ----------------------------------------------------------------------
++
++
++def test_semantic_search_embeds_outside_a_transaction_then_reads_one_snapshot(
++    world: _World,
++) -> None:
++    a, b = _ids(2)
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0))], [_scan_row(b, (0.0, 1.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a), b: _passage_row(b)}
++    multi_subject_search.search_subjects_by_meaning(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert world.log == [
++        "transaction opens",
++        "positive-term check",
++        "transaction closes",
++        "embed",
++        "transaction opens",
++        "consistent read",  # the first thing the transaction does (it must be the first statement)
++        "scan subjects",
++        "winners' fields",
++        "transaction closes",
++    ]
++    assert world.embed_open == [0]  # ADR-0014: no model call inside a transaction
++
++
++def test_hybrid_search_checks_for_a_word_again_inside_the_consistent_read(world: _World) -> None:
++    a = uuid4()
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a)}
++    multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert world.log == [
++        "transaction opens",
++        "positive-term check",
++        "transaction closes",
++        "embed",
++        "transaction opens",
++        "consistent read",
++        "positive-term check",  # D-06
++        "keyword half",
++        "scan subjects",
++        "keyword hits",
++        "winners' fields",
++        "transaction closes",
++    ]
++    assert world.embed_open == [0]
++
++
++def test_the_scan_and_the_keyword_half_are_asked_for_all_the_subjects_and_no_filter(
++    world: _World,
++) -> None:
++    a = uuid4()
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a)}
++    multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert world.keyword_with["subject_ids"] == SUBJECTS
++    assert world.keyword_with["limit"] == FUSION_DEPTH  # D-05, P-11
++    assert world.keyword_with["document_types"] is None
++    assert world.keyword_with["date_from"] is None
++    assert world.keyword_with["date_to"] is None
++    assert world.scanned_with["subject_ids"] == SUBJECTS
++    assert world.scanned_with["model"] == EMBEDDER.model
++    assert world.scanned_with["document_types"] is None
++
++
++# --- what comes back -----------------------------------------------------------------------------
++
++
++def test_the_passages_of_several_subjects_are_ordered_together_by_similarity(
++    world: _World,
++) -> None:
++    near, middle, far = _ids(3)
++    # two batches, as the rows of two subjects arrive; the order is made after the scan
++    world.scan_batches = [
++        [_scan_row(far, (0.0, 1.0, 0.0)), _scan_row(near, (1.0, 0.0, 0.0))],
++        [_scan_row(middle, (1.0, 1.0, 0.0))],
++    ]
++    world.passage_rows = {i: _passage_row(i) for i in (near, middle, far)}
++    result = multi_subject_search.search_subjects_by_meaning(
++        world.database, SUBJECTS, "fever", limit=2, embedder=EMBEDDER
++    )
++    assert [hit.chunk_id for hit in result.items] == [near, middle]
++    assert result.total == 3  # the passages ranked, not the passages shown
++    assert world.fetched == [[near, middle]]  # only the winners' fields are fetched
++    assert [hit.score for hit in result.items] == [1.0, 0.707107]
++    for hit in result.items:
++        assert hit.highlights == ()  # no word found these
++        assert hit.matched_terms == ()
++
++
++def test_equal_similarities_are_ordered_by_the_keys_of_the_tie_break(world: _World) -> None:
++    first, second = _ids(2)
++    world.scan_batches = [
++        [_scan_row(second, (1.0, 0.0, 0.0), start=50), _scan_row(first, (1.0, 0.0, 0.0), start=10)]
++    ]
++    world.passage_rows = {first: _passage_row(first), second: _passage_row(second)}
++    result = multi_subject_search.search_subjects_by_meaning(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert [hit.chunk_id for hit in result.items] == [first, second]  # the lower offset first
++
++
++def test_hybrid_fuses_the_keyword_list_with_the_ranked_union(world: _World) -> None:
++    only_meaning, both, only_far = _ids(3)
++    world.scan_batches = [
++        [_scan_row(only_meaning, (1.0, 0.0, 0.0))],
++        [_scan_row(both, (1.0, 1.0, 0.0)), _scan_row(only_far, (0.0, 1.0, 0.0))],
++    ]
++    keyword_row = _passage_row(both, "fever text") | {
++        "score": 0.5,
++        "document_created_at": WHEN,
++        "content_hash": "h" * 64,
++        "total_count": 1,
++    }
++    world.keyword_rows = [keyword_row]
++    world.passage_rows = {
++        only_meaning: _passage_row(only_meaning),
++        only_far: _passage_row(only_far),
++    }
++    result = multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=2, embedder=EMBEDDER
++    )
++    # reciprocal rank fusion, k = 60: `both` has keyword rank 1 and semantic rank 2
++    # (1/61 + 1/62), `only_meaning` has semantic rank 1 (1/61), `only_far` semantic rank 3 (1/63)
++    assert [hit.passage.chunk_id for hit in result.items] == [both, only_meaning]
++    assert result.total == 3
++    assert [c.method for c in result.items[0].contributions] == ["keyword", "semantic"]
++    assert [c.method for c in result.items[1].contributions] == ["semantic"]
++    assert result.items[0].passage.matched_terms == ("kw",)  # the keyword method placed it
++    assert result.items[1].passage.matched_terms == ()  # only meaning placed it: no word marked
++    assert world.fetched == [[only_meaning]]  # fields only for what the keyword half did not give
++
++
++def test_hybrid_with_an_empty_keyword_half_is_still_a_hybrid_answer(world: _World) -> None:
++    a, b = _ids(2)
++    world.scan_batches = [[_scan_row(a, (1.0, 0.0, 0.0)), _scan_row(b, (0.0, 1.0, 0.0))]]
++    world.passage_rows = {a: _passage_row(a), b: _passage_row(b)}
++    result = multi_subject_search.search_subjects_hybrid(
++        world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++    )
++    assert [hit.passage.chunk_id for hit in result.items] == [a, b]  # D-07: not keyword's answer
++    assert all([c.method for c in hit.contributions] == ["semantic"] for hit in result.items)
++
++
++def test_a_stored_vector_that_cannot_be_compared_fails_the_request_with_no_partial_answer(
++    world: _World,
++) -> None:
++    good, bad = _ids(2)
++    world.scan_batches = [[_scan_row(good, (1.0, 0.0, 0.0)), _scan_row(bad, (1.0, 0.0))]]
++    world.passage_rows = {good: _passage_row(good)}
++    with pytest.raises(semantic_rank.StoredVectorError):
++        multi_subject_search.search_subjects_by_meaning(
++            world.database, SUBJECTS, "fever", limit=10, embedder=EMBEDDER
++        )
++    assert world.fetched == []  # no winners' query: nothing is answered
++    assert world.log[-1] == "transaction closes"
++
++
++# --- the coverage --------------------------------------------------------------------------------
++
++
++def test_coverage_is_asked_in_a_read_only_snapshot_for_all_the_subjects(world: _World) -> None:
++    coverage = multi_subject_search.coverage_of(world.database, SUBJECTS, EMBEDDER)
++    assert (coverage.embedded, coverage.not_embedded) == (4, 1)
++    assert world.log == ["transaction opens", "consistent read", "coverage", "transaction closes"]
++    assert world.scanned_with["subject_ids"] == SUBJECTS
++    assert world.scanned_with["model"] == EMBEDDER.model
+diff --git a/backend/tests/unit/test_retrieval_eval_methods.py b/backend/tests/unit/test_retrieval_eval_methods.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/unit/test_retrieval_eval_methods.py
+@@ -0,0 +1,217 @@
++"""The retrieval evaluation asks keyword, semantic, and hybrid search (pure).
++
++What the harness does with a method, without a database: which (method, form) pairs are asked, that
++semantic and hybrid search are only asked in the words form, that they are refused unless every
++passage is embedded, how a method is dispatched, how the report says which method a line is of, and
++that the default is still keyword search alone with the report it had in M11. The searches, the key,
++and the passage count are replaced with fakes; what the real searches return is for the database
++suite.
++"""
++
++from types import SimpleNamespace
++from typing import Any, cast
++from uuid import UUID, uuid4
++
++import pytest
++
++from medatlas.ai.client.fake_embedder import FakeEmbedder
++from medatlas.evaluation.service import retrieval_eval
++from medatlas.evaluation.type.retrieval import (
++    MODES,
++    LabelledQuery,
++    Metrics,
++    ModeReport,
++    Place,
++    RetrievalEvalError,
++    RetrievalReport,
++)
++from medatlas.extraction.type.golden import GoldenFile
++from medatlas.platform.db import Database
++from medatlas.search.service import multi_subject_search, search_service
++from medatlas.search.type.hybrid import Contribution, HybridHit
++from medatlas.search.type.search import DocumentRef, PassageHit, PassageResults
++from medatlas.search.type.semantic import Coverage
++
++DB = cast(Database, object())  # never used: every search below is a fake
++SUBJECTS = [uuid4()]
++EMBEDDER = FakeEmbedder()
++
++
++def _hit(version_id: UUID, path: str = "p1", start: int = 0, end: int = 5) -> PassageHit:
++    return PassageHit(
++        chunk_id=uuid4(),
++        score=1.0,
++        text="x" * (end - start),
++        highlights=(),
++        matched_terms=(),
++        segment_id=uuid4(),
++        segment_path=path,
++        segment_ordinal=0,
++        start_offset=start,
++        end_offset=end,
++        document=DocumentRef(
++            document_id=uuid4(),
++            version_id=version_id,
++            version_number=1,
++            file_name="n.txt",
++            document_type="note",
++            document_date=None,
++        ),
++    )
++
++
++def test_semantic_and_hybrid_search_are_asked_in_the_words_form_only() -> None:
++    asked = retrieval_eval._asked(("keyword", "semantic", "hybrid"), MODES)
++    assert asked == [
++        ("keyword", "phrase"),
++        ("keyword", "words"),
++        ("semantic", "words"),
++        ("hybrid", "words"),
++    ]
++
++
++def test_by_default_only_keyword_search_is_asked_in_both_forms_as_in_m11() -> None:
++    assert retrieval_eval._asked(("keyword",), MODES) == [
++        ("keyword", "phrase"),
++        ("keyword", "words"),
++    ]
++
++
++def test_semantic_and_hybrid_search_need_an_embedder() -> None:
++    with pytest.raises(RetrievalEvalError):
++        retrieval_eval._require_complete_embeddings(DB, SUBJECTS, None)
++    with pytest.raises(RetrievalEvalError):
++        retrieval_eval._passages(DB, SUBJECTS, "fever", "semantic", None)
++    with pytest.raises(RetrievalEvalError):
++        retrieval_eval._passages(DB, SUBJECTS, "fever", "hybrid", None)
++
++
++@pytest.mark.parametrize(
++    ("embedded", "not_embedded", "accepted"),
++    [(0, 0, False), (3, 1, False), (0, 4, False), (4, 0, True)],
++)
++def test_the_run_is_refused_unless_every_passage_is_embedded(
++    monkeypatch: pytest.MonkeyPatch, embedded: int, not_embedded: int, accepted: bool
++) -> None:
++    monkeypatch.setattr(
++        multi_subject_search,
++        "coverage_of",
++        lambda _db, _subjects, _embedder: Coverage(embedded=embedded, not_embedded=not_embedded),
++    )
++    if accepted:
++        assert retrieval_eval._require_complete_embeddings(DB, SUBJECTS, EMBEDDER) == 4
++    else:
++        with pytest.raises(RetrievalEvalError, match="not all embedded"):
++            retrieval_eval._require_complete_embeddings(DB, SUBJECTS, EMBEDDER)
++
++
++def test_each_method_is_dispatched_to_its_own_search_at_the_depth_of_the_harness(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    version = uuid4()
++    keyword, meaning, fused = _hit(version), _hit(version), _hit(version)
++    calls: list[tuple[str, Any]] = []
++
++    def search_passages(_db: Any, subjects: Any, text: str, *, limit: int) -> PassageResults:
++        calls.append(("keyword", (subjects, text, limit)))
++        return PassageResults(items=[keyword], total=1)
++
++    def by_meaning(
++        _db: Any, subjects: Any, text: str, *, limit: int, embedder: Any
++    ) -> PassageResults:
++        calls.append(("semantic", (subjects, text, limit, embedder)))
++        return PassageResults(items=[meaning], total=1)
++
++    def hybrid(
++        _db: Any, subjects: Any, text: str, *, limit: int, embedder: Any
++    ) -> multi_subject_search.HybridPassages:
++        calls.append(("hybrid", (subjects, text, limit, embedder)))
++        item = HybridHit(passage=fused, score=0.1, contributions=(Contribution("keyword", 1, 0.5),))
++        return multi_subject_search.HybridPassages(items=[item], total=1)
++
++    monkeypatch.setattr(search_service, "search_passages", search_passages)
++    monkeypatch.setattr(multi_subject_search, "search_subjects_by_meaning", by_meaning)
++    monkeypatch.setattr(multi_subject_search, "search_subjects_hybrid", hybrid)
++    depth = retrieval_eval.DEPTH
++    assert retrieval_eval._passages(DB, SUBJECTS, "q", "keyword", None) == [keyword]
++    assert retrieval_eval._passages(DB, SUBJECTS, "q", "semantic", EMBEDDER) == [meaning]
++    assert retrieval_eval._passages(DB, SUBJECTS, "q", "hybrid", EMBEDDER) == [fused]
++    assert calls == [
++        ("keyword", (SUBJECTS, "q", depth)),
++        ("semantic", (SUBJECTS, "q", depth, EMBEDDER)),
++        ("hybrid", (SUBJECTS, "q", depth, EMBEDDER)),
++    ]
++
++
++def _evaluated(monkeypatch: pytest.MonkeyPatch, methods: Any, embedder: Any) -> RetrievalReport:
++    version = uuid4()
++    query = LabelledQuery(
++        kind="conditions", words="edema", relevant={Place("note-a", "p1"): ((0, 5),)}
++    )
++    relevant, other = _hit(version, "p1", 0, 5), _hit(version, "p9", 0, 5)
++    answers = {"keyword": [relevant], "semantic": [], "hybrid": [other, relevant]}
++    monkeypatch.setattr(retrieval_eval, "documents_by_key", lambda *_a: {version: "note-a"})
++    monkeypatch.setattr(retrieval_eval, "labelled_queries", lambda _documents: [query])
++    monkeypatch.setattr(retrieval_eval, "_passage_count", lambda *_a: 140)
++    monkeypatch.setattr(
++        retrieval_eval,
++        "_require_complete_embeddings",
++        lambda *_a: 140,
++    )
++    monkeypatch.setattr(
++        retrieval_eval, "_passages", lambda _db, _subjects, _text, method, _e: answers[method]
++    )
++    golden = cast(GoldenFile, SimpleNamespace(documents=[], name="synthetic-x", version=1))
++    return retrieval_eval.evaluate(DB, SUBJECTS, golden, methods=methods, embedder=embedder)
++
++
++def test_the_default_report_is_keyword_search_alone_as_it_was(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    report = _evaluated(monkeypatch, ("keyword",), None)
++    assert [(m.method, m.mode) for m in report.modes] == [
++        ("keyword", "phrase"),
++        ("keyword", "words"),
++    ]
++    assert report.embedded_passages is None
++    assert report.embedder_model is None
++    lines = retrieval_eval.format_report(report)
++    assert lines[0] == "retrieval baseline: synthetic-x v1 (1 documents, 140 passages, 1 queries)"
++    assert lines[1] == "mode phrase"
++    assert lines[4] == "mode words"  # after the line of `all` and one of the kind
++    assert "exact-keyword baseline" in lines[-1]
++    assert not any("embedded" in line for line in lines)
++
++
++def test_every_method_is_scored_on_its_own_answers_and_the_report_says_which(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    report = _evaluated(monkeypatch, ("keyword", "semantic", "hybrid"), EMBEDDER)
++    by_method = {m.method: m for m in report.modes if m.mode == "words"}
++    assert by_method["keyword"].overall.mrr == 1.0  # the relevant passage came first
++    assert by_method["semantic"].overall.mrr == 0.0
++    assert by_method["semantic"].overall.no_hit == 1  # nothing relevant in what it returned
++    assert by_method["hybrid"].overall.mrr == 0.5  # an irrelevant passage came first
++    assert report.embedded_passages == 140
++    assert report.embedder_model == EMBEDDER.model
++    lines = retrieval_eval.format_report(report)
++    assert "embedded: 140 of 140 passages" in lines
++    assert "mode words, semantic" in lines
++    assert "mode words, hybrid" in lines
++    assert "mode words" in lines  # keyword's line is unchanged
++    assert "test-only embedder" in lines[-1]
++    assert "exact-keyword baseline" not in lines[-1]
++
++
++def test_a_report_of_one_method_has_no_embedding_line() -> None:
++    metrics = Metrics(queries=1, recall={1: 1.0, 5: 1.0, 10: 1.0}, mrr=1.0, no_hit=0)
++    report = RetrievalReport(
++        dataset="d",
++        version=1,
++        documents=1,
++        passages=2,
++        queries=1,
++        modes=(ModeReport(mode="words", overall=metrics, by_kind={}),),
++    )
++    assert report.modes[0].method == "keyword"
++    assert not any("embedded" in line for line in retrieval_eval.format_report(report))
+diff --git a/backend/tests/unit/test_semantic_multi_repo.py b/backend/tests/unit/test_semantic_multi_repo.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/unit/test_semantic_multi_repo.py
+@@ -0,0 +1,149 @@
++"""The SQL of the scan across subjects is the one-subject SQL, its subject test applied to a list.
++
++Whether it returns the same rows is for a database (the union tests of the database suite). What can
++be checked without one is how the SQL is made: that its scope and filters are the closed module's
++own, rewritten and not copied (so the two cannot drift), that no subject is left as a single id,
++that nothing orders the rows that carry vectors (D6), what is bound, and that no subject is an
++error and not an empty answer. The "connection" records the SQL it is given and returns nothing.
++"""
++
++from collections.abc import Iterator
++from contextlib import contextmanager
++from typing import Any
++from uuid import uuid4
++
++import pytest
++
++from medatlas.platform.db import Connection
++from medatlas.search.repo import semantic_multi_repo, semantic_search_repo
++
++SUBJECTS = [uuid4(), uuid4()]
++MANY = "= ANY(%(subjects)s::uuid[])"
++ONE = "= %(subject)s"
++
++
++class _Cursor:
++    def __init__(self, calls: list[tuple[str, Any]], name: str | None) -> None:
++        self.calls = calls
++        self.name = name
++
++    def execute(self, sql: str, params: Any) -> None:
++        self.calls.append((sql, params))
++
++    def fetchmany(self, _size: int) -> list[Any]:
++        return []
++
++    def fetchone(self) -> dict[str, int]:
++        return {"embedded": 2, "not_embedded": 1}
++
++
++class _Recorder:
++    """A connection that records the SQL it is given."""
++
++    def __init__(self) -> None:
++        self.calls: list[tuple[str, Any]] = []
++        self.cursor_names: list[str | None] = []
++
++    @contextmanager
++    def cursor(self, name: str | None = None) -> Iterator[_Cursor]:
++        self.cursor_names.append(name)
++        yield _Cursor(self.calls, name)
++
++    def execute(self, sql: str, params: Any) -> _Cursor:
++        cursor = _Cursor(self.calls, None)
++        cursor.execute(sql, params)
++        return cursor
++
++    @property
++    def connection(self) -> Connection:
++        return self  # type: ignore[return-value]
++
++
++def test_the_fragments_are_the_closed_modules_own_with_the_subject_test_rewritten() -> None:
++    for mine, theirs in (
++        (semantic_multi_repo._CURRENT_RUNS, semantic_search_repo._CURRENT_RUNS),
++        (semantic_multi_repo._FILTERS, semantic_search_repo._FILTERS),
++    ):
++        assert mine.count(MANY) == 1
++        assert "%(subject)s" not in mine
++        assert mine.replace(MANY, ONE) == theirs  # nothing else differs: scope and filters are one
++
++
++def test_a_fragment_that_no_longer_has_one_subject_test_stops_the_module_loading() -> None:
++    with pytest.raises(RuntimeError, match="no longer tests the subject"):
++        semantic_multi_repo._for_subjects("WHERE a = 1")
++    with pytest.raises(RuntimeError, match="no longer tests the subject"):
++        semantic_multi_repo._for_subjects(f"WHERE a {ONE} AND b {ONE}")
++    with pytest.raises(RuntimeError, match="somewhere this does not rewrite"):
++        semantic_multi_repo._for_subjects(f"WHERE a {ONE} AND b <> %(subject)s")
++
++
++def test_the_scan_binds_the_list_and_the_scope_and_orders_nothing() -> None:
++    conn = _Recorder()
++    batches = list(
++        semantic_multi_repo.scan_subjects(
++            conn.connection,
++            subject_ids=SUBJECTS,
++            model="m@1",
++            document_types=["note"],
++            date_from=None,
++            date_to=None,
++        )
++    )
++    assert batches == []
++    ((sql, params),) = conn.calls
++    assert MANY in sql
++    assert "%(subject)s" not in sql
++    assert "ORDER BY" not in sql.replace("ORDER BY r.document_version_id", "")  # D6: Python orders
++    assert "e.vector" in sql
++    assert params == {
++        "subjects": SUBJECTS,
++        "model": "m@1",
++        "types": ["note"],
++        "date_from": None,
++        "date_to": None,
++    }
++    assert conn.cursor_names == ["semantic_scan_subjects"]  # a named server-side cursor
++
++
++def test_the_coverage_counts_all_the_subjects_the_same_way_as_the_one_subject_query() -> None:
++    conn = _Recorder()
++    coverage = semantic_multi_repo.coverage_subjects(
++        conn.connection,
++        subject_ids=SUBJECTS,
++        model="m@1",
++        document_types=None,
++        date_from=None,
++        date_to=None,
++    )
++    assert (coverage.embedded, coverage.not_embedded) == (2, 1)
++    ((sql, params),) = conn.calls
++    assert MANY in sql
++    assert "%(subject)s" not in sql
++    assert "LEFT JOIN embedding" in sql  # the passages not embedded are counted, not dropped
++    assert params["subjects"] == SUBJECTS
++
++
++def test_no_subject_is_an_error_and_never_an_empty_scope() -> None:
++    conn = _Recorder()
++    with pytest.raises(ValueError, match="at least one subject"):
++        next(
++            semantic_multi_repo.scan_subjects(
++                conn.connection,
++                subject_ids=[],
++                model="m@1",
++                document_types=None,
++                date_from=None,
++                date_to=None,
++            )
++        )
++    with pytest.raises(ValueError, match="at least one subject"):
++        semantic_multi_repo.coverage_subjects(
++            conn.connection,
++            subject_ids=[],
++            model="m@1",
++            document_types=None,
++            date_from=None,
++            date_to=None,
++        )
++    assert conn.calls == []  # nothing was sent
+diff --git a/backend/tests/unit/test_write_guard.py b/backend/tests/unit/test_write_guard.py
+--- a/backend/tests/unit/test_write_guard.py
++++ b/backend/tests/unit/test_write_guard.py
+@@ -8,6 +8,7 @@
+ where pytest puts its files.
+ """
+ 
++import argparse
+ import ast
+ import inspect
+ import os
+@@ -663,18 +664,68 @@
+ # --- the worker path: what the command reaches, so that a change to it is noticed ---------------
+ 
+ 
+-def test_the_command_runs_only_the_parse_and_chunk_stages_of_the_worker_loop() -> None:
++def test_the_command_reaches_the_embed_stage_only_for_a_method_that_searches_by_meaning() -> None:
+     """EV-08, OQ-4: the worker is out of scope unless the command invokes it. It runs `run_next`
+-    (the function the `worker` command loops on) in its own process, with these two handlers, and
+-    never `run_forever`, the `worker` command, or another stage. If a later step adds a stage to
+-    `preparation.prepare` (for example `embed`), this test fails and the guard's reach is read
+-    again, and the Owner is told before the scope grows (planning record 6.36)."""
++    (the function the `worker` command loops on) in its own process. By default `prepare` has the
++    `parse` and `chunk` handlers and no other; the `embed` handler is added only when an embedder
++    is passed, and the command passes one only for `--methods semantic` or `hybrid`. It never runs
++    `run_forever`, the `worker` command, or the `extract` or `normalize` stage. If a later step
++    adds another stage or another way in, this test fails and the Owner is told before the scope
++    grows (planning record 6.36)."""
+     prepare = inspect.getsource(preparation.prepare)
+     assert '"parse": parse_service.stage_handler(store)' in prepare
+     assert '"chunk": chunk_service.stage_handler()' in prepare
+     assert prepare.count("stage_handler(") == 2
+-    for other in ("extract", "normalize", "embed", "run_forever"):
++    before, found, after = prepare.partition("if embedder is not None:")
++    assert found
++    assert "embed_stage" not in before  # not reached unless an embedder is given
++    assert after.count("embed_stage.make_stage(embedder)") == 1
++    for other in ("extract", "normalize", "run_forever"):
+         assert other not in prepare
+     command = inspect.getsource(cli._eval_retrieval)
+     assert "run_forever" not in command
+     assert "_worker(" not in command
++    assert 'embedder = FakeEmbedder() if any(m != "keyword" for m in args.methods) else None' in (
++        command
++    )
++    assert "preparation.prepare(db, store, subject_ids, embedder=embedder)" in command
++
++
++@pytest.mark.parametrize("methods", ["keyword", "semantic", "hybrid", "keyword,semantic,hybrid"])
++def test_a_methods_flag_does_not_change_what_the_guard_asks(
++    monkeypatch: pytest.MonkeyPatch,
++    tmp_path: Path,
++    capsys: pytest.CaptureFixture[str],
++    tripwires: list[str],
++    methods: str,
++) -> None:
++    monkeypatch.setenv("MEDATLAS_DATABASE_URL", URL)
++    golden = ["--golden-file", str(tmp_path / "no-such-file.json"), "--methods", methods]
++    assert cli.main(["eval", "retrieval", *golden]) == 2  # no confirmation: refused first
++    assert "refusing to write" in capsys.readouterr().err
++    monkeypatch.setenv(CONFIRM_VARIABLE, EVAL_DB)
++    assert cli.main(["eval", "retrieval", *golden]) == 1  # one step further: the missing file
++    assert "cannot read golden file" in capsys.readouterr().err
++    assert tripwires == []  # no connection, no store, no batch, no embedding stage
++
++
++@pytest.mark.parametrize(
++    ("text", "expected"),
++    [
++        ("keyword", ("keyword",)),
++        ("semantic,keyword", ("keyword", "semantic")),  # always in one order
++        ("hybrid,semantic,keyword", ("keyword", "semantic", "hybrid")),
++    ],
++)
++def test_the_methods_flag_names_each_method_once_in_a_fixed_order(
++    text: str, expected: tuple[str, ...]
++) -> None:
++    assert cli._methods(text) == expected
++
++
++@pytest.mark.parametrize(
++    "text", ["", "vector", "keyword,", "keyword,keyword", "Keyword", " semantic"]
++)
++def test_the_methods_flag_refuses_anything_else(text: str) -> None:
++    with pytest.raises(argparse.ArgumentTypeError):
++        cli._methods(text)

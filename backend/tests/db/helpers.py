@@ -239,3 +239,61 @@ def new_chunk(
     assert row is not None
     chunk_id: UUID = row["id"]
     return chunk_id
+
+
+def new_embed_run(
+    conn: Connection,
+    version_id: UUID,
+    parent_run_id: UUID,
+    *,
+    status: str = "queued",
+    **columns: Any,
+) -> UUID:
+    """Insert an `embed` run on the output of `parent_run_id` (a chunk run of the same version)."""
+    values: dict[str, Any] = {
+        "stage": "embed",
+        "component_name": "embed_chunks",
+        "component_version": "1",
+        "parent_run_id": parent_run_id,
+        "provider": "fake-embedding",
+        "model": "fake-char-pattern@1",
+        **columns,
+    }
+    return new_run(conn, version_id, status=status, **values)
+
+
+def new_embedding(
+    conn: Connection,
+    run_id: UUID,
+    chunk_id: UUID,
+    chunk_run_id: UUID,
+    *,
+    vector: list[float | None] | str | None = None,
+    dimension: int | None = None,
+    model: str = "fake-char-pattern@1",
+    **columns: Any,
+) -> UUID:
+    """Insert an embedding. `vector` is a list, or an array literal such as `[0:2]={1,2,3}`.
+
+    The default is three elements. The dimension is the length of a list unless the caller gives
+    one (a test breaks that rule); an array literal needs the dimension given.
+    """
+    elements: list[float | None] | str = [1.0, 0.0, -1.0] if vector is None else vector
+    assert dimension is not None or not isinstance(elements, str), "give the dimension of a literal"
+    values: dict[str, Any] = {
+        "text_chunk_id": chunk_id,
+        "chunk_run_id": chunk_run_id,
+        "processing_run_id": run_id,
+        "model": model,
+        "dimension": dimension if dimension is not None else len(elements),
+        **columns,
+    }
+    names = ", ".join([*values, "vector"])
+    marks = ", ".join(["%s"] * len(values))
+    row = conn.execute(
+        f"INSERT INTO embedding ({names}) VALUES ({marks}, %s::double precision[]) RETURNING id",  # noqa: S608  (constant column list, no user input)
+        [*values.values(), elements],
+    ).fetchone()
+    assert row is not None
+    embedding_id: UUID = row["id"]
+    return embedding_id
