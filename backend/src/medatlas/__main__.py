@@ -22,7 +22,14 @@ from medatlas.ai.type.prompt import PromptChangedError
 from medatlas.ai.type.provider import Provider
 from medatlas.document.client.blob_store import BlobStore
 from medatlas.document.service import parse_service
-from medatlas.evaluation.service import dataset_service, eval_service, retrieval_eval, smoke_task
+from medatlas.evaluation.service import (
+    comparison,
+    dataset_service,
+    eval_service,
+    retrieval_eval,
+    smoke_task,
+)
+from medatlas.evaluation.type.comparison import ComparisonError
 from medatlas.evaluation.type.evaluation import DatasetChangedError, DatasetFileError
 from medatlas.evaluation.type.retrieval import METHODS, Method, RetrievalEvalError
 from medatlas.extraction.service import extract_stage, golden_eval, mapping_eval, normalize_stage
@@ -199,6 +206,17 @@ def main(argv: list[str] | None = None) -> int:
             "embed stage, with the fake, test-only embedder and no other (no model, provider, "
             "or network), in the same guarded database; those methods are asked in the words "
             "form only, and nothing falls back to keyword search"
+        ),
+    )
+    eval_retrieval.add_argument(
+        "--comparison",
+        type=Path,
+        default=None,
+        help=(
+            "also set the three methods against chance on the frozen comparison queries "
+            "(m12-comparison-queries-v1.json, verified against its manifest); it needs "
+            "--methods keyword,semantic,hybrid and uses the same fake, test-only embedder "
+            "under the same guard"
         ),
     )
     review = commands.add_parser(
@@ -681,6 +699,16 @@ def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    frozen = None
+    if args.comparison is not None:
+        try:
+            if set(args.methods) != set(METHODS):
+                raise ComparisonError("--comparison needs --methods keyword,semantic,hybrid")
+            frozen = comparison.Frozen(args.comparison)
+            dataset_sha256 = frozen.check_dataset(golden, args.golden_file)
+        except ComparisonError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
     db = _open_database(settings)
     try:
         store = BlobStore(storage_dir)
@@ -695,12 +723,19 @@ def _eval_retrieval(settings: Settings, args: argparse.Namespace) -> int:
         report = retrieval_eval.evaluate(
             db, subject_ids, golden, methods=args.methods, embedder=embedder
         )
-    except (AppError, RetrievalEvalError) as error:
+        compared = None
+        if frozen is not None and embedder is not None:
+            compared = comparison.compare(
+                db, subject_ids, golden, frozen, dataset_sha256=dataset_sha256, embedder=embedder
+            )
+    except (AppError, RetrievalEvalError, ComparisonError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     finally:
         db.close()
     print("\n".join(retrieval_eval.format_report(report)))
+    if compared is not None:
+        print("\n" + "\n".join(comparison.format_comparison(compared)))
     return 0
 
 

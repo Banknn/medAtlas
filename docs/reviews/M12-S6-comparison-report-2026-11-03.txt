@@ -1,0 +1,493 @@
+M12 S6 follow-up: the comparison against chance, run on the frozen set (2026-11-03)
+=====================================================================================
+Counts, rates, and identifiers only (the command prints no query text and no word of a note). This is
+the record of the first run of the comparison report that the roadmap names as an M12 deliverable
+(`eval retrieval --methods keyword,semantic,hybrid --comparison <frozen queries file>`), on the
+frozen comparison set (specification v1, `backend/fixtures/evaluation/m12-comparison-freeze-manifest.json`).
+
+WHAT THIS IS NOT. It is not a finding about the quality of any retrieval method. The embedder is the
+test-only `fake-char-pattern@1`, which compares patterns of characters and does not understand words,
+languages, or medicine; the text is invented and template-made; each class has two to five queries
+(a wide, coarse chance band); and the frozen manifest records `comparison_run: false` because it was
+written at the freeze, before this run (that file is frozen and was not edited). "Above", "inside",
+and "below" are statements about chance for one value; the word "beats" appears only under the
+Owner's rule EV-03 (both values above the band and the difference above half its width), and it
+appears in no cell of either report. Each dataset stands alone and the two are never added.
+
+CONDITIONS OF THE RUNS
+- Database: `medatlas_eval_m12`, a disposable database on the project's own cluster (PostgreSQL 18.4,
+  port 54329), made for these runs with every migration (through 0020_embedding) applied from empty, dropped
+  afterwards. The development database `medatlas` was not connected to. A connection guard outside
+  the repository (it refuses every database but `postgres`, `medatlas_test_<12 hex>`, `medatlas_eval_m12`,
+  and `medatlas_m12_scratch`) logged eight connections, all to `medatlas_eval_m12`.
+- Environment of each run: MEDATLAS_DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:54329/medatlas_eval_m12,
+  MEDATLAS_CONFIRM_WRITE_TO_DATABASE=medatlas_eval_m12, MEDATLAS_STORAGE_DIR=<a new directory inside the
+  operating system's temporary directory>, MEDATLAS_AI_PROVIDER=replay. No model, no provider, no
+  network. The write guard of `eval retrieval` ran first and accepted.
+- Command of each run (the working tree on top of commit d97beec, which was committed together with
+  this record):
+    python -m medatlas eval retrieval --golden-file backend/fixtures/evaluation/<dataset>.json \
+        --methods keyword,semantic,hybrid --comparison backend/fixtures/evaluation/m12-comparison-queries-v1.json
+- Four runs, two per dataset, one after the other, on 2026-11-03 (UTC): noise0 08:37:00 to 08:37:53 and
+  08:38:15 to 08:39:09; noise3 08:39:09 to 08:40:35 and 08:40:35 to 08:42:02. Every run exited 0 and
+  wrote nothing to stderr but the structured logs of the first run of each dataset (40 KB, no
+  ERROR or WARNING line; the second run of a dataset prepared nothing new and logged nothing).
+- No concurrent writer (the Owner's precondition): no one else used the database; the number of
+  sessions connected to it (`pg_stat_activity`, this process excluded) was 0 before and 0 after every
+  run, and 0 before it was dropped. This is the operator's check, not an absolute guarantee, and the
+  coverage check and each search still read in transactions of their own (ADR-0025, sixth addendum C).
+- Repeat: the second run of each dataset printed the same text byte for byte as the first.
+- Inventory of the cluster's databases (name and bytes): before the runs and after the drop it was the
+  same for every database but the disposable one: medatlas 10335935; medatlas_m11_run 11949759;
+  medatlas_m12_scratch 714987199; medatlas_test_2593d7654e52 9795263; medatlas_test_c5c17e98b6fd 9787071;
+  medatlas_test_dde4af226534 9795263; postgres 7960255; template0 7968447; template1 8033983.
+  `medatlas_eval_m12` was 10630847 bytes when made and 12064447 before the drop.
+- The control part of each report (the lines up to the first "note:") is byte for byte the report
+  recorded in `M12-S6-geval-reports-2026-11-03.txt` (SHA-256 a635967331b9... for noise0 and
+  012a338e8144... for noise3): the comparison does not change what the command printed before it.
+
+FROZEN INPUTS (checked against the manifest before the database was opened)
+- m12-comparison-queries-v1.json 7380a25f213d... (24 queries; 21 scored, 3 `absent_concept` as a property check)
+- m12-comparison-specification-v1.md 6b882163a15f...
+- m12-comparison-resolution-v1.json 17134b628cd5... (the run also checked it against the database: every
+  query's places and relevant passages are what the frozen resolution lists, or the run stops)
+- datasets: synthetic-seed1-6x4-noise0 v1, sha256 ae07d426ab94...; synthetic-seed1-6x4-noise3 v1,
+  sha256 84aa83f3d891...
+- constants: DOMAIN medatlas-m12-chance-band-v1, SEED m12-comparison-1, K 10,000, percentiles 2.5 and
+  97.5 by nearest rank, embedder fake-char-pattern@1, retrieval depth 10, fusion k 60 and depth 100.
+
+READINGS OF THE FROZEN SPECIFICATION THAT THE OWNER SHOULD KNOW (surfaced, not silently chosen)
+1. Exact fractions instead of floats. Section 6 says "Values are floats; comparisons use them
+   unrounded". The code keeps every value as an exact fraction (a draw is a whole number of 1/2520, the
+   least common multiple of 1 to 10, because a recall is found over at most ten and a reciprocal rank is
+   one over at most ten) and prints four decimals. Reason: the strict rule of section 8 ("a - b > h")
+   gave a wrong answer in floating point on the specification's own table: for a class of five queries
+   the table says only 5/5 against 3/5 can satisfy the rule, but 0.8 - 0.6 > 0.2 is true in floats, so
+   4/5 against 3/5 would have been called "beats". A test pins this. Where no value is on a
+   boundary the two readings print the same numbers. The specification is frozen and was not edited.
+2. The rule of the halves (section 6) was applied once. In both datasets the odd and even draws did not
+   agree to three decimals on at least one limit at K = 10,000, so K was multiplied by ten (100,000, as
+   each report says). After that, one cell in each dataset still has halves that disagree (noise0:
+   misspelling, recall@10; noise3: spelling_variant, MRR); it is printed as DISAGREE and not hidden. The
+   rule does not say whether to repeat; repeating it (K = 1,000,000) would cost about ten times as
+   long and is the Owner's decision. It was not tried, so what it would change is not known.
+3. The check of section 6 ("the mean of the draws must agree with the exact baseline within the Monte
+   Carlo error, and the report prints both"): in every cell of both reports the two are printed; the
+   largest difference is 0.0006 (noise0) and 0.0008 (noise3). The two were computed by independent code
+   (a closed formula and 100,000 SHA-256 permutations).
+4. Queries with no relevant place in a dataset are dropped for that dataset and never scored as zero
+   (noise0: 6 of 21; noise3: 3 of 21; named in each report), as the specification says. This leaves
+   classes of two to five queries.
+
+WHAT THE REPORTS CONTAIN, AS COUNTS (not interpretation)
+- Each report has five classes x four metrics = 20 cells. Position of each method's class value:
+  noise0: keyword inside 20; semantic above 12, inside 8; hybrid above 12, inside 8; below 0.
+  noise3: keyword inside 20; semantic above 12, inside 8; hybrid above 11, inside 9; below 0.
+- "Beats" cells: 0 in both reports. (A "beats" cell needs both values above the band; the keyword value
+  is 0 for every scored query in both datasets, 15 in noise0 and 18 in noise3: no relevant passage in
+  its first ten. That is what one expects of queries that are other forms of a term -- another
+  spelling, an inflection, a misspelling, an abbreviation, a plain-language phrase -- put to exact-term
+  keyword search; it was not examined query by query. So no keyword value is above its band.)
+- Semantic and hybrid have the same value in every cell of the noise0 report and in every cell but two
+  of the noise3 report (class abbreviation, recall@10 and MRR: semantic 0.4444 and 0.0889, hybrid 0.3333
+  and 0.0333). The difference is one query, m12-q016, where semantic search found a relevant passage at
+  rank 6 and hybrid search did not find one in its first ten. For the other queries the keyword list
+  held no passage that changed the order of the first ten; why was not examined.
+- The three `absent_concept` queries: keyword returns 0 passages; semantic and hybrid return 10 of 10
+  asked with a top score between 0.109764 and 0.210042 (noise0) -- a property of an exact scan with no
+  threshold, printed as a property check and excluded from every metric.
+
+LIMITATIONS
+- A test-only embedder that compares characters: the semantic and hybrid values say nothing about real
+  semantic quality, synonyms, or real notes, and 'above its band' for them says only that a character
+  pattern overlapped more than a random order would.
+- 24 invented queries, 21 scored, two to five per class after the drops; no polarity or experiencer
+  strata (unavailable, none inferred); a literal mention is a descriptive count in the per-query table
+  and never relevance; the per-query bands are shown and never used.
+- Two datasets of invented, template-made English notes, 140 and 197 passages.
+- The run is single-machine, single-cluster (PostgreSQL 18.4).
+
+----- report: dataset noise0; SHA-256 of the report text below: c71c105f6c6fd0ea3e54ae7447ebef13dd4592f149024aa2d06f1766064a49f2 -----
+retrieval baseline: synthetic-seed1-6x4-noise0 v1 (24 documents, 140 passages, 41 queries)
+embedded: 140 of 140 passages
+mode phrase
+  all              41 queries  recall@1 1.000  recall@5 0.995  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       11 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     13 queries  recall@1 1.000  recall@5 0.985  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words
+  all              41 queries  recall@1 1.000  recall@5 0.995  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       11 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     13 queries  recall@1 1.000  recall@5 0.985  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, semantic
+  all              41 queries  recall@1 0.902  recall@5 0.878  recall@10 0.949  MRR 0.932  no hit 0
+  conditions       11 queries  recall@1 0.909  recall@5 0.970  recall@10 0.947  MRR 0.932  no hit 0
+  events            3 queries  recall@1 0.667  recall@5 0.750  recall@10 1.000  MRR 0.733  no hit 0
+  medications       7 queries  recall@1 0.857  recall@5 0.886  recall@10 0.917  MRR 0.929  no hit 0
+  observations     13 queries  recall@1 0.923  recall@5 0.760  recall@10 0.928  MRR 0.942  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, hybrid
+  all              41 queries  recall@1 1.000  recall@5 0.995  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       11 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     13 queries  recall@1 1.000  recall@5 0.985  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+note: the queries are the answer key's own words, so every method is asked for words the passages contain; semantic and hybrid search use the test-only embedder, and these numbers say nothing about real semantic quality, synonyms, or real notes
+
+comparison against chance: synthetic-seed1-6x4-noise0 v1 (dataset sha256 ae07d426ab94, 140 passages)
+frozen: m12-comparison-queries-v1.json 7380a25f213d, m12-comparison-resolution-v1.json 17134b628cd5, m12-comparison-specification-v1.md 6b882163a15f
+band: 100000 permutations (SHA-256, never a random generator), nearest rank 2.5 and 97.5; raised from the frozen count because the two halves did not agree
+queries dropped for this dataset (no relevant place), never scored as zero: m12-q005, m12-q007, m12-q008, m12-q011, m12-q013, m12-q016
+strata: unavailable (KeyedItem carries no polarity or experiencer; none is inferred)
+a literal mention is a descriptive count in the per-query table and is never relevance
+
+class spelling_variant: 4 queries
+  a class of 4 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0250  band [0.0000, 0.2500] width 0.2500  halves agree  mean of draws 0.0250
+     keyword 0.0000 inside   semantic 0.7500 above   hybrid 0.7500 above   | a-b: key-sem -0.7500, key-hyb -0.7500, sem-hyb +0.0000; h 0.1250
+  recall@5  chance 0.0393  band [0.0000, 0.3000] width 0.3000  halves agree  mean of draws 0.0393
+     keyword 0.0000 inside   semantic 0.8500 above   hybrid 0.8500 above   | a-b: key-sem -0.8500, key-hyb -0.8500, sem-hyb +0.0000; h 0.1500
+  recall@10 chance 0.0714  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0716
+     keyword 0.0000 inside   semantic 0.8750 above   hybrid 0.8750 above   | a-b: key-sem -0.8750, key-hyb -0.8750, sem-hyb +0.0000; h 0.1667
+  mrr       chance 0.0681  band [0.0000, 0.3000] width 0.3000  halves agree  mean of draws 0.0681
+     keyword 0.0000 inside   semantic 0.8750 above   hybrid 0.8750 above   | a-b: key-sem -0.8750, key-hyb -0.8750, sem-hyb +0.0000; h 0.1500
+  no hit (expected under chance 3.13): keyword 4, semantic 0, hybrid 0
+
+class morphology: 2 queries; dropped m12-q005, m12-q007, m12-q008
+  a class of 2 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0393  band [0.0000, 0.5000] width 0.5000  halves agree  mean of draws 0.0394
+     keyword 0.0000 inside   semantic 1.0000 above   hybrid 1.0000 above   | a-b: key-sem -1.0000, key-hyb -1.0000, sem-hyb +0.0000; h 0.2500
+  recall@5  chance 0.0464  band [0.0000, 0.2667] width 0.2667  halves agree  mean of draws 0.0469
+     keyword 0.0000 inside   semantic 0.9000 above   hybrid 0.9000 above   | a-b: key-sem -0.9000, key-hyb -0.9000, sem-hyb +0.0000; h 0.1333
+  recall@10 chance 0.0714  band [0.0000, 0.2917] width 0.2917  halves agree  mean of draws 0.0718
+     keyword 0.0000 inside   semantic 0.7500 above   hybrid 0.7500 above   | a-b: key-sem -0.7500, key-hyb -0.7500, sem-hyb +0.0000; h 0.1458
+  mrr       chance 0.1047  band [0.0000, 0.5000] width 0.5000  halves agree  mean of draws 0.1053
+     keyword 0.0000 inside   semantic 1.0000 above   hybrid 1.0000 above   | a-b: key-sem -1.0000, key-hyb -1.0000, sem-hyb +0.0000; h 0.2500
+  no hit (expected under chance 1.34): keyword 2, semantic 0, hybrid 0
+
+class misspelling: 3 queries; dropped m12-q011, m12-q013
+  a class of 3 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0595  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0592
+     keyword 0.0000 inside   semantic 0.6667 above   hybrid 0.6667 above   | a-b: key-sem -0.6667, key-hyb -0.6667, sem-hyb +0.0000; h 0.1667
+  recall@5  chance 0.0595  band [0.0000, 0.2000] width 0.2000  halves agree  mean of draws 0.0594
+     keyword 0.0000 inside   semantic 0.6000 above   hybrid 0.6000 above   | a-b: key-sem -0.6000, key-hyb -0.6000, sem-hyb +0.0000; h 0.1000
+  recall@10 chance 0.0714  band [0.0000, 0.1898] width 0.1898  halves DISAGREE  mean of draws 0.0713
+     keyword 0.0000 inside   semantic 0.5046 above   hybrid 0.5046 above   | a-b: key-sem -0.5046, key-hyb -0.5046, sem-hyb +0.0000; h 0.0949
+  mrr       chance 0.1542  band [0.0000, 0.5000] width 0.5000  halves agree  mean of draws 0.1541
+     keyword 0.0000 inside   semantic 0.6667 above   hybrid 0.6667 above   | a-b: key-sem -0.6667, key-hyb -0.6667, sem-hyb +0.0000; h 0.2500
+  no hit (expected under chance 1.59): keyword 3, semantic 1, hybrid 1
+
+class abbreviation: 3 queries; dropped m12-q016
+  a class of 3 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0357  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0355
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.1667
+  recall@5  chance 0.0452  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0448
+     keyword 0.0000 inside   semantic 0.0667 inside   hybrid 0.0667 inside   | a-b: key-sem -0.0667, key-hyb -0.0667, sem-hyb +0.0000; h 0.1667
+  recall@10 chance 0.0714  band [0.0000, 0.3889] width 0.3889  halves agree  mean of draws 0.0708
+     keyword 0.0000 inside   semantic 0.1806 inside   hybrid 0.1806 inside   | a-b: key-sem -0.1806, key-hyb -0.1806, sem-hyb +0.0000; h 0.1944
+  mrr       chance 0.0950  band [0.0000, 0.4000] width 0.4000  halves agree  mean of draws 0.0945
+     keyword 0.0000 inside   semantic 0.2222 inside   hybrid 0.2222 inside   | a-b: key-sem -0.2222, key-hyb -0.2222, sem-hyb +0.0000; h 0.2000
+  no hit (expected under chance 2.11): keyword 3, semantic 1, hybrid 1
+
+class lay_restatement: 3 queries
+  a class of 3 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0238  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0237
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.1667
+  recall@5  chance 0.0429  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0426
+     keyword 0.0000 inside   semantic 0.3333 inside   hybrid 0.3333 inside   | a-b: key-sem -0.3333, key-hyb -0.3333, sem-hyb +0.0000; h 0.1667
+  recall@10 chance 0.0714  band [0.0000, 0.3750] width 0.3750  halves agree  mean of draws 0.0711
+     keyword 0.0000 inside   semantic 0.3333 inside   hybrid 0.3333 inside   | a-b: key-sem -0.3333, key-hyb -0.3333, sem-hyb +0.0000; h 0.1875
+  mrr       chance 0.0636  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0634
+     keyword 0.0000 inside   semantic 0.1111 inside   hybrid 0.1111 inside   | a-b: key-sem -0.1111, key-hyb -0.1111, sem-hyb +0.0000; h 0.1667
+  no hit (expected under chance 2.40): keyword 3, semantic 2, hybrid 2
+
+per query (exact chance values; each method's r@1 r@5 r@10 MRR; first relevant rank)
+  m12-q001 spelling_variant: N 140 P 1 M 1; chance 0.0071 0.0357 0.0714 0.0209, no hit 0.9286; mentions both 1 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 1.0000 1.0000 0.5000  rank 2
+      hybrid   0.0000 1.0000 1.0000 0.5000  rank 2
+  m12-q002 spelling_variant: N 140 P 1 M 1; chance 0.0071 0.0357 0.0714 0.0209, no hit 0.9286; mentions both 1 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 1.0000 1.0000 1.0000  rank 1
+      hybrid   1.0000 1.0000 1.0000 1.0000  rank 1
+  m12-q003 spelling_variant: N 140 P 6 M 6; chance 0.0429 0.0429 0.0714 0.1153, no hit 0.6356; mentions both 6 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 0.6000 0.5000 1.0000  rank 1
+      hybrid   1.0000 0.6000 0.5000 1.0000  rank 1
+  m12-q004 spelling_variant: N 140 P 6 M 6; chance 0.0429 0.0429 0.0714 0.1153, no hit 0.6356; mentions both 6 key-only 0 mention-only 2
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 0.8000 1.0000 1.0000  rank 1
+      hybrid   1.0000 0.8000 1.0000 1.0000  rank 1
+  m12-q006 morphology: N 140 P 8 M 8; chance 0.0571 0.0571 0.0714 0.1488, no hit 0.5440; mentions both 8 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 0.8000 0.5000 1.0000  rank 1
+      hybrid   1.0000 0.8000 0.5000 1.0000  rank 1
+  m12-q009 morphology: N 140 P 3 M 3; chance 0.0214 0.0357 0.0714 0.0606, no hit 0.7993; mentions both 3 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 1.0000 1.0000 1.0000  rank 1
+      hybrid   1.0000 1.0000 1.0000 1.0000  rank 1
+  m12-q010 misspelling: N 140 P 8 M 8; chance 0.0571 0.0571 0.0714 0.1488, no hit 0.5440; mentions both 8 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 0.8000 0.6250 1.0000  rank 1
+      hybrid   1.0000 0.8000 0.6250 1.0000  rank 1
+  m12-q012 misspelling: N 140 P 8 M 8; chance 0.0571 0.0571 0.0714 0.1488, no hit 0.5440; mentions both 8 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q014 misspelling: N 140 P 9 M 9; chance 0.0643 0.0643 0.0714 0.1648, no hit 0.5028; mentions both 9 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 1.0000 0.8889 1.0000  rank 1
+      hybrid   1.0000 1.0000 0.8889 1.0000  rank 1
+  m12-q015 abbreviation: N 140 P 8 M 8; chance 0.0571 0.0571 0.0714 0.1488, no hit 0.5440; mentions both 8 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.2000 0.3750 0.5000  rank 2
+      hybrid   0.0000 0.2000 0.3750 0.5000  rank 2
+  m12-q017 abbreviation: N 140 P 1 M 1; chance 0.0071 0.0357 0.0714 0.0209, no hit 0.9286; mentions both 1 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q018 abbreviation: N 140 P 6 M 6; chance 0.0429 0.0429 0.0714 0.1153, no hit 0.6356; mentions both 6 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.1667 0.1667  rank 6
+      hybrid   0.0000 0.0000 0.1667 0.1667  rank 6
+  m12-q019 lay_restatement: N 140 P 8 M 8; chance 0.0571 0.0571 0.0714 0.1488, no hit 0.5440; mentions both 8 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q020 lay_restatement: N 140 P 1 M 1; chance 0.0071 0.0357 0.0714 0.0209, no hit 0.9286; mentions both 1 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q021 lay_restatement: N 140 P 1 M 1; chance 0.0071 0.0357 0.0714 0.0209, no hit 0.9286; mentions both 1 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 1.0000 1.0000 0.3333  rank 3
+      hybrid   0.0000 1.0000 1.0000 0.3333  rank 3
+
+per-query bands from the same draws (shown, never used for a position or 'beats')
+  m12-q001: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 1.0000] width 1.0000  recall@10 [0.0000, 1.0000] width 1.0000  mrr [0.0000, 0.2500] width 0.2500
+  m12-q002: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 1.0000] width 1.0000  recall@10 [0.0000, 1.0000] width 1.0000  mrr [0.0000, 0.2500] width 0.2500
+  m12-q003: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 1.0000] width 1.0000
+  m12-q004: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 1.0000] width 1.0000
+  m12-q006: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 1.0000] width 1.0000
+  m12-q009: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.3333] width 0.3333  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 0.5000] width 0.5000
+  m12-q010: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 1.0000] width 1.0000
+  m12-q012: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 1.0000] width 1.0000
+  m12-q014: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2222] width 0.2222  mrr [0.0000, 1.0000] width 1.0000
+  m12-q015: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 1.0000] width 1.0000
+  m12-q017: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 1.0000] width 1.0000  recall@10 [0.0000, 1.0000] width 1.0000  mrr [0.0000, 0.2500] width 0.2500
+  m12-q018: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 1.0000] width 1.0000
+  m12-q019: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 1.0000] width 1.0000
+  m12-q020: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 1.0000] width 1.0000  recall@10 [0.0000, 1.0000] width 1.0000  mrr [0.0000, 0.2500] width 0.2500
+  m12-q021: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 1.0000] width 1.0000  recall@10 [0.0000, 1.0000] width 1.0000  mrr [0.0000, 0.2500] width 0.2500
+
+absent concepts: a property check (passages returned of 10 asked, top score), no metric
+  m12-q022: keyword 0, semantic 10 top 0.210042, hybrid 10 top 0.210042
+  m12-q023: keyword 0, semantic 10 top 0.191741, hybrid 10 top 0.191741
+  m12-q024: keyword 0, semantic 10 top 0.109764, hybrid 10 top 0.109764
+note: diagnostics of three methods on invented text with a test-only embedder that does not understand words; no statement about real semantic quality follows. 'beats' is used only under the owner's rule (both above the band and the difference above half its width).
+
+----- report: dataset noise3; SHA-256 of the report text below: 7e09662bc95af90326b818ba7f0034e2b05c736d42cd6147ac8b557bce63bff5 -----
+retrieval baseline: synthetic-seed1-6x4-noise3 v1 (24 documents, 197 passages, 55 queries)
+embedded: 197 of 197 passages
+mode phrase
+  all              55 queries  recall@1 1.000  recall@5 0.996  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       23 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 1.000  recall@5 0.987  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words
+  all              55 queries  recall@1 1.000  recall@5 0.996  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       23 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 1.000  recall@5 0.987  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, semantic
+  all              55 queries  recall@1 0.782  recall@5 0.705  recall@10 0.729  MRR 0.806  no hit 8
+  conditions       23 queries  recall@1 0.652  recall@5 0.555  recall@10 0.581  MRR 0.696  no hit 6
+  events            3 queries  recall@1 0.667  recall@5 0.667  recall@10 0.833  MRR 0.704  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 0.857  recall@10 0.879  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 0.800  recall@5 0.733  recall@10 0.738  MRR 0.813  no hit 2
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+mode words, hybrid
+  all              55 queries  recall@1 1.000  recall@5 0.990  recall@10 1.000  MRR 1.000  no hit 0
+  conditions       23 queries  recall@1 1.000  recall@5 0.986  recall@10 1.000  MRR 1.000  no hit 0
+  events            3 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  medications       7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+  observations     15 queries  recall@1 1.000  recall@5 0.987  recall@10 1.000  MRR 1.000  no hit 0
+  procedures        7 queries  recall@1 1.000  recall@5 1.000  recall@10 1.000  MRR 1.000  no hit 0
+note: the queries are the answer key's own words, so every method is asked for words the passages contain; semantic and hybrid search use the test-only embedder, and these numbers say nothing about real semantic quality, synonyms, or real notes
+
+comparison against chance: synthetic-seed1-6x4-noise3 v1 (dataset sha256 84aa83f3d891, 197 passages)
+frozen: m12-comparison-queries-v1.json 7380a25f213d, m12-comparison-resolution-v1.json 17134b628cd5, m12-comparison-specification-v1.md 6b882163a15f
+band: 100000 permutations (SHA-256, never a random generator), nearest rank 2.5 and 97.5; raised from the frozen count because the two halves did not agree
+queries dropped for this dataset (no relevant place), never scored as zero: m12-q008, m12-q017, m12-q021
+strata: unavailable (KeyedItem carries no polarity or experiencer; none is inferred)
+a literal mention is a descriptive count in the per-query table and is never relevance
+
+class spelling_variant: 4 queries
+  a class of 4 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0330  band [0.0000, 0.2500] width 0.2500  halves agree  mean of draws 0.0327
+     keyword 0.0000 inside   semantic 0.5000 above   hybrid 0.5000 above   | a-b: key-sem -0.5000, key-hyb -0.5000, sem-hyb +0.0000; h 0.1250
+  recall@5  chance 0.0330  band [0.0000, 0.1500] width 0.1500  halves agree  mean of draws 0.0331
+     keyword 0.0000 inside   semantic 0.4500 above   hybrid 0.4500 above   | a-b: key-sem -0.4500, key-hyb -0.4500, sem-hyb +0.0000; h 0.0750
+  recall@10 chance 0.0508  band [0.0000, 0.1528] width 0.1528  halves agree  mean of draws 0.0508
+     keyword 0.0000 inside   semantic 0.4167 above   hybrid 0.4167 above   | a-b: key-sem -0.4167, key-hyb -0.4167, sem-hyb +0.0000; h 0.0764
+  mrr       chance 0.0901  band [0.0000, 0.3438] width 0.3438  halves DISAGREE  mean of draws 0.0900
+     keyword 0.0000 inside   semantic 0.5000 above   hybrid 0.5000 above   | a-b: key-sem -0.5000, key-hyb -0.5000, sem-hyb +0.0000; h 0.1719
+  no hit (expected under chance 2.85): keyword 4, semantic 2, hybrid 2
+
+class morphology: 4 queries; dropped m12-q008
+  a class of 4 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0228  band [0.0000, 0.2500] width 0.2500  halves agree  mean of draws 0.0233
+     keyword 0.0000 inside   semantic 0.2500 inside   hybrid 0.2500 inside   | a-b: key-sem -0.2500, key-hyb -0.2500, sem-hyb +0.0000; h 0.1250
+  recall@5  chance 0.0305  band [0.0000, 0.1458] width 0.1458  halves agree  mean of draws 0.0306
+     keyword 0.0000 inside   semantic 0.2500 above   hybrid 0.2500 above   | a-b: key-sem -0.2500, key-hyb -0.2500, sem-hyb +0.0000; h 0.0729
+  recall@10 chance 0.0508  band [0.0000, 0.2083] width 0.2083  halves agree  mean of draws 0.0509
+     keyword 0.0000 inside   semantic 0.5000 above   hybrid 0.5000 above   | a-b: key-sem -0.5000, key-hyb -0.5000, sem-hyb +0.0000; h 0.1042
+  mrr       chance 0.0630  band [0.0000, 0.2917] width 0.2917  halves agree  mean of draws 0.0635
+     keyword 0.0000 inside   semantic 0.3214 above   hybrid 0.3214 above   | a-b: key-sem -0.3214, key-hyb -0.3214, sem-hyb +0.0000; h 0.1458
+  no hit (expected under chance 3.19): keyword 4, semantic 1, hybrid 1
+
+class misspelling: 5 queries
+  a class of 5 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0457  band [0.0000, 0.2000] width 0.2000  halves agree  mean of draws 0.0460
+     keyword 0.0000 inside   semantic 0.4000 above   hybrid 0.4000 above   | a-b: key-sem -0.4000, key-hyb -0.4000, sem-hyb +0.0000; h 0.1000
+  recall@5  chance 0.0487  band [0.0000, 0.1600] width 0.1600  halves agree  mean of draws 0.0489
+     keyword 0.0000 inside   semantic 0.2800 above   hybrid 0.2800 above   | a-b: key-sem -0.2800, key-hyb -0.2800, sem-hyb +0.0000; h 0.0800
+  recall@10 chance 0.0569  band [0.0000, 0.1672] width 0.1672  halves agree  mean of draws 0.0570
+     keyword 0.0000 inside   semantic 0.2978 above   hybrid 0.2978 above   | a-b: key-sem -0.2978, key-hyb -0.2978, sem-hyb +0.0000; h 0.0836
+  mrr       chance 0.1191  band [0.0000, 0.3667] width 0.3667  halves agree  mean of draws 0.1195
+     keyword 0.0000 inside   semantic 0.4000 above   hybrid 0.4000 above   | a-b: key-sem -0.4000, key-hyb -0.4000, sem-hyb +0.0000; h 0.1833
+  no hit (expected under chance 3.17): keyword 5, semantic 3, hybrid 3
+
+class abbreviation: 3 queries; dropped m12-q017
+  a class of 3 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0102  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0100
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.1667
+  recall@5  chance 0.0254  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0254
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.1667
+  recall@10 chance 0.0508  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0507
+     keyword 0.0000 inside   semantic 0.4444 above   hybrid 0.3333 inside   | a-b: key-sem -0.4444, key-hyb -0.3333, sem-hyb +0.1111; h 0.1667
+  mrr       chance 0.0293  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0291
+     keyword 0.0000 inside   semantic 0.0889 inside   hybrid 0.0333 inside   | a-b: key-sem -0.0889, key-hyb -0.0333, sem-hyb +0.0556; h 0.1667
+  no hit (expected under chance 2.70): keyword 3, semantic 1, hybrid 2
+
+class lay_restatement: 2 queries; dropped m12-q021
+  a class of 2 queries has a wide and coarse chance band; it is shown, not narrowed, and 'beats' may be impossible (specification, section 8)
+  recall@1  chance 0.0203  band [0.0000, 0.5000] width 0.5000  halves agree  mean of draws 0.0198
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.2500
+  recall@5  chance 0.0279  band [0.0000, 0.2500] width 0.2500  halves agree  mean of draws 0.0273
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.1250
+  recall@10 chance 0.0508  band [0.0000, 0.3333] width 0.3333  halves agree  mean of draws 0.0500
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.1667
+  mrr       chance 0.0567  band [0.0000, 0.5000] width 0.5000  halves agree  mean of draws 0.0559
+     keyword 0.0000 inside   semantic 0.0000 inside   hybrid 0.0000 inside   | a-b: key-sem +0.0000, key-hyb +0.0000, sem-hyb +0.0000; h 0.2500
+  no hit (expected under chance 1.63): keyword 2, semantic 2, hybrid 2
+
+per query (exact chance values; each method's r@1 r@5 r@10 MRR; first relevant rank)
+  m12-q001 spelling_variant: N 197 P 6 M 6; chance 0.0305 0.0305 0.0508 0.0840, no hit 0.7285; mentions both 6 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q002 spelling_variant: N 197 P 6 M 6; chance 0.0305 0.0305 0.0508 0.0840, no hit 0.7285; mentions both 6 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 0.8000 0.6667 1.0000  rank 1
+      hybrid   1.0000 0.8000 0.6667 1.0000  rank 1
+  m12-q003 spelling_variant: N 197 P 9 M 9; chance 0.0457 0.0457 0.0508 0.1216, no hit 0.6194; mentions both 9 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q004 spelling_variant: N 197 P 5 M 5; chance 0.0254 0.0254 0.0508 0.0708, no hit 0.7686; mentions both 5 key-only 0 mention-only 1
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 1.0000 1.0000 1.0000  rank 1
+      hybrid   1.0000 1.0000 1.0000 1.0000  rank 1
+  m12-q005 morphology: N 197 P 4 M 4; chance 0.0203 0.0254 0.0508 0.0573, no hit 0.8106; mentions both 4 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 1.0000 1.0000 1.0000  rank 1
+      hybrid   1.0000 1.0000 1.0000 1.0000  rank 1
+  m12-q006 morphology: N 197 P 2 M 2; chance 0.0102 0.0254 0.0508 0.0294, no hit 0.9008; mentions both 2 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q007 morphology: N 197 P 3 M 3; chance 0.0152 0.0254 0.0508 0.0435, no hit 0.8546; mentions both 3 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.6667 0.1429  rank 7
+      hybrid   0.0000 0.0000 0.6667 0.1429  rank 7
+  m12-q009 morphology: N 197 P 9 M 9; chance 0.0457 0.0457 0.0508 0.1216, no hit 0.6194; mentions both 9 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.3333 0.1429  rank 7
+      hybrid   0.0000 0.0000 0.3333 0.1429  rank 7
+  m12-q010 misspelling: N 197 P 2 M 2; chance 0.0102 0.0254 0.0508 0.0294, no hit 0.9008; mentions both 2 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q011 misspelling: N 197 P 15 M 15; chance 0.0761 0.0761 0.0761 0.1896, no hit 0.4442; mentions both 15 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q012 misspelling: N 197 P 8 M 8; chance 0.0406 0.0406 0.0508 0.1093, no hit 0.6541; mentions both 8 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q013 misspelling: N 197 P 11 M 11; chance 0.0558 0.0558 0.0558 0.1453, no hit 0.5551; mentions both 11 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 0.4000 0.6000 1.0000  rank 1
+      hybrid   1.0000 0.4000 0.6000 1.0000  rank 1
+  m12-q014 misspelling: N 197 P 9 M 9; chance 0.0457 0.0457 0.0508 0.1216, no hit 0.6194; mentions both 9 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 1.0000 1.0000 0.8889 1.0000  rank 1
+      hybrid   1.0000 1.0000 0.8889 1.0000  rank 1
+  m12-q015 abbreviation: N 197 P 2 M 2; chance 0.0102 0.0254 0.0508 0.0294, no hit 0.9008; mentions both 2 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q016 abbreviation: N 197 P 3 M 3; chance 0.0152 0.0254 0.0508 0.0435, no hit 0.8546; mentions both 3 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.3333 0.1667  rank 6
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q018 abbreviation: N 197 P 1 M 1; chance 0.0051 0.0254 0.0508 0.0149, no hit 0.9492; mentions both 1 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 1.0000 0.1000  rank 10
+      hybrid   0.0000 0.0000 1.0000 0.1000  rank 10
+  m12-q019 lay_restatement: N 197 P 2 M 2; chance 0.0102 0.0254 0.0508 0.0294, no hit 0.9008; mentions both 2 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+  m12-q020 lay_restatement: N 197 P 6 M 6; chance 0.0305 0.0305 0.0508 0.0840, no hit 0.7285; mentions both 6 key-only 0 mention-only 0
+      keyword  0.0000 0.0000 0.0000 0.0000  rank -
+      semantic 0.0000 0.0000 0.0000 0.0000  rank -
+      hybrid   0.0000 0.0000 0.0000 0.0000  rank -
+
+per-query bands from the same draws (shown, never used for a position or 'beats')
+  m12-q001: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 1.0000] width 1.0000
+  m12-q002: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 1.0000] width 1.0000
+  m12-q003: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.2222] width 0.2222  mrr [0.0000, 1.0000] width 1.0000
+  m12-q004: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.2000] width 0.2000  mrr [0.0000, 0.5000] width 0.5000
+  m12-q005: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.2500] width 0.2500  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 0.5000] width 0.5000
+  m12-q006: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.5000] width 0.5000  recall@10 [0.0000, 0.5000] width 0.5000  mrr [0.0000, 0.3333] width 0.3333
+  m12-q007: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.3333] width 0.3333  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 0.5000] width 0.5000
+  m12-q009: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.2222] width 0.2222  mrr [0.0000, 1.0000] width 1.0000
+  m12-q010: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.5000] width 0.5000  recall@10 [0.0000, 0.5000] width 0.5000  mrr [0.0000, 0.3333] width 0.3333
+  m12-q011: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.3000] width 0.3000  mrr [0.0000, 1.0000] width 1.0000
+  m12-q012: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.2500] width 0.2500  mrr [0.0000, 1.0000] width 1.0000
+  m12-q013: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.4000] width 0.4000  recall@10 [0.0000, 0.2000] width 0.2000  mrr [0.0000, 1.0000] width 1.0000
+  m12-q014: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.2222] width 0.2222  mrr [0.0000, 1.0000] width 1.0000
+  m12-q015: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.5000] width 0.5000  recall@10 [0.0000, 0.5000] width 0.5000  mrr [0.0000, 0.3333] width 0.3333
+  m12-q016: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.3333] width 0.3333  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 0.5000] width 0.5000
+  m12-q018: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 1.0000] width 1.0000  recall@10 [0.0000, 1.0000] width 1.0000  mrr [0.0000, 0.2000] width 0.2000
+  m12-q019: recall@1 [0.0000, 0.0000] width 0.0000  recall@5 [0.0000, 0.5000] width 0.5000  recall@10 [0.0000, 0.5000] width 0.5000  mrr [0.0000, 0.3333] width 0.3333
+  m12-q020: recall@1 [0.0000, 1.0000] width 1.0000  recall@5 [0.0000, 0.2000] width 0.2000  recall@10 [0.0000, 0.3333] width 0.3333  mrr [0.0000, 1.0000] width 1.0000
+
+absent concepts: a property check (passages returned of 10 asked, top score), no metric
+  m12-q022: keyword 0, semantic 10 top 0.210042, hybrid 10 top 0.210042
+  m12-q023: keyword 0, semantic 10 top 0.216506, hybrid 10 top 0.216506
+  m12-q024: keyword 0, semantic 10 top 0.154303, hybrid 10 top 0.154303
+note: diagnostics of three methods on invented text with a test-only embedder that does not understand words; no statement about real semantic quality follows. 'beats' is used only under the owner's rule (both above the band and the difference above half its width).

@@ -143,6 +143,29 @@ def test_two_requests_for_one_batch_at_once_make_it_once(db: Database, store: Bl
     assert sum(r.subjects for r in results) == 4
 
 
+def test_a_batch_with_the_same_parameters_under_another_label_is_a_conflict_not_an_error(
+    db: Database,
+) -> None:
+    """The race of the test above, made certain: when two requests insert at once, PostgreSQL can
+    meet the uniqueness of the parameters before that of the label. Either way the insert must
+    answer `None` ("it exists") and not raise, so that the loser reads the batch the winner made."""
+    p = parameters()
+    with db.transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO synthetic_batch
+                (label, source, purpose, generator, generator_version, seed, subject_count,
+                 documents_per_subject, noise_level, dataset_hash)
+            VALUES ('another-label', 'generated', %s, 'template', 1, %s, %s, %s, %s, %s)
+            """,
+            (p.purpose, p.seed, p.subjects, p.documents_per_subject, p.noise_level, "a" * 64),
+        )
+        again = synthetic_batch_repo.insert_generated(
+            conn, p, generator="template", generator_version=1, dataset_hash="a" * 64
+        )
+    assert again is None
+
+
 def test_a_research_batch_makes_research_subjects(db: Database, store: BlobStore) -> None:
     load(db, store, parameters(purpose="research"))
     page = subject_service.list_subjects(db, 50, None)  # the default: research subjects

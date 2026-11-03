@@ -63,14 +63,17 @@ def insert_generated(
     generator_version: int,
     dataset_hash: str,
 ) -> SyntheticBatch | None:
-    """The new batch, or None when a batch with this label exists (a request made twice at once)."""
+    """The new batch, or None when a batch with this label or these parameters exists.
+
+    That is a request made twice at once: PostgreSQL may meet either uniqueness first, and both
+    name the same batch."""
     row = conn.execute(
         """
         INSERT INTO synthetic_batch
             (label, source, purpose, generator, generator_version, seed, subject_count,
              documents_per_subject, noise_level, dataset_hash)
         VALUES (%s, 'generated', %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (label) DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING id
         """,
         (

@@ -739,6 +739,64 @@ def test_a_methods_flag_does_not_change_what_the_guard_asks(
     assert tripwires == []  # no connection, no store, no batch, no embedding stage
 
 
+def test_a_comparison_flag_does_not_change_what_the_guard_asks(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    tripwires: list[str],
+) -> None:
+    monkeypatch.setenv("MEDATLAS_DATABASE_URL", URL)
+    queries = Path(__file__).resolve().parents[2] / "fixtures" / "evaluation"
+    golden = [
+        "--golden-file",
+        str(tmp_path / "no-such-file.json"),
+        "--methods",
+        "keyword,semantic,hybrid",
+        "--comparison",
+        str(queries / "m12-comparison-queries-v1.json"),
+    ]
+    assert cli.main(["eval", "retrieval", *golden]) == 2  # no confirmation: refused first
+    assert "refusing to write" in capsys.readouterr().err
+    monkeypatch.setenv(CONFIRM_VARIABLE, EVAL_DB)
+    assert cli.main(["eval", "retrieval", *golden]) == 1  # one step further: the missing file
+    assert "cannot read golden file" in capsys.readouterr().err
+    assert tripwires == []
+
+
+def test_a_comparison_needs_all_three_methods_and_stops_before_any_database(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tripwires: list[str],
+) -> None:
+    evaluation = Path(__file__).resolve().parents[2] / "fixtures" / "evaluation"
+    monkeypatch.setenv("MEDATLAS_DATABASE_URL", URL)
+    monkeypatch.setenv(CONFIRM_VARIABLE, EVAL_DB)
+    base = [
+        "eval",
+        "retrieval",
+        "--golden-file",
+        str(evaluation / "synthetic-seed1-6x4-noise0.json"),
+        "--comparison",
+        str(evaluation / "m12-comparison-queries-v1.json"),
+    ]
+    for methods in ("keyword", "keyword,semantic", "semantic,hybrid"):
+        assert cli.main([*base, "--methods", methods]) == 1, methods
+        assert "--comparison needs --methods keyword,semantic,hybrid" in capsys.readouterr().err
+    assert tripwires == []  # no connection, no store, no batch, no embedder
+
+
+def test_the_frozen_inputs_are_checked_after_the_guard_and_before_the_database() -> None:
+    body = inspect.getsource(cli._eval_retrieval)
+    for guard in ("require_confirmation(", "require_scratch_storage("):
+        for later in ("comparison.Frozen(", "frozen.check_dataset(", "comparison.compare("):
+            assert body.index(guard) < body.index(later), (guard, later)
+    assert body.index("comparison.Frozen(") < body.index("_open_database(")
+    assert body.index("frozen.check_dataset(") < body.index("_open_database(")
+    assert body.index("retrieval_eval.evaluate(") < body.index("comparison.compare(")
+    assert "run_forever" not in body
+    assert "escalate" not in body  # the rule of escalation is the frozen one and is not a flag
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [

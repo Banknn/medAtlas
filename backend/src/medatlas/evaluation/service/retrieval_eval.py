@@ -222,6 +222,17 @@ def _passages(
     ]
 
 
+def ask(
+    db: Database,
+    subject_ids: Sequence[UUID],
+    text: str,
+    method: Method,
+    embedder: EmbeddingProvider | None,
+) -> list[PassageHit]:
+    """The method's best `DEPTH` passages for the phrase, in its order (the comparison asks)."""
+    return _passages(db, subject_ids, text, method, embedder)
+
+
 def evaluate(
     db: Database,
     subject_ids: Sequence[UUID],
