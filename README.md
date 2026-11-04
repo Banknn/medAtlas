@@ -4,7 +4,9 @@ A research and engineering platform for turning medical documents into structure
 evidence-linked data under AI assistance. **It is not a clinical tool**: it does not diagnose, recommend
 treatment, or support clinical decisions, and it uses **synthetic data only**.
 
-Status: **M10 (Synthetic Medical Data) is complete.** You can create
+Status: **M1 to M12 are complete, and the development phase has been on hold since 2026-11-04.** M12 (Semantic & Hybrid Retrieval) was closed by the Owner on 2026-11-03.
+M13 has not started and no next milestone is authorized; the hold is a project status, not a milestone, and nothing here is a claim of production readiness (see the hold record in
+[`docs/ROADMAP.md`](docs/ROADMAP.md), section 8). The rest of this paragraph describes what the application does. You can create
 synthetic subjects, upload synthetic documents (text and Markdown) with an optional recorded document date, keep every
 version exactly as uploaded, assign documents to subjects with a recorded history, have a background worker split a version
 into sections and paragraphs, and then ask a model to list the **conditions**, **measurements** (observations),
@@ -26,7 +28,7 @@ model (the Anthropic API) is optional and sends the document text (for matching,
 documents. Any fact opens **Where this fact came from**: its document and the hash of its bytes, the words that support it, every extraction and recorded model call that
 found it, and every decision and revision. **Data health** (and `make integrity`) checks that the evidence and provenance records are intact, and says what it does
 not look at. **Synthetic data** (and `make synthetic`) generates invented subjects and documents from a seed, deterministically, together with an answer key for evaluation; a batch made for
-evaluation is kept out of the usual lists. **Search** (a subject's page opens it) finds the exact words of one subject's documents and facts, in two lists that are never merged: the passages of the versions a person has prepared for search, with the words that matched marked and a link to the passage in the document, and the facts whose current words contain them, each with its state; a match says the words are there, not that the thing is so, and there is no stemming, synonym, or semantic search. Nothing is interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+evaluation is kept out of the usual lists. **Search** (a subject's page opens it) finds the exact words of one subject's documents and facts, in two lists that are never merged: the passages of the versions a person has prepared for search, with the words that matched marked and a link to the passage in the document, and the facts whose current words contain them, each with its state; a match says the words are there, not that the thing is so, and searching by words has no stemming, synonym, or semantic search. Since M12 a subject can also be searched with two test-only modes, **By meaning (test-only)** and **By words and meaning (test-only)**, which rank passages with a fake embedder that compares patterns of characters and does not understand words, languages, or medicine (see the [Playbook](docs/PLAYBOOK.md)). Nothing is interpreted yet. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -88,7 +90,7 @@ If you already have a development database from an earlier milestone, run `make 
 tables and new columns on the run and AI-call tables (migrations 0010 to 0012), M5b adds the document date and the
 observation, medication statement, and time tables (migrations 0013 and 0014), M6 adds the verification decisions and
 lets a fact's state follow them (migration 0015), M7 adds the coding systems, concepts, and mappings and lets a decision be about a
-mapping (migration 0016), M8 adds procedures and events (migration 0017), M10 lets a batch record the generator that made it and a subject be an evaluation subject (migration 0018), M11 adds the text chunks and the full-text indexes (migration 0019), and the **System status** page reports
+mapping (migration 0016), M8 adds procedures and events (migration 0017), M10 lets a batch record the generator that made it and a subject be an evaluation subject (migration 0018), M11 adds the text chunks and the full-text indexes (migration 0019), M12 adds the embeddings and the `embed` stage (migration 0020), and the **System status** page reports
 the schema as out of date until you do. Existing versions have no document date (a version is immutable), and existing
 facts are not changed: each stays unverified until a person decides.
 
@@ -140,7 +142,7 @@ Back up a database, and check that a backup restores, with `scripts/db.sh backup
 `scripts/db.sh restore-check BACKUP_DIR --into medatlas_scratch_SUFFIX`. The first only reads and never overwrites; the second restores only into a
 new scratch database it creates and never touches an existing one. They read the password from `MEDATLAS_DB_PASSWORD`, else the `PGPASSWORD` you
 exported, else the development default, and the client tools from `MEDATLAS_PG_BIN` or `PATH`. `scripts/db.sh backup --help` lists what they check and refuse; the steps for
-bringing the development database to M7 are in [`docs/runbooks/dev-db-m7-migration.md`](docs/runbooks/dev-db-m7-migration.md) (not yet run).
+bringing the development database to M7 are in [`docs/runbooks/dev-db-m7-migration.md`](docs/runbooks/dev-db-m7-migration.md). Its steps for the migrations were adapted and run on 2026-11-04 (migrations 0015 to 0020 are applied to the development database; the record is section 12 of that runbook); its terminology load (`make terminology`) has not been run.
 Their real-run tests need PostgreSQL client tools of the server's major version and are **skipped, with the reason, where those are missing**, as CI is
 configured today (installing them there is a deferred decision; a skipped test has not passed).
 

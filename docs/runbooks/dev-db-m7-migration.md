@@ -1,9 +1,17 @@
 # Runbook: bring the development database to M7 (migrations 0015 and 0016, then the terminology)
 
-**Status: NOT EXECUTED, AND NOT AUTHORIZED.** Written 2026-10-21. Nothing in this document has been run against the development database
-`medatlas`, and it was not connected to while this was written. **On 2026-10-21 the owner confirmed that neither the migration (section 4) nor the
-terminology load (section 5) is authorized**; they stay blocked until a separate, explicit approval for that run. A successful rehearsal on a scratch
-database is not that approval. Sections 1 to 3 only read the development database; 4 and 5 write to it.
+**Status (2026-11-04): THE MIGRATIONS 0015 TO 0020 AND THE SEED WERE RUN ON THE DEVELOPMENT DATABASE `medatlas` ON 2026-11-04, AND THE WORKER WAS STARTED; THE TERMINOLOGY LOAD
+(SECTION 5) HAS NOT BEEN RUN.** Section 12 is the record of that run, made from its recorded output. It is a record, not a procedure and not a go-ahead: **`make terminology`
+still needs the owner's explicit approval and the owner's decision about the UCUM file (section 5)**, and any further run of section 4 or 5 needs an approval of its own. A successful
+rehearsal on a scratch database is not that approval. Sections 1 to 3 only read the development database; 4 and 5 write to it.
+
+**Everything from here to section 11 is the text of 2026-10-21 and its dated notes, kept as written.** It was written for migrations 0015 and 0016 and was **adapted, not re-run as written**,
+for the run of 2026-11-04 (six migrations, not two). Where it says "not executed", "not authorized", "at 0014", "16 migrations", "applied 2", or "33 tables", it describes the
+state on its date; the figures of the run of 2026-11-04 (20 ledger rows, 37 tables) are in section 12.
+
+*As first written on 2026-10-21 (superseded for the migration by the status above; the rule about the terminology stands):* **NOT EXECUTED, AND NOT AUTHORIZED.** Nothing in this document had
+been run against the development database `medatlas`, and it was not connected to while this was written. **On 2026-10-21 the owner confirmed that neither the migration (section 4) nor the
+terminology load (section 5) is authorized**; they stay blocked until a separate, explicit approval for that run.
 
 **Note added 2026-10-22, after M8 (the rest of this runbook is as written on 2026-10-21 and was not re-run).** The repository now also has
 migration `0017_procedure_event.sql` (M8, ADR-0021), which this runbook does not know about. On a tree that has it, `make migrate` in section 4
@@ -387,7 +395,8 @@ ro_psql -d "$DB" -c "SELECT count(*) FROM _yoyo_migration"            # 14 again
   `DROP DATABASE`, or `make db-reset` on `medatlas`.
 - Keep the whole `$RUN` directory (it is git-ignored) and write down: the date and time, the commit (`git rev-parse HEAD`), the oid, the
   ledger before and after, the outputs of sections 3 to 6, and who authorized steps 4 and 5. The M7 report (`docs/milestones/M7.md`) says the
-  development database was not migrated; update it, and the roadmap, when this is done.
+  development database was not migrated; update it, and the roadmap, when this is done. **Superseded 2026-11-04:** the milestone reports are historical records and were left as written; the
+  roadmap has a dated note (section 8) and a change-log row, and section 12 is the record of the run.
 - At the backup of 2026-10-20 the development database held documents but no facts (not known for now). After step 6, to see the M7 screens
   on them the documents must be parsed, extracted, and then matched (the Playbook describes how); that is not part of this runbook.
 
@@ -502,4 +511,118 @@ to the tool, which must refuse before it connects; no test that has a database b
 - **The CI decision is deferred.** On 2026-10-21 the owner decided that PostgreSQL client 18 is **not** to be installed in CI in this task. Whether to
   add a CI step that installs it (a change to CI and a new package source) is a separate, later decision; nothing was added, and `.github/workflows/ci.yml`
   is unchanged. Until then the real-run behaviour is verified only on machines that have the right client tools.
-- The tool has not been run against `medatlas`, by instruction.
+- The tool has not been run against `medatlas`, by instruction. **Superseded on 2026-11-04:** `scripts/db.sh backup` was run against `medatlas` (read-only sessions) and `restore-check` on the
+  backup it made, in the run of section 12. What is said above about what the tools compare and do not compare still applies to that run.
+
+## 12. Execution record: migrations 0015 to 0020, the seed, and the worker (2026-11-04)
+
+**Written 2026-11-04, after the run, from the files the run left in `.local/backups/m12-0020-20261104-002712/` (git-ignored, so not in the repository) and from the output of its commands. It
+records what was done and what was seen. It is not a procedure, not a backup policy, and not a go-ahead for any other operation.** The machine's local time is UTC+7: the run began at 00:27 local on
+2026-11-04, which is 17:27 UTC on 2026-11-03, and the tools print UTC (the backup's `created_utc` is `2026-11-03T17:27:41Z`). A date without a time is the local date.
+
+**Authorization and scope.** The owner's written task for this run ("Apply Dev DB Migrations, Seed, and Start Worker") authorized `make migrate` (migration 0020 included), `make seed`, and the worker,
+on `medatlas` at `127.0.0.1:54329` only, after a backup and a restore rehearsal on a separate scratch database, and said to stop if any safety gate failed. No gate failed. It authorized no terminology
+load, and none was run. The run changed no code, test, or document, and staged and committed nothing (the tree was clean at the gate).
+
+### 12.1 The target (read-only checks, before anything was changed)
+
+| Check | What was seen |
+|---|---|
+| Database | `medatlas`, oid `16384`, owner `medatlas`, not a template (`16384 \| medatlas \| medatlas \| f`) |
+| Server | PostgreSQL 18.4 at `127.0.0.1:54329`; `pg_dump`, `pg_restore`, and `psql` 18.4 |
+| Which database this is | The repository's local development database, not a template. The server reported its data directory as `/Users/bank/healthproj/.local/postgres/data`; that path and this repository's `.local/postgres/data` have the same device and inode (`16777231:15930799`). They differ only in the letter case of `HealthProj` (the file system is APFS). |
+| Environment | no `.env` file, no `MEDATLAS_*` variable in the shell, so `make` used the Makefile's default database |
+| Ledger | 14 rows, equal to the first 14 migration files (`0001_baseline` to `0014_fact_observation_medication_temporal`) |
+| Size and tables | 10,335,935 bytes; 28 tables |
+| Other connections | 0 |
+
+### 12.2 Backup and restore rehearsal
+
+- **Backup.** `scripts/db.sh backup --database medatlas --storage-dir .local/storage --out .local/backups/m12-0020-20261104-002712/backup` finished and printed the lines section 2 expects (oid 16384, owner
+  `medatlas`, server and tools 18.4, data for all 28 tables). The directory holds five files, `database.dump`, `backup.info`, `digests.txt`, `schema.txt`, and `storage.tgz`, and `MANIFEST.sha256`. **The number 11 is
+  the number of files inside `storage.tgz`** (the files of `.local/storage`; counted again when this record was written), not the number of files of the backup. The tool verified the checksums after writing, and
+  `shasum -a 256 -c MANIFEST.sha256` was run again when this record was written: all five files `OK`.
+- **The database did not change between the backup and the migration**: the row counts and content digests taken just before the migration were identical to the backup's `digests.txt`.
+- **Restore rehearsal.** `scripts/db.sh restore-check ... --keep` restored the backup into a new scratch database, `medatlas_scratch_m12_20261104_002749` (oid `2766371`, owner `medatlas`, not a template) and printed
+  `RESULT: PASS`: 28 tables with the same row counts and content digests, and 721 schema items (names and types of the columns, constraints, indexes, triggers, and functions of schema `public`) the same.
+- **Migration rehearsal on that copy** (`make migrate` with `MEDATLAS_DATABASE_URL` set to the scratch database on that one command): `applied 6 migration(s): 0015_verification, 0016_terminology,
+  0017_procedure_event, 0018_synthetic_generator, 0019_text_chunk, 0020_embedding`, then `applied 0 migration(s): none pending`; the ledger had 20 rows equal to the 20 files on disk; 37 tables; the new
+  tables empty; the row counts of the old tables as in the backup.
+- **Seed rehearsal on that copy**, with a throwaway storage directory: `fixture set 'hand-authored-fixtures-v1' is already loaded; nothing changed` twice; the throwaway storage received no file; the copy still
+  had 16 subjects and 21 documents.
+
+This is one backup, taken before this run and tested by one restore on this machine. **It is not a backup policy** (nothing here schedules or keeps backups) **and it guarantees recovery of no more than the
+comparison of section 11 covers** (rows and the named schema items; the content of the storage files is not compared).
+
+### 12.3 The migrations on `medatlas`
+
+- **Gate immediately before** (read-only): the same oid and identity as in 12.1, ledger 14, digests identical to the backup's, 0 other connections, working tree clean.
+- **`make migrate`**, 17:28:53 to 17:28:54 UTC: `applied 6 migration(s): 0015_verification, 0016_terminology, 0017_procedure_event, 0018_synthetic_generator, 0019_text_chunk, 0020_embedding`. The second run:
+  `applied 0 migration(s): none pending`.
+- **After:** the ledger has **20** rows, equal to the 20 files on disk. There are **37** tables, the 28 that existed and nine new ones: `concept`, `concept_mapping`, `concept_term`, `terminology_system`,
+  `verification_decision`, `fact_event`, `fact_procedure`, `text_chunk`, and `embedding`. All nine were empty immediately after the migration.
+- **The 28 tables that existed have the same row counts as before**, except the two migration ledgers (`_yoyo_log` and `_yoyo_migration`, 14 to 20 rows each). Only row counts were compared after the migration
+  (migrations 0015 and 0018 add columns to existing tables, so a content digest of those tables would differ by design).
+- **The schema equals the rehearsed copy's**: column names, types, and nullability, constraint names, and index names were identical (names, not definitions). Migration 0020's objects were present: the stage
+  check of `processing_run` allows `embed`, and `embedding.vector` is `NOT NULL` with its five checks (as long as its dimension, no null element, finite, not all zero, one-dimensional).
+- **`make integrity` exited 0** ("every check ran and found nothing"; it examined 30 recorded AI calls and no fact, and lists `concept_mappings`, `stored_bytes`, and `segment_text` as not covered). It was run
+  after the migration and before the check of 12.5, and not run again after it.
+
+### 12.4 The seed
+
+- `make seed` printed `fixture set 'hand-authored-fixtures-v1' is already loaded; nothing changed`. Before and after: 16 subjects, 21 documents, 1 synthetic batch, 11 files in storage. **No seed data and no
+  storage file was added.** The batch is `hand-authored-fixtures-v1`, source `hand_authored`, purpose `research` (the value migration 0018 gives it).
+- **Caveat: the seed is not one atomic transaction.** `load_fixture_set` (`backend/src/medatlas/synthetic/service/fixture_service.py`) commits the batch row in a transaction of its own and then creates each
+  subject and each document through services that open a transaction of their own, and it answers `already loaded` whenever the batch row exists. A load that failed partway therefore leaves the batch row, and a rerun would print the same line
+  and finish nothing. **`already loaded` means that the batch row exists. This run did not count how many of the set's 3 subjects and 6 documents are in the database, and the line is not evidence that all of them are.**
+  Nor does this say anything about recovery from a partial failure.
+
+### 12.5 The worker, and one document taken through search
+
+- **The worker.** `make worker` was started, and the log shows `worker started` at 2026-11-03 17:29:37 UTC for the stages `chunk`, `embed`, `extract`, `normalize`, and `parse`. It was still running (pid 18394) when
+  this record was first written (checked with `ps`); what happened to it afterwards is in 12.7, item 6.
+- **The document.** One synthetic document of the seed batch: `2f7d0520-5ed3-4cba-bf45-8e259a9e2f8b`, version `b04d82f4-d7da-4aed-b679-fcec06a8e089` (909 bytes), assigned to the subject
+  `4fb75877-9b38-4b30-b59f-9d6f8bc3ebfa`.
+- **Parse: not run again.** `POST .../parse` returned **HTTP 200** with the *existing* parse run `0f91632a-7ad3-49c3-824a-87b7d040fd19` (component `markdown` 1, succeeded, queued 2026-10-12 19:05:25 UTC). The
+  backup taken before the migration already held one `processing_run` and 13 `segment` rows, and the worker's log of this run shows no parse. The 13 segments are from that earlier parse.
+- **Chunk.** `POST .../chunk` returned HTTP 202 (run `3e313bad-8faa-427c-82d9-e5f4cd405c02`); the worker logged `chunking completed` (13 segments, 13 chunks) and `run succeeded`. 13 `text_chunk` rows.
+- **Embed.** `POST .../embed` returned HTTP 202 (run `e43554d2-9f5a-4fb1-b3b3-405943aad179`); the worker logged `run succeeded`. **13 embeddings**, dimension **256** (minimum and maximum both 256), embedder
+  `fake-embedding` / `fake-char-pattern@1`. **No `ai_invocation` row belongs to any embed run** (count 0), as designed: an embedding is not a model's answer to a prompt, so the stage records the run and the
+  rows as its provenance and no `ai_invocation` (`docs/milestones/M12.md`).
+- **Search**, `GET /api/v1/subjects/4fb75877-9b38-4b30-b59f-9d6f8bc3ebfa/search?q=asthma.&mode=<mode>`, one query (a word taken from the document's own text, with its trailing full stop), once per mode:
+
+  | Mode | HTTP | Passages returned | Coverage | `test_only` |
+  |---|---|---|---|---|
+  | `keyword` | 200 | 2 | not reported | not reported |
+  | `semantic` | 200 | 13 | 13 embedded, 0 not embedded | `true` |
+  | `hybrid` | 200 | 13 | 13 embedded, 0 not embedded (13/13) | `true` |
+
+**These are synthetic, test-only checks and nothing more.** They show that the worker runs the `chunk` and `embed` stages and that the three search modes answer on one invented document of one subject, with one
+query. The embedder compares patterns of characters and does not understand words, languages, or medicine; semantic and hybrid returned all 13 passages, so the counts say nothing about relevance. **They are not
+evidence of the quality of search, of any real embedding model (none was used), or of readiness for production or for any use beyond local development.** Extraction and term matching were not run, and the
+database holds no fact.
+
+### 12.6 The API and the web app
+
+Both were started for the checks with `make api` and `make web`. `GET /api/v1/health` returned **HTTP 200** with `"status": "ok"` and the checks `database` and `migrations` both `ok`, so `schema_out_of_date` is no
+longer reported. The web server at `127.0.0.1:5173` returned HTTP 200 for `/`, and `/api/v1/health` through its `/api` proxy returned HTTP 200. At the owner's request the API and the web server were stopped
+afterwards (ports 8000 and 5173 no longer answered).
+
+### 12.7 What was left, and what this record does not change
+
+1. **One synthetic document (`2f7d0520…`) now has chunks and embeddings in the development database.** Its chunk and embedding rows are immutable by design (triggers; not proof against a superuser), and the
+   document cannot be reassigned to another subject (`409 document_has_chunks`, `409 document_has_embeddings`; ADR-0024, ADR-0025 D12). **Do not try to change its subject or to delete or edit those rows.**
+2. **The scratch database `medatlas_scratch_m12_20261104_002749` (oid `2766371`, owner `medatlas`, not a template, as recorded in `scratch.identity`) was kept (`--keep`) and has not been dropped.** Dropping it needs a
+   separate, explicit instruction, and, as section 9 says, a check that its identity matches that record first.
+3. **`make terminology` was not run.** The terminology tables (`terminology_system`, `concept`, `concept_term`, `concept_mapping`) are empty. Loading needs the owner's explicit approval and the owner's decision about
+   the UCUM file (section 5; `docs/reviews/M7-ucum-licence.md`).
+4. **The Git tree was not changed by the database operations**, and they changed no code, test, or document.
+5. **Documents written before this run still say that the development database is at `0014` or that migration 0020 is not applied to it**: the milestone reports (`docs/milestones/M7.md` to `M12.md`), the ADRs and
+   their index, the dated reviews (`docs/reviews/`), and the older entries and change-log rows of `docs/ROADMAP.md`. They describe the state on their dates and were left as written; this section is the later
+   record. Where a current-state sentence said the same, or described the project's state out of date, it was corrected or given a dated note on 2026-11-04: `README.md` (its status line, its description of search, its
+   list of migrations, and the sentence about this runbook), `docs/ROADMAP.md` (a status sentence, the hold record and a note in section 8, and two change-log rows), and `docs/PLAYBOOK.md` (a bullet in *Current limitations*). **This record reopens no milestone and changes no milestone status** (M12 stays closed, M13 has not started).
+6. **The state of the services, as facts of 2026-11-04.** When this section was first written, the worker (pid 18394) and the project-local PostgreSQL cluster (port 54329) were running (checked with `ps` and
+   the cluster's `postmaster.pid`; no database connection was made to write it). The API and the web server had been stopped at the owner's request. **The worker was later stopped by the system's memory
+   management (the machine was critically low on memory); that was not a failure of the worker, and it has not been restarted.** The development hold recorded in `docs/ROADMAP.md`, section 8, stops the cluster
+   last, with `make db-stop`, after this text is committed; whether the cluster is running at any moment is shown by `make db-status`, not by this sentence. Nothing restarts by itself: each service is
+   started on purpose (`make db-start`, `make worker`, `make api`, `make web`).
